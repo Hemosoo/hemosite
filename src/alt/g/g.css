@@ -300,7 +300,7 @@ html[data-look="dark"] .g-site::before { filter: invert(1); }
   }
   .g-dive:not(.is-still) .g-figures li { position: static; width: auto; }
   .g-dive:not(.is-still) .g-figures button { flex-direction: row; align-items: baseline; text-align: left; gap: 12px; }
-  .g-fig-n { font-size: 34px; min-width: 4.4ch; }
+  .g-fig-n { font-size: 30px; min-width: 6.6ch; flex: none; }
 }
 /* Still: felt, and the three figures on it. */
 .g-dive.is-still { height: auto; padding: 0 var(--gut); }
