@@ -5,7 +5,7 @@
 export type Theme = "paper" | "dark";
 
 export const theme = (): Theme =>
-  document.documentElement.dataset.theme === "dark" ? "dark" : "paper";
+  document.documentElement.dataset.look === "dark" ? "dark" : "paper";
 
 /** The page's ground, per theme; the scene starts on it and leaves it. */
 export const GROUND: Record<Theme, string> = { paper: "#ece8df", dark: "#0c0c0c" };

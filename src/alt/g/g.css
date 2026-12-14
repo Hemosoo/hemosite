@@ -4,7 +4,7 @@
    JetBrains Mono only for dates. One accent per theme: felt green on paper,
    gold on dark. Spacing: 4 8 12 16 24 32 48 72 112 160. */
 
-html[data-theme="paper"] {
+html[data-look="paper"] {
   color-scheme: light;
   --bg: #ece8df;
   --ink: #141414;
@@ -15,7 +15,7 @@ html[data-theme="paper"] {
   --on-accent: #f4f1ea;
   --grain: 0.07;
 }
-html[data-theme="dark"] {
+html[data-look="dark"] {
   color-scheme: dark;
   --bg: #0c0c0c;
   --ink: #eae8e3;
@@ -53,7 +53,7 @@ body {
   opacity: var(--grain);
   background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .9 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
 }
-html[data-theme="dark"] .g-site::before { filter: invert(1); }
+html[data-look="dark"] .g-site::before { filter: invert(1); }
 .g-site { position: relative; overflow-x: clip; }
 .g-site > * { position: relative; }
 ::selection { background: color-mix(in oklab, var(--accent) 30%, transparent); }

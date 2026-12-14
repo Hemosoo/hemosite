@@ -6,7 +6,7 @@
  * folds into the paper plane and flies down onto the poker table.
  *
  * The words are content/copy.ts, the same as every alternative. The theme
- * comes from the page's <html data-theme>.
+ * comes from the page's <html data-look> (not data-theme, which hosts such as the artifact viewer set to their own light/dark).
  */
 import { Fragment, lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Loader from "./Loader";
