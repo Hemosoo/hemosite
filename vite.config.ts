@@ -9,7 +9,7 @@ const page = (p: string) => fileURLToPath(new URL(p, import.meta.url))
 // asset 404s under a path prefix that is no longer there.
 //
 // The site is at /. Redesign alternatives are built alongside it at /a/
-// to /f/, each its own HTML entry (plain directories on Pages, no
+// to /k/, each its own HTML entry (plain directories on Pages, no
 // router), so they can be compared without touching the site.
 export default defineConfig({
   base: '/',
@@ -29,6 +29,11 @@ export default defineConfig({
         d: page('./d/index.html'),
         e: page('./e/index.html'),
         f: page('./f/index.html'),
+        g: page('./g/index.html'),
+        h: page('./h/index.html'),
+        i: page('./i/index.html'),
+        j: page('./j/index.html'),
+        k: page('./k/index.html'),
       },
     },
   },
