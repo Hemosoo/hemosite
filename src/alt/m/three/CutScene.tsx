@@ -271,7 +271,7 @@ function Director({ theme }: { theme: Theme }) {
   );
   const ghosts = useMemo(
     () =>
-      Array.from({ length: 6 }, () => {
+      Array.from({ length: 12 }, () => {
         const g = new THREE.Group();
         for (const geo of katana.bladeGeo) g.add(new THREE.Mesh(geo, ghostMat));
         g.visible = false;
@@ -447,7 +447,7 @@ function Director({ theme }: { theme: Theme }) {
       s.v2.set(pc.centroid[0], pc.centroid[1], 0).applyQuaternion(s.q);
       // Free: drifting outward, each turning about its own axis.
       ox += free * pc.centroid[0] * 0.5;
-      oy += free * pc.centroid[1] * 0.42;
+      oy += free * pc.centroid[1] * 0.18;
       oz += free * pc.spin[2] * 0.9;
       s.axis.set(pc.spin[0], pc.spin[1], pc.spin[2]);
       s.q2.setFromAxisAngle(s.axis, free * pc.spinAmount);
@@ -490,9 +490,9 @@ function Director({ theme }: { theme: Theme }) {
         ghosts.forEach((g, i) => {
           g.visible = true;
           g.position.copy(s.pos);
-          swing(g.quaternion, kw, theta - (i + 1) * 5.5 * DEG);
+          swing(g.quaternion, kw, theta - (i + 1) * 2.6 * DEG);
         });
-        ghostMat.opacity = 0.16 * k;
+        ghostMat.opacity = 0.075 * k;
       }
       // The light running down the edge before the strike.
       const gl2 = glint.current;
@@ -558,9 +558,9 @@ function Director({ theme }: { theme: Theme }) {
     const aspect = size.width / size.height;
     const narrow = aspect < 0.8;
     const fit = 4.5 / (2 * Math.tan(20 * DEG) * aspect);
-    const dist = Math.max(8.6, fit) * (1 - 0.05 * seg(p, 0, 0.8));
+    const dist = Math.max(8.6, fit) * (1 - 0.05 * seg(p, 0, 0.8)) * (1 + 0.14 * free);
     const sideX = (0.2 - 0.32 * free) * dist;
-    const look = narrow ? -1.25 : 0;
+    const look = narrow ? -1.25 : 0.05;
     camera.position.set(sideX, 0.55 + look * 0.3, dist);
     camera.lookAt(0, look, 0);
     if (backdrop.current) {
@@ -592,7 +592,7 @@ function Director({ theme }: { theme: Theme }) {
         ay += open[j] * sg * (c2.n[1] * GAP + c2.d[1] * SLIP);
       });
       ax += free * c.anchor[0] * 0.5;
-      ay += free * c.anchor[1] * 0.42;
+      ay += free * c.anchor[1] * 0.18;
       s.v.set(ax, ay, 0.1);
       cg.localToWorld(s.v);
       s.v.project(camera);
