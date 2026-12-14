@@ -1,3 +1,4 @@
+import type React from "react";
 /**
  * State shared between the page and the lazily loaded 3D scene, kept outside
  * React so the scene can read it every frame without re-rendering anything.
@@ -34,5 +35,9 @@ export const dive = {
   labels: [] as (HTMLElement | null)[],
 };
 
-/** Loaded during the loading screen, so the dive is ready when it's reached. */
-export const loadScene = () => import("./three/DiveScene");
+/** A dive scene: a canvas that reads `dive.p` and places `dive.labels`. */
+export type SceneModule = { default: React.ComponentType<{ theme: Theme }> };
+export type SceneLoader = () => Promise<SceneModule>;
+
+/** The paper plane and the card table: the default dive. */
+export const loadScene: SceneLoader = () => import("./three/DiveScene");

@@ -7,9 +7,14 @@
  * figures, still.
  */
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { dive, loadScene, theme, webglOK } from "./store";
+import { dive, loadScene, theme, webglOK, type SceneLoader } from "./store";
 
-const DiveScene = lazy(loadScene);
+/** One lazy component per loader, made once. */
+const lazies = new Map<SceneLoader, ReturnType<typeof lazy>>();
+const sceneFor = (l: SceneLoader) => {
+  if (!lazies.has(l)) lazies.set(l, lazy(l));
+  return lazies.get(l)! as React.LazyExoticComponent<React.ComponentType<{ theme: ReturnType<typeof theme> }>>;
+};
 
 const FIGURES = [
   { n: "5,200+", label: "routing configurations moved off unvalidated write paths", go: "entryid" },
@@ -17,7 +22,8 @@ const FIGURES = [
   { n: "1st", label: "developer on Network Health Service", go: "nhs" },
 ];
 
-export default function Dive({ onFigure }: { onFigure: (id: string) => void }) {
+export default function Dive({ onFigure, scene: load = loadScene }: { onFigure: (id: string) => void; scene?: SceneLoader }) {
+  const DiveScene = sceneFor(load);
   const [scene] = useState(webglOK);
   const [near, setNear] = useState(false);
   const section = useRef<HTMLElement>(null);

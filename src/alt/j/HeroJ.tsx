@@ -46,12 +46,19 @@ function about(c: Crease, angle: number) {
     .translateSelf(-c.at[0], -c.at[1], 0);
 }
 
-/** The light, from the upper left and in front (CSS axes: y down, z toward the viewer). */
-const LIGHT = (() => {
-  const v = [-0.45, -0.6, 1];
+/**
+ * The light (CSS axes: y down, z toward the viewer), set square to the centre
+ * crease so the two halves always catch it equally: the light never splits
+ * the print along the crease, which on a phone runs straight through the face.
+ * It comes from the left on a landscape sheet and from above on a portrait one.
+ */
+const norm = (v: number[]) => {
   const n = Math.hypot(...v);
   return v.map((x) => x / n) as [number, number, number];
-})();
+};
+const LIGHT_LAND = norm([-0.6, 0, 1]);
+const LIGHT_PORT = norm([0, -0.6, 1]);
+let LIGHT = LIGHT_LAND;
 
 /** Darken or lighten a facet by how its normal meets the light, relative to lying flat. */
 function shade(el: HTMLElement | null, m: DOMMatrix, back: boolean) {
@@ -244,6 +251,7 @@ export default function HeroJ({ entered }: { entered: boolean }) {
       const hr = hero.current;
       if (!p || !pl || !hr) return;
       let more = false;
+      LIGHT = p.landscape ? LIGHT_LAND : LIGHT_PORT;
 
       // Entrance clock.
       if (st.started && st.te < 1) {
@@ -280,13 +288,13 @@ export default function HeroJ({ entered }: { entered: boolean }) {
       const vh = window.innerHeight;
       const fl = outCubic(seg(te, 0, 0.5));
       const land = inOut(seg(te, 0.3, 0.82));
-      const tx = mix(-0.78 * vw, 0, fl);
-      const ty = mix(-0.5 * vh, 0, fl) - Math.sin(Math.PI * fl) * 0.06 * vh;
+      const tx = mix(-0.6 * vw, 0, fl);
+      const ty = mix(-0.4 * vh, 0, fl) - Math.sin(Math.PI * fl) * 0.06 * vh;
       const tz = mix(-1600, 0, fl) + Math.sin(Math.PI * land) * 120 + sc * 220;
       const heading = p.landscape ? Math.atan2(0.5, 0.78) * DEG : -12;
       const rz = mix(heading, 0, land) + (p.landscape ? 0 : 0);
-      const rx = mix(38, 0, land) + py * -3.5 + sc * 26;
-      const ry = mix(-18, 0, land) + px * 5;
+      const rx = mix(38, 0, land) + py * -5 + sc * 26;
+      const ry = mix(-18, 0, land) + px * 7;
       const sScale = 1 - 0.16 * inOut(sc);
       const cx = p.w / 2;
       const cy = p.h / 2;
@@ -301,7 +309,7 @@ export default function HeroJ({ entered }: { entered: boolean }) {
       halves.forEach((r, i) => {
         const h = p.halves[i];
         const s = h.sign;
-        const lean = rest * (0.045 + 0.12 * s * px + 0.06 * py);
+        const lean = rest * (0.045 + 0.17 * s * px + 0.08 * py);
         const halfA = K * s * (HALF_CLOSE * halfF + lean);
         const wingA = K * s * (WING_BACK * wingF - rest * (0.03 + 0.07 * py * s));
         const noseA = K * s * (FLAT * nose + rest * (0.05 + 0.18 * Math.max(0, p.landscape ? px : -py)));

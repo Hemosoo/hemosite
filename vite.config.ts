@@ -8,8 +8,9 @@ const page = (p: string) => fileURLToPath(new URL(p, import.meta.url))
 // public/CNAME is what tells Pages the domain; the two have to agree or every
 // asset 404s under a path prefix that is no longer there.
 //
-// The site is at /. Redesign alternatives are built alongside it at /a/
-// to /k/, each its own HTML entry (plain directories on Pages, no
+// The site is at / (alternative J, "Unfolded"); the site it replaced is
+// kept at /classic/. Redesign alternatives are built alongside it at /a/
+// to /m/, each its own HTML entry (plain directories on Pages, no
 // router), so they can be compared without touching the site.
 export default defineConfig({
   base: '/',
@@ -23,6 +24,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         main: page('./index.html'),
+        classic: page('./classic/index.html'),
         a: page('./a/index.html'),
         b: page('./b/index.html'),
         c: page('./c/index.html'),
@@ -34,6 +36,8 @@ export default defineConfig({
         i: page('./i/index.html'),
         j: page('./j/index.html'),
         k: page('./k/index.html'),
+        l: page('./l/index.html'),
+        m: page('./m/index.html'),
       },
     },
   },

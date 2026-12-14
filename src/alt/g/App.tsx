@@ -13,7 +13,7 @@ import Loader from "./Loader";
 import Hero, { PORTRAIT_CUT, STAGE } from "./Hero";
 import Dive from "./Dive";
 import Peek from "./Peek";
-import { loadScene, reducedMotion, webglOK } from "./store";
+import { loadScene, reducedMotion, webglOK, type SceneLoader } from "./store";
 import { ABOUT, AMAZON, CONTACT, EARLIER, PROJECTS, type Run, type Work } from "../../content/copy";
 import { PERSON } from "../../content/profile";
 
@@ -33,11 +33,11 @@ const decode = (src: string) => () => {
 };
 
 /** What the loading screen waits for. */
-const TASKS = [
+const tasksFor = (scene: SceneLoader) => [
   () => document.fonts?.ready ?? Promise.resolve(),
   decode(PORTRAIT_CUT),
   decode(STAGE),
-  () => (webglOK() ? loadScene() : Promise.resolve()),
+  () => (webglOK() ? scene() : Promise.resolve()),
 ];
 
 function Entry({ w }: { w: Work }) {
@@ -68,10 +68,12 @@ export interface AppProps {
   loaderExit?: "wipe" | "fade";
   /** Extra images or code the first screen needs before it's shown. */
   preload?: (() => Promise<unknown>)[];
+  /** The scrolled set piece; the paper plane and the card table by default. */
+  scene?: SceneLoader;
 }
 
-export default function App({ hero, loaderExit = "wipe", preload = [] }: AppProps) {
-  const [tasks] = useState(() => [...TASKS, ...preload]);
+export default function App({ hero, loaderExit = "wipe", preload = [], scene = loadScene }: AppProps) {
+  const [tasks] = useState(() => [...tasksFor(scene), ...preload]);
   const [loading, setLoading] = useState(true);
   const [entered, setEntered] = useState(false);
   const [poker, setPoker] = useState(false);
@@ -142,7 +144,7 @@ export default function App({ hero, loaderExit = "wipe", preload = [] }: AppProp
         {hero ? hero(entered) : <Hero entered={entered} />}
 
         <main>
-          <Dive onFigure={goTo} />
+          <Dive onFigure={goTo} scene={scene} />
 
           <section className="g-section g-about" id="about" aria-label="About">
             <div className="g-about-text" data-measure>
