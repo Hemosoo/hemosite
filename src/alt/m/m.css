@@ -1,0 +1,35 @@
+/* ── Alternative M: three cuts ───────────────────────────────────────────────
+   The figures stand in the gaps the cuts open. Each gets a pool of ink
+   behind it, so it reads even where a piece of the card drifts under it,
+   and a short gold stroke above the number: the cut it came out of. */
+
+html[data-scene="m"] .g-dive:not(.is-still) .g-figures li { isolation: isolate; }
+html[data-scene="m"] .g-dive:not(.is-still) .g-figures li::before {
+  content: "";
+  position: absolute;
+  inset: -34% -22%;
+  z-index: -1;
+  background: radial-gradient(closest-side, rgba(13, 12, 11, 0.82), rgba(13, 12, 11, 0.55) 55%, rgba(13, 12, 11, 0));
+  pointer-events: none;
+}
+html[data-scene="m"] .g-fig-n { position: relative; }
+html[data-scene="m"] .g-fig-n::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -0.32em;
+  width: 1.4em;
+  height: 2px;
+  background: linear-gradient(90deg, rgba(214, 180, 119, 0), #d6b477 30%, #f3e2bd 60%, rgba(214, 180, 119, 0));
+  transform: translateX(-50%) rotate(-8deg);
+}
+@media (max-width: 759px) {
+  html[data-scene="m"] .g-dive:not(.is-still) .g-figures li::before { inset: -18% -8%; }
+  html[data-scene="m"] .g-fig-n::before { left: 0; transform: rotate(-8deg); top: -0.2em; width: 1.1em; }
+}
+
+/* The numbers sit in narrow gaps: a size smaller than the card table's. */
+@media (min-width: 760px) {
+  html[data-scene="m"] .g-fig-n { font-size: clamp(30px, 3.3vw, 50px); }
+  html[data-scene="m"] .g-dive:not(.is-still) .g-figures li { width: min(230px, 24vw); }
+}
