@@ -1,0 +1,235 @@
+/* ── Alternative I: Your hand ────────────────────────────────────────────────
+   The table, top down. Everything printed on the felt is cream ink; the
+   rail is dark leather; gold only on the email chip and the focus ring. */
+
+/* The scrollbar's gutter is kept while the loading screen holds the page
+   still, so the board doesn't shift sideways when scrolling comes back. */
+html { scrollbar-gutter: stable; }
+
+.i-hero { position: relative; isolation: isolate; }
+.i-stage { position: relative; height: 100vh; height: 100svh; overflow: hidden; color: #f3efe6; }
+.i-stage .g-felt { z-index: 0; }
+.i-lamp {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(52% 46% at 50% 47%, rgba(255, 236, 190, 0.1), transparent 70%),
+    radial-gradient(140% 100% at 50% 45%, transparent 55%, rgba(0, 0, 0, 0.38) 100%);
+  opacity: 0;
+  transition: opacity 1.6s ease 0.1s;
+}
+.i-hero.is-in .i-lamp { opacity: 1; }
+.i-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; margin: 0; }
+
+/* The room comes up after the board: print, then the deal. */
+.i-print-layer, .i-intro, .i-nav, .i-rail, .i-rail-links, .i-dealer { transition: opacity 0.9s ease 0.25s; }
+.i-hero:not(.is-in) :is(.i-print-layer, .i-intro, .i-nav, .i-rail-links, .i-dealer) { opacity: 0; }
+
+/* ── nav ── */
+.i-nav {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px var(--gut);
+  font-size: 14px;
+}
+.i-nav a { color: #f3efe6; text-decoration: none; }
+.i-mark { font-weight: 650; letter-spacing: -0.01em; }
+.i-nav-links { display: flex; gap: 28px; }
+.i-nav-links a { color: rgba(243, 239, 230, 0.86); }
+.i-nav-links a:hover { color: #f3efe6; }
+.i-email {
+  background: var(--accent);
+  color: var(--on-accent) !important;
+  padding: 8px 14px;
+  border-radius: 999px;
+  font-weight: 600;
+  box-shadow: 0 0 0 3px rgba(214, 180, 119, 0.25), 0 6px 14px rgba(0, 0, 0, 0.3);
+}
+.i-email:hover { filter: brightness(1.08); }
+
+/* ── printed on the felt ── */
+.i-print-layer { position: absolute; inset: 0; z-index: 1; pointer-events: none; overflow: visible; }
+.i-line { fill: none; stroke: rgba(243, 239, 230, 0.2); stroke-width: 2; }
+.i-name {
+  fill: #f3efe6;
+  font-family: var(--wide);
+  font-weight: 800;
+  font-stretch: 125%;
+  letter-spacing: 0.26em;
+}
+.i-intro {
+  position: absolute;
+  left: 50%;
+  z-index: 1;
+  margin: 0;
+  transform: translateX(-50%);
+  text-align: center;
+  line-height: 1.45;
+  color: rgba(243, 239, 230, 0.92);
+  text-wrap: balance;
+}
+
+.i-board-wrap { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; pointer-events: none; }
+
+/* ── the hand ── */
+.i-hand { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+.i-hole {
+  position: absolute;
+  pointer-events: auto;
+  translate: 0 0;
+  transition: translate 0.9s cubic-bezier(0.2, 0.75, 0.2, 1), rotate 0.9s cubic-bezier(0.2, 0.75, 0.2, 1), opacity 0.4s ease;
+}
+.i-hero:not(.is-in) .i-hole { translate: var(--from-x) var(--from-y); rotate: 200deg !important; opacity: 0; }
+
+.i-card {
+  all: unset;
+  position: relative;
+  display: block;
+  cursor: pointer;
+  perspective: 1400px;
+  -webkit-tap-highlight-color: transparent;
+}
+.i-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 5px; border-radius: 10px; }
+.i-flip {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  transition: transform 0.75s cubic-bezier(0.3, 0.7, 0.2, 1);
+}
+.i-card.is-up .i-flip { transform: rotateY(180deg); }
+.i-card.is-still .i-flip { transition: none; }
+.i-down, .i-up { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.i-up { transform: rotateY(180deg); border-radius: 9px; overflow: hidden; box-shadow: 0 14px 30px rgba(0, 0, 0, 0.38), 0 2px 4px rgba(0, 0, 0, 0.3); }
+.i-card:hover .i-up { box-shadow: 0 20px 38px rgba(0, 0, 0, 0.42), 0 2px 4px rgba(0, 0, 0, 0.3); }
+
+/* The face-down side: what's still flat, and the lifted flap. */
+.i-rest-shadow { position: absolute; inset: 0; filter: drop-shadow(0 10px 16px rgba(0, 0, 0, 0.36)) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35)); }
+.i-back { position: absolute; inset: 0; display: block; border-radius: 9px; overflow: hidden; }
+.i-flap-shadow { position: absolute; inset: 0; pointer-events: none; filter: drop-shadow(-2px 9px 9px rgba(0, 0, 0, 0.45)); }
+.i-flap { position: absolute; inset: 0; transform-origin: 0 0; border-radius: 9px; overflow: hidden; }
+.i-mirror { position: absolute; inset: 0; transform: scaleX(-1); }
+.i-bend {
+  position: absolute;
+  transform-origin: 0 0;
+  background: linear-gradient(to right, rgba(40, 30, 20, 0.34) 0%, rgba(40, 30, 20, 0.08) 5%, rgba(255, 255, 255, 0.5) 11%, rgba(255, 255, 255, 0) 32%, rgba(40, 30, 20, 0) 62%, rgba(40, 30, 20, 0.16) 100%);
+  pointer-events: none;
+}
+
+.i-cardback {
+  position: absolute;
+  inset: 0;
+  border-radius: 9px;
+  border: max(4px, 0.05em) solid #f3efe6;
+  border-width: clamp(5px, 4.2%, 9px);
+  background:
+    repeating-linear-gradient(45deg, rgba(214, 180, 119, 0.26) 0 1px, transparent 1px 11px),
+    repeating-linear-gradient(-45deg, rgba(214, 180, 119, 0.26) 0 1px, transparent 1px 11px),
+    #1a1815;
+  box-shadow: inset 0 0 0 4px #1a1815, inset 0 0 0 5px rgba(214, 180, 119, 0.5);
+}
+
+/* A face: cream stock, an index in every corner, a photograph, the print. */
+.i-face {
+  position: absolute;
+  inset: 0;
+  display: block;
+  border-radius: 9px;
+  overflow: hidden;
+  background: #f3efe6;
+  color: #151412;
+  container-type: inline-size;
+}
+.i-index {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font: 700 11cqi/1 var(--sans);
+}
+.i-index i { font-style: normal; font-size: 0.78em; margin-top: 0.1em; }
+.i-index.is-tl { top: 4.5cqi; left: 4.5cqi; }
+.i-index.is-tr { top: 4.5cqi; right: 4.5cqi; }
+.i-index.is-bl { bottom: 4.5cqi; left: 4.5cqi; transform: rotate(180deg); }
+.i-index.is-br { bottom: 4.5cqi; right: 4.5cqi; transform: rotate(180deg); }
+.i-window {
+  position: absolute;
+  left: 17cqi;
+  right: 17cqi;
+  top: 7cqi;
+  height: 92cqi;
+  border-radius: 3cqi;
+  overflow: hidden;
+  background: #2a2723;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.1);
+}
+.i-window img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.i-print {
+  position: absolute;
+  left: 17cqi;
+  right: 17cqi;
+  top: 104cqi;
+  display: flex;
+  flex-direction: column;
+  gap: 1.5cqi;
+}
+.i-print b { font: 650 8.6cqi/1.05 var(--sans); letter-spacing: -0.01em; }
+.i-print span { font: 450 6.4cqi/1.1 var(--sans); color: #5c5953; }
+
+.i-dealer {
+  position: absolute;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 40% 35%, #fbf8f1, #e4ddcf);
+  color: #151412;
+  font: 900 15px var(--wide);
+  font-stretch: 125%;
+  box-shadow: 0 0 0 3px #f3efe6, 0 0 0 4px rgba(0, 0, 0, 0.18), 0 8px 14px rgba(0, 0, 0, 0.35);
+}
+
+/* ── the rail ── */
+.i-rail {
+  position: absolute;
+  left: -30%;
+  right: -30%;
+  height: 400px;
+  z-index: 4;
+  border-radius: 50% 50% 0 0 / 140px 140px 0 0;
+  background:
+    radial-gradient(60% 34px at 50% 0, rgba(255, 255, 255, 0.09), transparent),
+    linear-gradient(#2b231e 0, #1a1513 26px, #110e0c 70px);
+  box-shadow: 0 -14px 34px rgba(0, 0, 0, 0.45), inset 0 2px 0 rgba(255, 255, 255, 0.07);
+}
+.i-rail-links {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 5;
+  margin: 0;
+  transform: translateY(-50%);
+  display: flex;
+  justify-content: center;
+  gap: 32px;
+  font-size: 14px;
+}
+.i-rail-links a { color: rgba(243, 239, 230, 0.88); text-decoration: none; letter-spacing: 0.02em; }
+.i-rail-links a:hover { color: var(--accent); }
+
+@media (max-width: 899px) {
+  .i-nav-links { display: none; }
+}
+@media (max-width: 639px) {
+  .i-rail-links { gap: 24px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .i-hole, .i-print-layer, .i-intro, .i-nav, .i-rail-links, .i-dealer, .i-lamp { transition: none !important; }
+}
