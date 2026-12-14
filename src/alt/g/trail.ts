@@ -262,7 +262,9 @@ export function startTrail(
       ro.disconnect();
       hero.removeEventListener("pointermove", onMove);
       hero.removeEventListener("pointerleave", onLeave);
-      gl.getExtension("WEBGL_lose_context")?.loseContext();
+      // Not loseContext(): a remount (React dev mounts effects twice) gets the
+      // same canvas back, and a lost context would leave the trail dead.
+      gl.clear(gl.COLOR_BUFFER_BIT);
     },
   };
 }
