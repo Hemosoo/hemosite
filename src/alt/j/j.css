@@ -1,0 +1,119 @@
+/* ── Alternative J: Unfolded ─────────────────────────────────────────────────
+   One sheet of card stock on the paper page. The page around it stays quiet:
+   the nav above, three links below, and everything else is printed. */
+
+.j-hero { position: relative; height: 150svh; }
+.j-sticky { position: sticky; top: 0; height: 100svh; min-height: 560px; overflow: hidden; }
+.j-nav { opacity: 0; transition: opacity 0.8s ease 2.2s; }
+.j-hero.is-in .j-nav { opacity: 1; }
+
+.j-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.j-stage {
+  position: absolute;
+  inset: 64px 0 76px;
+  display: grid;
+  place-items: center;
+}
+/* Flat on purpose: the shadow paints under the plane instead of being sorted
+   into it. The plane is its own 3D context, seen through this perspective. */
+.j-sheet { position: relative; perspective: 2200px; perspective-origin: 50% 42%; }
+.j-plane, .j-g, .j-face {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+}
+.j-plane { transform-style: preserve-3d; opacity: 0; will-change: transform; }
+.j-g { width: 100%; height: 100%; transform-style: preserve-3d; }
+.j-face { backface-visibility: hidden; -webkit-backface-visibility: hidden; overflow: hidden; }
+.j-face.is-back { background: #e6e0d3; }
+.j-print-at { position: absolute; }
+.j-shade { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
+.j-shadow {
+  position: absolute;
+  left: 0;
+  top: 0;
+  background: #2a2117;
+  opacity: 0;
+  pointer-events: none;
+  transform-origin: 50% 50%;
+}
+
+/* ── the print ──────────────────────────────────────────────────────────── */
+/* Sized in em: 1em is a hundredth of the sheet's width. */
+.j-print {
+  position: absolute;
+  inset: 0;
+  background: #f4f0e7;
+  color: #151412;
+  font-family: var(--sans);
+  user-select: none;
+}
+.j-print::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: 0.35;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .55  0 0 0 0 .5  0 0 0 0 .42  0 0 0 .25 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+.j-rule { position: absolute; inset: 2.4em; border: max(1px, 0.1em) solid rgba(21, 20, 18, 0.2); border-radius: 1em; }
+.j-pip { position: absolute; color: var(--accent, #16563a); line-height: 1; }
+.j-photo { position: absolute; overflow: hidden; border-radius: 0.6em; background: #2a2723; }
+.j-photo img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 26%; display: block; }
+.j-col { position: absolute; display: flex; flex-direction: column; }
+.j-col p { margin: 0; }
+.j-year { font-weight: 500; color: #5c5953; letter-spacing: -0.005em; }
+.j-name { font-weight: 650; letter-spacing: -0.045em; line-height: 0.9; color: #151412; }
+.j-intro { color: #34322e; line-height: 1.38; letter-spacing: -0.005em; text-wrap: balance; }
+.j-facts { font-family: var(--mono); color: #5c5953; letter-spacing: 0; white-space: pre; }
+.j-creases { position: absolute; inset: 0; pointer-events: none; }
+
+/* Landscape: 100 x 66.7em. Photo left, the type on the right. */
+.j-print.is-land .j-pip { top: 1.55em; right: 1.6em; font-size: 2.4em; }
+.j-print.is-land .j-photo { left: 5em; top: 5em; width: 35em; bottom: 5em; }
+.j-print.is-land .j-col { left: 46.5em; right: 6em; top: 5.6em; bottom: 5.4em; }
+.j-print.is-land .j-year { font-size: 1.9em; }
+.j-print.is-land .j-name { font-size: 9.4em; margin-top: 0.12em; }
+.j-print.is-land .j-name span { display: block; }
+.j-print.is-land .j-lower { margin-top: auto; }
+.j-print.is-land .j-intro { font-size: 2.15em; max-width: 19em; }
+.j-print.is-land .j-facts { font-size: 1.25em; margin-top: 2em; }
+
+/* Portrait: 100 x 142em. Photo on top, the type under it. */
+.j-print.is-port .j-rule { inset: 3.6em; border-radius: 2em; }
+.j-print.is-port .j-pip { top: 2.2em; right: 2.3em; font-size: 4.4em; color: #f4f0e7; z-index: 1; text-shadow: 0 1px 6px rgba(0,0,0,.35); }
+.j-print.is-port .j-photo { left: 7.5em; right: 7.5em; top: 7.5em; height: 72em; border-radius: 1.4em; }
+.j-print.is-port .j-col { left: 8em; right: 8em; top: 84em; bottom: 8em; }
+.j-print.is-port .j-year { font-size: 3.7em; order: 2; margin-top: 0.4em; }
+.j-print.is-port .j-name { font-size: 12.6em; order: 1; white-space: nowrap; }
+.j-print.is-port .j-lower { order: 3; margin-top: auto; }
+.j-print.is-port .j-intro { font-size: 4.3em; }
+.j-print.is-port .j-facts { font-size: 2.85em; margin-top: 1.2em; white-space: normal; }
+
+/* ── the page around it ─────────────────────────────────────────────────── */
+.j-foot {
+  position: absolute;
+  left: var(--gut);
+  right: var(--gut);
+  bottom: 22px;
+  display: flex;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity 0.8s ease 2.6s;
+}
+.j-hero.is-in .j-foot { opacity: 1; }
+.j-links { margin: 0; display: flex; gap: 28px; font-size: 14.5px; }
+.j-links a { color: var(--soft); text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 4px; }
+.j-links a:hover { color: var(--ink); text-decoration-color: currentColor; }
+
+@media (max-width: 639px) {
+  .j-hero { height: 135svh; }
+  .j-stage { inset: 60px 0 64px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .j-hero { height: auto; }
+  .j-sticky { position: relative; }
+  .j-nav, .j-foot { transition: none; }
+}
