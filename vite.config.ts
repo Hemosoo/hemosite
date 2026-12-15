@@ -36,7 +36,6 @@ export default defineConfig({
         i: page('./i/index.html'),
         j: page('./j/index.html'),
         k: page('./k/index.html'),
-        l: page('./l/index.html'),
         m: page('./m/index.html'),
       },
     },
