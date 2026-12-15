@@ -1,11 +1,27 @@
 /* ── Alternative M: the chase ────────────────────────────────────────────────
-   One long section. A pinned stage holds the scene; over it, letterbox bars,
+   The whole page is one long section. A pinned stage holds the scene; over
+   it, the opening's nav and intro (over the trading card), letterbox bars,
    the impact frames, the index of checkpoints on the right, and each
    checkpoint's panel at the lower left (a bottom sheet on phones). Panels are
-   ink glass with a blue brush stroke under the title, the fire's colours. */
+   ink glass with a brush stroke of the stop's fire under the title, and they
+   never scroll: long ones turn pages as you scroll (see pager.ts). */
+
+/* The page is night from the first frame. */
+html[data-look][data-scene="m"] {
+  color-scheme: dark;
+  --bg: #03060f;
+  --ink: #eaf1ff;
+  --soft: #c5d3ee;
+  --muted: #9fb0cf;
+  --line: rgba(150, 190, 255, 0.2);
+  --accent: #6cc4ff;
+  --on-accent: #031026;
+  --grain: 0.04;
+}
+html[data-scene="m"] .g-site::before { filter: invert(1); }
 
 .m-journey { position: relative; height: calc(var(--n, 9) * 180vh + 80vh); }
-.m-stage { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; }
+.m-stage { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; background: #03060f; }
 .m-canvas { position: absolute; inset: 0; }
 
 .m-bar { position: absolute; left: 0; right: 0; height: 0; background: #020309; pointer-events: none; z-index: 5; }
@@ -13,6 +29,46 @@
 .m-bar.is-bot { bottom: 0; }
 .m-invert { position: absolute; inset: 0; background: #fff; mix-blend-mode: difference; opacity: 0; pointer-events: none; z-index: 3; }
 .m-flash { position: absolute; inset: 0; background: #e4f6ff; opacity: 0; pointer-events: none; z-index: 4; }
+
+/* ── the opening: nav, name and intro over the card ─────────────────────── */
+.m-intro { position: absolute; inset: 0; z-index: 8; pointer-events: none; }
+.m-intro a, .m-intro button { pointer-events: auto; }
+.m-nav { color: #eaf1ff; }
+.m-nav .g-nav-links { color: rgba(214, 230, 255, 0.78); }
+.m-nav .g-nav-links a:hover { color: #fff; }
+.m-mailbtn { background: linear-gradient(180deg, #8fdcff, #3f9dff) !important; color: #031026 !important; box-shadow: 0 0 18px rgba(70, 160, 255, 0.4); }
+.m-h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; margin: 0; }
+.m-intro-foot {
+  position: absolute;
+  left: var(--gut);
+  bottom: 26px;
+  max-width: 26ch;
+}
+.m-intro-line { margin: 0; font-size: 17px; line-height: 1.45; color: #dce8ff; text-wrap: balance; text-shadow: 0 1px 12px rgba(0, 0, 0, 0.6); }
+.m-intro-links { margin: 12px 0 0; display: flex; gap: 18px; font-size: 14px; }
+.m-intro-links a { color: #bfe3ff; text-decoration: underline; text-decoration-color: rgba(150, 210, 255, 0.4); text-underline-offset: 4px; }
+.m-intro-links a:hover { color: #fff; text-decoration-color: currentColor; }
+.m-cue {
+  position: absolute;
+  left: 50%;
+  bottom: 22px;
+  transform: translateX(-50%);
+  font: 500 11px/1 var(--mono);
+  letter-spacing: 0.08em;
+  color: rgba(190, 220, 255, 0.6);
+  padding-bottom: 26px;
+}
+.m-cue::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 1px;
+  height: 18px;
+  background: linear-gradient(#6cc4ff, transparent);
+  animation: m-cue 1.8s ease-in-out infinite;
+}
+@keyframes m-cue { 0%, 100% { transform: translateY(-4px); opacity: 0.4; } 50% { transform: translateY(4px); opacity: 1; } }
 
 /* ── the index ──────────────────────────────────────────────────────────── */
 .m-rail {
@@ -53,14 +109,15 @@
 .m-panels { position: absolute; inset: 0; z-index: 6; pointer-events: none; }
 .m-panel {
   --o: 0;
+  /* The most room a panel may take: the pager fits its pages to this. */
+  --pmax: min(62vh, 600px);
   position: absolute;
   left: max(4vw, 24px);
   bottom: max(12vh, 96px);
   width: min(440px, 40vw);
-  max-height: min(64vh, 640px);
-  overflow: auto;
-  overscroll-behavior: contain;
-  padding: 20px 24px 22px;
+  max-height: var(--pmax);
+  overflow: hidden;
+  padding: clamp(14px, 2.2vh, 20px) 24px clamp(16px, 2.4vh, 22px);
   border-radius: 14px;
   /* Each stop's colours: the fire the sword took on to cut it. */
   --a1: #1c1f8f;
@@ -68,32 +125,33 @@
   --a3: #29a8ff;
   --a4: #b8f1ff;
   --edge: rgba(120, 190, 255, 0.22);
-  background: rgba(5, 10, 28, 0.78);
+  background: rgba(5, 10, 28, 0.8);
   border: 1px solid var(--edge);
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(170, 220, 255, 0.08);
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
   color: #e6efff;
-  font-size: 15px;
-  line-height: 1.55;
+  font-size: clamp(13px, 1.7vh + 3px, 15px);
+  line-height: 1.5;
   opacity: 0;
   pointer-events: none;
   transform: translateY(calc((1 - var(--o)) * 26px)) scale(calc(1.035 - 0.035 * var(--o)));
   transform-origin: 0 100%;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(120, 190, 255, 0.35) transparent;
 }
+/* The probe: as tall as the panel may be. Never seen. */
+/* (Scaled to nothing so it adds no overflow; offsetHeight still reads its height.) */
+.m-probe { position: absolute; top: 0; left: 0; width: 1px; height: var(--pmax); visibility: hidden; pointer-events: none; transform: scaleY(0); transform-origin: 0 0; }
 .m-panel :focus-visible { outline: 2px solid #6cc4ff; outline-offset: 2px; border-radius: 3px; }
 .m-panel a { color: #bfe3ff; text-decoration: underline; text-decoration-color: rgba(150, 210, 255, 0.4); text-underline-offset: 3px; }
 .m-panel a:hover { color: #fff; text-decoration-color: currentColor; }
 .m-panel strong { color: #fff; font-weight: 650; }
-.m-panel p { margin: 10px 0 0; }
-.m-panel-head { margin-bottom: 6px; }
+.m-panel p { margin: 0; }
+.m-panel-head { position: relative; margin-bottom: 12px; }
 .m-index { font-family: var(--mono); font-size: 11.5px; color: rgba(160, 205, 255, 0.7); letter-spacing: 0; }
 .m-panel h2 { position: relative; display: inline-block; margin: 6px 0 0; isolation: isolate; line-height: 1; }
 .m-title {
   position: relative;
-  font: 900 clamp(28px, 2.6vw, 38px) / 1 var(--wide);
+  font: 900 clamp(24px, 1.6vw + 1.4vh, 36px) / 1 var(--wide);
   font-stretch: 125%;
   letter-spacing: -0.03em;
   color: #fbfdff;
@@ -102,7 +160,7 @@
   text-shadow: 0.04em 0.05em 0 #030817;
   padding: 0 0.2em 0 0.1em;
 }
-/* The brush stroke of blue fire under the title. */
+/* The brush stroke of fire under the title. */
 .m-stroke {
   position: absolute;
   inset: 0.18em -0.3em 0.02em -0.2em;
@@ -112,26 +170,47 @@
   transform: skewX(-12deg) rotate(-1.5deg);
   opacity: 0.92;
 }
-.m-when { margin: 8px 0 0 !important; font-family: var(--mono); font-size: 12.5px; color: rgba(190, 220, 255, 0.78); }
-.m-lead { font-size: 16px; color: #f2f7ff; }
-.m-role { color: rgba(214, 230, 255, 0.82); }
+.m-when { margin: 7px 0 0 !important; font-family: var(--mono); font-size: 12px; color: rgba(190, 220, 255, 0.78); }
+.m-role { margin: 4px 0 0 !important; color: rgba(214, 230, 255, 0.82); font-size: 0.93em; }
+/* Pages: a row of ticks, top right, when there's more than one. */
+.m-steps { position: absolute; top: 2px; right: 0; display: flex; gap: 5px; }
+.m-steps[hidden] { display: none; }
+.m-steps i { width: 14px; height: 3px; border-radius: 2px; background: rgba(150, 200, 255, 0.22); transition: background 0.3s, box-shadow 0.3s; }
+.m-steps i.is-now { background: var(--a3); box-shadow: 0 0 8px var(--a3); }
+
+/* The body: a column of blocks, a fixed gap apart (pager.ts counts on it). */
+.m-panel-body { display: flex; flex-direction: column; gap: 10px; }
+.m-pg { margin: 0; }
+/* A block that isn't on the page showing is hidden from sight, not from screen readers. */
+.m-panel.is-paged:not(.is-measure) .m-pg:not(.is-on) {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.m-panel.is-paged .m-pg.is-on { animation: m-pg 0.4s var(--ease) both; }
+@keyframes m-pg { from { opacity: 0; transform: translateY(6px); } }
+/* While measuring, everything in full and unconstrained. */
+.m-panel.is-measure { max-height: none !important; }
+
+.m-lead { font-size: 1.06em; color: #f2f7ff; }
 .m-sub { font-weight: 650; color: #fff; }
-.m-team { margin-left: 8px; font-weight: 400; color: rgba(190, 215, 255, 0.72); font-size: 14px; }
+.m-team { margin-left: 8px; font-weight: 400; color: rgba(190, 215, 255, 0.72); font-size: 0.93em; }
 .m-what { color: rgba(225, 236, 255, 0.86); }
-.m-did { margin: 10px 0 0; padding-left: 18px; color: rgba(225, 236, 255, 0.86); }
-.m-did li { margin: 5px 0; }
-.m-did li::marker { color: var(--a3); }
-.m-tools { font-size: 13.5px; color: rgba(180, 205, 245, 0.75); }
+.m-bullet { position: relative; padding-left: 16px; color: rgba(225, 236, 255, 0.86); }
+.m-bullet::before { content: ""; position: absolute; left: 2px; top: 0.62em; width: 6px; height: 6px; border-radius: 50%; background: var(--a3); box-shadow: 0 0 6px var(--a3); }
+.m-tools { font-size: 0.9em; color: rgba(180, 205, 245, 0.75); }
 .m-mono { font-family: var(--mono); font-size: 12px; color: rgba(190, 220, 255, 0.75); }
-.m-degrees { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
-.m-degrees li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding-top: 8px; border-top: 1px solid rgba(120, 190, 255, 0.16); }
-.m-degrees li > span:first-child { font-weight: 600; color: #fff; }
-.m-note { grid-column: 1 / -1; font-size: 13px; color: rgba(190, 215, 255, 0.7); }
-.m-photo { margin: 12px 0 0; border-radius: 10px; overflow: hidden; aspect-ratio: 16 / 9; background: #0b1430; border: 1px solid rgba(120, 190, 255, 0.18); }
+.m-period { margin-top: 2px !important; }
+.m-degree { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding-top: 8px; border-top: 1px solid rgba(120, 190, 255, 0.16); }
+.m-degree > span:first-child { font-weight: 600; color: #fff; }
+.m-note { grid-column: 1 / -1; font-size: 0.88em; color: rgba(190, 215, 255, 0.7); }
+.m-photo { border-radius: 10px; overflow: hidden; aspect-ratio: 16 / 9; max-height: 24vh; width: 100%; background: #0b1430; border: 1px solid rgba(120, 190, 255, 0.18); }
 .m-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.m-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.m-pair .m-photo { aspect-ratio: 4 / 5; }
 .m-btn {
+  display: inline-block;
   font: 600 14px var(--sans);
   color: #031026;
   background: linear-gradient(180deg, #8fdcff, #3f9dff);
@@ -141,10 +220,11 @@
   cursor: pointer;
   box-shadow: 0 0 18px rgba(70, 160, 255, 0.45);
 }
+.m-panel a.m-btn-link { color: #031026; text-decoration: none; }
 .m-btn:hover { filter: brightness(1.08); }
 .m-btn:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 .m-mail a {
-  font: 900 clamp(24px, 2.6vw, 34px) / 1.1 var(--wide);
+  font: 900 clamp(22px, 2.4vw, 32px) / 1.1 var(--wide);
   font-stretch: 125%;
   letter-spacing: -0.03em;
   color: #fff !important;
@@ -152,36 +232,19 @@
 }
 .m-links { display: flex; flex-wrap: wrap; gap: 8px 18px; }
 
-/* Per stop. */
+/* Per stop: the fire it was cut in. */
 .m-panel.is-about { --a1: #011f5b; --a2: #1d3f8f; --a3: #b3122a; --a4: #ff8a8a; --edge: rgba(220, 120, 140, 0.28); }
 .m-panel.is-earlier { --a1: #003b45; --a2: #0b7f7a; --a3: #2fd6c4; --a4: #c6fff4; --edge: rgba(90, 220, 200, 0.26); }
-.m-panel.is-work { --a1: #3a1402; --a2: #b84a06; --a3: #ff9900; --a4: #ffd9a0; --edge: rgba(255, 153, 0, 0.32); background: rgba(14, 12, 16, 0.82); }
+.m-panel.is-work { --a1: #3a1402; --a2: #b84a06; --a3: #ff9900; --a4: #ffd9a0; --edge: rgba(255, 153, 0, 0.32); background: rgba(14, 12, 16, 0.84); width: min(520px, 42vw); --pmax: min(72vh, 680px); }
 .m-panel.is-poker { --a1: #0b3a22; --a2: #1d7a4a; --a3: #d9a63e; --a4: #fff0c2; --edge: rgba(217, 166, 62, 0.3); }
-.m-panel.is-offclock { --a1: #2a0656; --a2: #6a2bd0; --a3: #e05ab8; --a4: #ffd2f0; --edge: rgba(224, 90, 184, 0.28); }
-.m-panel.is-projects { --a1: #3b2205; --a2: #9a6214; --a3: #e8b04e; --a4: #fff1cf; --edge: rgba(232, 176, 78, 0.3); }
-.m-period { margin-top: 2px !important; }
+.m-panel.is-acapella { --a1: #2a0656; --a2: #6a2bd0; --a3: #e05ab8; --a4: #ffd2f0; --edge: rgba(224, 90, 184, 0.28); }
+.m-panel.is-dunk { --a1: #3d0705; --a2: #a3200c; --a3: #ff5a2a; --a4: #ffc9a8; --edge: rgba(255, 90, 42, 0.3); }
 
-/* Amazon: three summers side by side, each coming up in turn. */
-.m-panel.is-work { width: min(1060px, calc(100vw - max(8vw, 48px) - 190px)); max-height: min(74vh, 720px); }
-.m-amz { list-style: none; margin: 14px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
-.m-amz-card {
-  position: relative;
-  padding: 14px 16px 14px;
-  border-radius: 10px;
-  background: rgba(35, 47, 62, 0.62);
-  border: 1px solid rgba(255, 153, 0, 0.22);
-  box-shadow: inset 0 2px 0 rgba(255, 153, 0, 0.75);
-  font-size: 14px;
-  opacity: clamp(0, calc(var(--seq, 1) * 5 + 1 - var(--i)), 1);
-  transform: translateY(calc((1 - clamp(0, calc(var(--seq, 1) * 5 + 1 - var(--i)), 1)) * 18px));
-  scroll-margin-block: 96px;
-}
-.m-amz-card .m-sub { margin-top: 2px; }
-.m-amz-card .m-did { padding-left: 16px; }
-.m-amz-dots { display: none; }
+/* Amazon: one summer to a page, its year large. */
+.m-panel.is-work .m-sec { padding: 12px 14px 10px; border-radius: 10px; background: rgba(35, 47, 62, 0.62); border: 1px solid rgba(255, 153, 0, 0.22); box-shadow: inset 0 2px 0 rgba(255, 153, 0, 0.75); }
 .m-amz-year {
-  margin: 0 !important;
-  font: 900 30px / 1 var(--wide);
+  margin: 0 0 4px !important;
+  font: 900 clamp(24px, 3.4vh, 32px) / 1 var(--wide);
   font-stretch: 125%;
   letter-spacing: -0.03em;
   color: #ff9900;
@@ -190,28 +253,23 @@
 
 /* ── phones: a bottom sheet, and a slim index along the top ─────────────── */
 @media (max-width: 759px) {
+  .m-intro-foot { right: var(--gut); max-width: none; bottom: 22px; }
+  .m-intro-line { font-size: 16px; }
+  .m-cue { display: none; }
   .m-panel {
+    --pmax: 45svh;
     left: 12px;
     right: 12px;
     width: auto;
     bottom: calc(10svh + 10px);
-    max-height: 46svh;
-    padding: 16px 18px 18px;
-    font-size: 14.5px;
+    padding: 14px 16px 15px;
+    font-size: 14px;
     transform-origin: 50% 100%;
   }
-  .m-title { font-size: 26px; }
-  .m-panel.is-work { width: auto; max-height: 56svh; }
-  /* The three summers become a row you swipe; the scroll pages it along. */
-  .m-amz { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 0; scrollbar-width: none; }
-  .m-amz::-webkit-scrollbar { display: none; }
-  .m-amz-card { flex: 0 0 100%; scroll-snap-align: start; opacity: 1; transform: none; }
-  .m-amz-dots { display: flex; gap: 14px; justify-content: center; margin: 10px 0 0 !important; font-family: var(--mono); font-size: 11px; color: rgba(255, 210, 150, 0.45); }
-  .m-panel.is-work:has(.m-amz[data-page="0"]) .m-amz-dots span:nth-child(1),
-  .m-panel.is-work:has(.m-amz[data-page="1"]) .m-amz-dots span:nth-child(2),
-  .m-panel.is-work:has(.m-amz[data-page="2"]) .m-amz-dots span:nth-child(3) { color: #ff9900; text-shadow: 0 0 8px rgba(255, 153, 0, 0.6); }
-  .m-photo { aspect-ratio: 21 / 9; }
-  .m-pair .m-photo { aspect-ratio: 4 / 3; }
+  .m-panel.is-work { width: auto; --pmax: 45svh; }
+  .m-panel-head { margin-bottom: 9px; }
+  .m-title { font-size: 24px; }
+  .m-photo { aspect-ratio: 21 / 9; max-height: 16svh; }
   .m-rail { top: calc(3.5svh + 10px); right: 12px; left: 12px; transform: none; }
   .m-rail ol { display: flex; gap: 0; padding: 0; justify-content: space-between; }
   .m-rail ol::before, .m-rail ol::after { top: 50%; bottom: auto; left: 6px; right: 6px; width: auto; height: 1px; }
@@ -224,11 +282,19 @@
   .m-rail-now { display: block; margin-top: 6px; font-family: var(--mono); font-size: 11px; color: rgba(214, 232, 255, 0.85); letter-spacing: 0; }
 }
 
-/* ── still: no WebGL, or reduced motion. The checkpoints, one after another. */
-.m-journey.is-still { height: auto; background: #05091a; padding: 112px 16px 96px; }
+/* ── still: no WebGL, or reduced motion. The card, then the checkpoints. ── */
+.m-journey.is-still { height: auto; background: #05091a; padding: 0 16px 96px; }
+.m-still-head { position: relative; max-width: 720px; margin: 0 auto; padding: 88px 0 40px; }
+.m-journey.is-still .m-intro { position: static; pointer-events: auto; }
+.m-journey.is-still .m-nav { position: absolute; top: 0; left: -16px; right: -16px; }
+.m-journey.is-still .m-intro-foot { position: static; max-width: none; }
+.m-journey.is-still .m-cue { display: none; }
+.m-still-card { margin: 28px 0 0; width: min(280px, 72vw); padding: 14px 14px 16px; border-radius: 16px; background: #f3efe6; color: #151412; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5); }
+.m-still-card img { width: 100%; aspect-ratio: 5 / 5.6; object-fit: cover; object-position: 50% 26%; border-radius: 8px; display: block; }
+.m-still-card figcaption { margin-top: 10px; display: grid; gap: 2px; }
+.g-site .m-still-card strong { font-weight: 650; font-size: 18px; color: #151412; }
+.m-still-card span { color: #5c5953; font-size: 14px; }
 .m-still-list { max-width: 720px; margin: 0 auto; display: grid; gap: 28px; }
-.m-journey.is-still .m-amz { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; overflow: visible; }
-.m-journey.is-still .m-amz-dots { display: none; }
 .m-journey.is-still .m-panel {
   position: relative;
   left: auto;
@@ -240,4 +306,77 @@
   opacity: 1;
   transform: none;
   pointer-events: auto;
+  font-size: 15px;
+}
+.m-journey.is-still .m-photo { max-height: none; }
+
+/* ── the loading screen: a sword drawn, then the slash ──────────────────── */
+.m-loader { position: fixed !important; inset: 0; z-index: 50; pointer-events: none; }
+.m-ld-half { position: absolute; inset: 0; overflow: hidden; transition: transform 0.95s cubic-bezier(0.6, 0, 0.2, 1), opacity 0.95s ease; }
+/* The slash runs from 70% down the left edge to 30% down the right. */
+.m-ld-half.is-a { clip-path: polygon(0 0, 100% 0, 100% 30%, 0 70%); }
+.m-ld-half.is-b { clip-path: polygon(0 70%, 100% 30%, 100% 100%, 0 100%); }
+.m-loader.is-leave .m-ld-half.is-a { transform: translate(-4vw, -72vh) rotate(-2deg); }
+.m-loader.is-leave .m-ld-half.is-b { transform: translate(4vw, 72vh) rotate(-2deg); }
+.m-ld-sky {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(90% 70% at 50% 52%, #0b1a3c 0%, #050a1c 55%, #020309 100%);
+}
+.m-ld-sky::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: 0.5;
+  background-image: radial-gradient(1.4px 1.4px at 12% 22%, #8fd0ff, transparent), radial-gradient(1.2px 1.2px at 74% 18%, #b8e4ff, transparent),
+    radial-gradient(1.6px 1.6px at 38% 76%, #6cc4ff, transparent), radial-gradient(1.2px 1.2px at 86% 64%, #8fd0ff, transparent),
+    radial-gradient(1px 1px at 58% 40%, #cfeeff, transparent), radial-gradient(1.3px 1.3px at 22% 58%, #9fdcff, transparent);
+}
+.m-ld-sword { position: absolute; left: 50%; top: 46%; width: min(150vw, 1700px); transform: translate(-50%, -50%) rotate(-6deg); }
+.m-katana { display: block; width: 100%; height: auto; overflow: visible; }
+.m-ld-glow { fill: #3aa0ff; filter: blur(14px); }
+.m-ld-glint { opacity: 0; }
+.m-loader.is-done .m-ld-glint,
+.m-loader.is-slash .m-ld-glint,
+.m-loader.is-leave .m-ld-glint { animation: m-glint 0.55s cubic-bezier(0.4, 0, 0.2, 1) forwards; }
+@keyframes m-glint { 0% { opacity: 1; transform: translateX(0); } 100% { opacity: 1; transform: translateX(680px); } }
+.m-ld-count {
+  position: absolute;
+  left: var(--gut);
+  bottom: 12px;
+  color: #e9f4ff;
+  font: 900 clamp(64px, 14vw, 200px) / 1 var(--wide);
+  font-stretch: 125%;
+  letter-spacing: -0.02em;
+  text-shadow: 0 0 30px rgba(70, 160, 255, 0.35);
+  font-variant-numeric: tabular-nums;
+}
+.m-ld-slash {
+  position: absolute;
+  left: -10vw;
+  right: -10vw;
+  top: 50%;
+  height: 3px;
+  margin-top: -1.5px;
+  background: linear-gradient(90deg, transparent, #bff0ff 12%, #ffffff 50%, #bff0ff 88%, transparent);
+  box-shadow: 0 0 18px #6cc4ff, 0 0 46px #2f8fff;
+  /* Along the cut: across the whole screen, rising left to right. */
+  transform: rotate(calc(-1 * atan2(40vh, 100vw))) scaleX(0);
+  transform-origin: 50% 50%;
+  opacity: 0;
+}
+.m-loader.is-slash .m-ld-slash,
+.m-loader.is-leave .m-ld-slash { animation: m-slash 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) forwards; }
+@keyframes m-slash {
+  0% { opacity: 1; transform: rotate(calc(-1 * atan2(40vh, 100vw))) scaleX(0); }
+  40% { opacity: 1; transform: rotate(calc(-1 * atan2(40vh, 100vw))) scaleX(1); }
+  100% { opacity: 0; transform: rotate(calc(-1 * atan2(40vh, 100vw))) scaleX(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .m-ld-half { transition: opacity 0.25s ease !important; }
+  .m-loader.is-leave .m-ld-half { transform: none !important; opacity: 0; }
+  .m-ld-slash, .m-ld-glint { animation: none !important; opacity: 0 !important; }
+  .m-panel.is-paged .m-pg.is-on { animation: none; }
+  .m-cue::after { animation: none; }
 }

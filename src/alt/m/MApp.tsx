@@ -1,17 +1,16 @@
 /**
- * Alternative M's page: the loading screen, J's first screen, then the
- * journey, which carries everything else the site says: a trail of fire
- * through the night, a sword that cuts what stands on it, and at each cut a
- * checkpoint, each with its own object and the fire in its own colours (Penn's
- * gate, AtaxiaV's hologram hand, Amazon's parcel tower with all three summers,
- * poker in the middle, off the clock, this site), until the trail comes to
- * rest at Contact.
+ * Alternative M's page: a sword drawn as the loading screen, then the
+ * journey, which is the whole page. It opens on the trading card hanging in
+ * the night; scrolling, a sword is drawn past it and the camera follows its
+ * trail of fire. At each cut a checkpoint, each with its own object and the
+ * fire in its own colours (Penn's gate, Amazon's parcel tower with all three
+ * summers, AtaxiaV's hologram hand, the mic, the hoop, poker's house of
+ * cards), until the trail comes to rest at Contact.
  */
 import { lazy, Suspense, useEffect, useState } from "react";
-import Loader from "../g/Loader";
-import HeroJ from "../j/HeroJ";
+import SwordLoader from "./SwordLoader";
 import Journey from "./Journey";
-import { loadJourney } from "./journey";
+import { jr, loadJourney } from "./journey";
 import { webglOK } from "../g/store";
 
 const PokerTable = lazy(() => import("../../components/PokerTable"));
@@ -36,16 +35,17 @@ export default function MApp() {
 
   useEffect(() => {
     document.documentElement.style.overflow = poker || loading ? "hidden" : "";
+    // The table covers the scene: no need to keep drawing it underneath.
+    jr.paused = poker;
   }, [poker, loading]);
 
   return (
     <div className="g-site m-site" id="top">
-      {loading && <Loader tasks={TASKS} onReveal={() => setEntered(true)} onGone={() => setLoading(false)} />}
+      {loading && <SwordLoader tasks={TASKS} onReveal={() => setEntered(true)} onGone={() => setLoading(false)} />}
       <a className="g-skip" href="#about">
         Skip to content
       </a>
       <div inert={loading && !entered ? true : undefined}>
-        <HeroJ entered={entered} />
         <Journey onPoker={() => setPoker(true)} />
       </div>
       {/* Wrapped: g.css makes .g-site's direct children position: relative,

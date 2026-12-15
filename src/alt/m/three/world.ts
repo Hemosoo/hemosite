@@ -1,9 +1,9 @@
 /**
  * The journey's world: the path the sword flies, and the things that stand
  * on it to be cut, each one made for its checkpoint: a gate hung with Penn's
- * colours, a tower of parcels for Amazon, a house of cards for poker, a
- * microphone in front of a hoop, a hand-tracking sensor with a hologram hand
- * over it, the trading card.
+ * colours, a tower of parcels for Amazon, a hand-tracking sensor with a
+ * hologram hand over it, a microphone on its stand, a hoop with a ball, a
+ * house of cards for poker.
  *
  * Every object is built twice, once per half of the cut. Each part carries
  * its own clipping plane, so the halves start out as one whole object and
@@ -32,7 +32,10 @@ export const U = CHECKPOINTS.map((_, k) => 0.08 + (k * 0.88) / (N - 1));
 /** The sword stops this far short of an object, and dashes this far past it (path fractions). */
 export const GAP_IN = 3.8 / LENGTH;
 export const GAP_OUT = 3.4 / LENGTH;
-export const START_U = 0.01;
+/** Where the sword is when the chase begins, just past the trading card. */
+export const START_U = 0.035;
+/** Where the trading card hangs, at the very start of the trail. */
+export const CARD_U = 0.012;
 
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -235,7 +238,12 @@ interface Part {
   ink?: boolean;
   /** How far it breaks away and tumbles after the cut (0: stays with its half). */
   fly?: number;
+  /** Its own small motion while the scroll rests (see JourneyScene). */
+  idle?: Idle;
 }
+
+/** The idle motions a part can have. */
+export type Idle = "ripple" | "bob" | "breathe" | "hover" | "swing" | "bounce";
 
 /** The object-local "up" for parts that fall. */
 const DOWN = new THREE.Vector3(0, -1, 0);
@@ -254,8 +262,8 @@ function parts(kind: Kind): Part[] {
       out.push({ geo: new THREE.BoxGeometry(4.0, 0.18, 0.96), mat: "stoneDark", pos: [0, 2.44, 0], ink: true, fly: 0.14 });
       out.push({ geo: new THREE.BoxGeometry(0.46, 0.66, 0.9), mat: "stoneDark", pos: [0, 2.06, 0], ink: true, fly: 0.2 });
       const flag = new THREE.PlaneGeometry(1.0, 2.5);
-      out.push({ geo: flag, mat: "bannerRed", pos: [-0.56, 0.5, 0.02], fly: 0.6 });
-      out.push({ geo: flag, mat: "bannerBlue", pos: [0.56, 0.5, 0.02], fly: 0.6 });
+      out.push({ geo: flag, mat: "bannerRed", pos: [-0.56, 0.5, 0.02], fly: 0.6, idle: "ripple" });
+      out.push({ geo: flag, mat: "bannerBlue", pos: [0.56, 0.5, 0.02], fly: 0.6, idle: "ripple" });
       return out;
     }
     case "boxes": {
@@ -267,6 +275,7 @@ function parts(kind: Kind): Part[] {
         rot: [0, ry, 0],
         ink: true,
         fly: 1,
+        idle: "bob",
       });
       return [
         b(1.5, 1.1, 1.2, -0.76, -1.55, 0, 0.04),
@@ -286,12 +295,12 @@ function parts(kind: Kind): Part[] {
       // A house of cards: two leaning pairs, a floor card, one pair on top.
       const lean = 0.36;
       for (const sx of [-0.62, 0.62]) {
-        out.push({ geo: card, mat: "card", pos: [sx - 0.36, -0.95, 0], rot: [0, Math.PI / 2, lean], ink: true, fly: 0.9 });
-        out.push({ geo: card, mat: "card", pos: [sx + 0.36, -0.95, 0], rot: [0, Math.PI / 2, -lean], ink: true, fly: 0.9 });
+        out.push({ geo: card, mat: "card", pos: [sx - 0.36, -0.95, 0], rot: [0, Math.PI / 2, lean], ink: true, fly: 0.9, idle: "breathe" });
+        out.push({ geo: card, mat: "card", pos: [sx + 0.36, -0.95, 0], rot: [0, Math.PI / 2, -lean], ink: true, fly: 0.9, idle: "breathe" });
       }
-      out.push({ geo: new THREE.BoxGeometry(2.6, 0.03, cw), mat: "card", pos: [0, -0.05, 0], ink: true, fly: 0.7 });
-      out.push({ geo: card, mat: "card", pos: [-0.36, 0.85, 0], rot: [0, Math.PI / 2, lean], ink: true, fly: 1.1 });
-      out.push({ geo: card, mat: "card", pos: [0.36, 0.85, 0], rot: [0, Math.PI / 2, -lean], ink: true, fly: 1.1 });
+      out.push({ geo: new THREE.BoxGeometry(2.6, 0.03, cw), mat: "card", pos: [0, -0.05, 0], ink: true, fly: 0.7, idle: "breathe" });
+      out.push({ geo: card, mat: "card", pos: [-0.36, 0.85, 0], rot: [0, Math.PI / 2, lean], ink: true, fly: 1.1, idle: "breathe" });
+      out.push({ geo: card, mat: "card", pos: [0.36, 0.85, 0], rot: [0, Math.PI / 2, -lean], ink: true, fly: 1.1, idle: "breathe" });
       // Chip stacks around its foot: they spray.
       const chipGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.09, 36);
       const stacks: [number, number, number, string][] = [
@@ -304,37 +313,40 @@ function parts(kind: Kind): Part[] {
           out.push({ geo: chipGeo, mat: [m + "R", m, m], pos: [x0 + Math.sin(i * 2.3) * 0.02, -1.85 + i * 0.092, z0], rot: [0, i * 0.7, 0], fly: 1.3 });
       return out;
     }
-    case "stage": {
-      // A vocal microphone on its stand, front and centre; a hoop behind it; a ball at its foot.
+    case "mic": {
+      // A vocal microphone on its stand, centred and big: the grille at the sword's height.
       const out: Part[] = [];
-      // Stand: short, so the microphone sits at the sword's height, where the camera looks.
-      out.push({ geo: new THREE.CylinderGeometry(0.62, 0.7, 0.1, 40), mat: "black", pos: [-0.45, -2.0, 0.2], ink: true });
-      out.push({ geo: new THREE.CylinderGeometry(0.045, 0.045, 1.66, 14), mat: "chrome", pos: [-0.45, -1.15, 0.2] });
-      out.push({ geo: new THREE.CylinderGeometry(0.085, 0.085, 0.22, 16), mat: "black", pos: [-0.45, -0.3, 0.2] });
+      out.push({ geo: new THREE.CylinderGeometry(0.62, 0.7, 0.1, 40), mat: "black", pos: [0, -2.0, 0], ink: true });
+      out.push({ geo: new THREE.CylinderGeometry(0.045, 0.045, 1.66, 14), mat: "chrome", pos: [0, -1.15, 0] });
+      out.push({ geo: new THREE.CylinderGeometry(0.085, 0.085, 0.22, 16), mat: "black", pos: [0, -0.3, 0] });
       // The microphone: a black handle, a gold band, a big silver grille, tilted toward you.
       const tilt = 0.42;
       const dz = Math.sin(tilt);
       const dy = Math.cos(tilt);
       const hy = -0.02;
-      out.push({ geo: new THREE.CylinderGeometry(0.18, 0.115, 0.98, 28), mat: "black", pos: [-0.45, hy, 0.2 + dz * 0.36], rot: [tilt, 0, 0], ink: true });
-      out.push({ geo: new THREE.TorusGeometry(0.24, 0.045, 10, 36), mat: "goldBand", pos: [-0.45, hy + dy * 0.53, 0.2 + dz * 0.57], rot: [Math.PI / 2 + tilt, 0, 0] });
-      out.push({ geo: new THREE.SphereGeometry(0.37, 32, 20), mat: "grille", pos: [-0.45, hy + dy * 0.8, 0.2 + dz * 0.72], ink: true });
+      out.push({ geo: new THREE.CylinderGeometry(0.18, 0.115, 0.98, 28), mat: "black", pos: [0, hy, dz * 0.36], rot: [tilt, 0, 0], ink: true, fly: 0.3 });
+      out.push({ geo: new THREE.TorusGeometry(0.24, 0.045, 10, 36), mat: "goldBand", pos: [0, hy + dy * 0.53, dz * 0.57], rot: [Math.PI / 2 + tilt, 0, 0], fly: 0.45 });
+      out.push({ geo: new THREE.SphereGeometry(0.37, 32, 20), mat: "grille", pos: [0, hy + dy * 0.8, dz * 0.72], ink: true, fly: 0.6 });
       // Its cable, looping down the stand.
       const cable = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(-0.45, -0.42, 0.14),
-        new THREE.Vector3(-0.28, -0.8, 0.02),
-        new THREE.Vector3(-0.56, -1.3, 0.05),
-        new THREE.Vector3(-0.3, -1.7, 0.3),
-        new THREE.Vector3(0.1, -1.94, 0.55),
+        new THREE.Vector3(0, -0.42, -0.06),
+        new THREE.Vector3(0.17, -0.8, -0.18),
+        new THREE.Vector3(-0.11, -1.3, -0.15),
+        new THREE.Vector3(0.15, -1.7, 0.1),
+        new THREE.Vector3(0.55, -1.94, 0.35),
       ]);
-      out.push({ geo: new THREE.TubeGeometry(cable, 60, 0.025, 6, false), mat: "black", pos: [0, 0, 0] });
-      // The hoop: pole, backboard, rim and net, behind it.
-      out.push({ geo: new THREE.CylinderGeometry(0.08, 0.1, 3.3, 14), mat: "pole", pos: [1.25, -0.4, -1.0], ink: true });
-      out.push({ geo: new THREE.BoxGeometry(1.7, 1.12, 0.06), mat: ["boardEdge", "boardEdge", "boardEdge", "boardEdge", "board", "boardEdge"], pos: [1.0, 1.42, -0.78], ink: true, fly: 0.15 });
-      out.push({ geo: new THREE.TorusGeometry(0.32, 0.032, 10, 40), mat: "rim", pos: [1.0, 0.98, -0.38], rot: [Math.PI / 2, 0, 0], fly: 0.25 });
-      out.push({ geo: new THREE.CylinderGeometry(0.32, 0.2, 0.5, 24, 1, true), mat: "net", pos: [1.0, 0.72, -0.38], fly: 0.35 });
-      // The ball: it pops loose.
-      out.push({ geo: new THREE.SphereGeometry(0.34, 32, 20), mat: "ball", pos: [0.38, -1.62, 0.62], rot: [0.4, 0.6, 0], ink: true, fly: 1.6 });
+      out.push({ geo: new THREE.TubeGeometry(cable, 60, 0.025, 6, false), mat: "black", pos: [0, 0, 0], idle: "swing" });
+      return out;
+    }
+    case "hoop": {
+      // A hoop on its pole: backboard, rim and net, and a ball bouncing in front of it.
+      const out: Part[] = [];
+      out.push({ geo: new THREE.CylinderGeometry(0.08, 0.1, 3.6, 14), mat: "pole", pos: [0.95, -0.25, -1.05], ink: true });
+      out.push({ geo: new THREE.BoxGeometry(0.9, 0.08, 0.08), mat: "pole", pos: [0.5, 1.35, -0.92], ink: true, fly: 0.1 });
+      out.push({ geo: new THREE.BoxGeometry(1.7, 1.12, 0.06), mat: ["boardEdge", "boardEdge", "boardEdge", "boardEdge", "board", "boardEdge"], pos: [0, 1.42, -0.8], ink: true, fly: 0.15 });
+      out.push({ geo: new THREE.TorusGeometry(0.34, 0.034, 10, 40), mat: "rim", pos: [0, 0.98, -0.4], rot: [Math.PI / 2, 0, 0], fly: 0.25 });
+      out.push({ geo: new THREE.CylinderGeometry(0.34, 0.21, 0.56, 24, 1, true), mat: "net", pos: [0, 0.69, -0.4], fly: 0.35, idle: "swing" });
+      out.push({ geo: new THREE.SphereGeometry(0.36, 32, 20), mat: "ball", pos: [-0.35, -1.0, 0.45], rot: [0.4, 0.6, 0], ink: true, fly: 1.6, idle: "bounce" });
       return out;
     }
     case "hand": {
@@ -346,8 +358,8 @@ function parts(kind: Kind): Part[] {
       out.push({ geo: new THREE.CylinderGeometry(1.25, 0.32, 2.9, 40, 1, true), mat: "holoCone", pos: [0, -0.3, 0], fly: 0.1 });
       out.push({ geo: new THREE.TorusGeometry(1.3, 0.012, 6, 80), mat: "holo", pos: [0, 1.15, 0], rot: [Math.PI / 2, 0, 0], fly: 0.3 });
       // The hand: palm, wrist, four fingers and a thumb, in jointed segments.
-      out.push({ geo: new THREE.BoxGeometry(0.98, 1.04, 0.2), mat: "holo", pos: [0, 0.2, 0], fly: 0.35 });
-      out.push({ geo: new THREE.CylinderGeometry(0.3, 0.34, 0.5, 18), mat: "holo", pos: [0, -0.55, 0], fly: 0.3 });
+      out.push({ geo: new THREE.BoxGeometry(0.98, 1.04, 0.2), mat: "holo", pos: [0, 0.2, 0], fly: 0.35, idle: "hover" });
+      out.push({ geo: new THREE.CylinderGeometry(0.3, 0.34, 0.5, 18), mat: "holo", pos: [0, -0.55, 0], fly: 0.3, idle: "hover" });
       const seg = (len: number) => new THREE.CylinderGeometry(0.07, 0.075, len, 12);
       const joint = new THREE.SphereGeometry(0.09, 12, 8);
       const fingers: [number, number, number[]][] = [
@@ -361,10 +373,10 @@ function parts(kind: Kind): Part[] {
         let y0 = 0.74;
         lens.forEach((len, j) => {
           const a = ang * (1 + j * 0.4);
-          out.push({ geo: joint, mat: "holo", pos: [x0, y0, 0], fly: 0.6 + j * 0.25 });
+          out.push({ geo: joint, mat: "holo", pos: [x0, y0, 0], fly: 0.6 + j * 0.25, idle: "hover" });
           const mx = x0 - Math.sin(a) * len * 0.5;
           const my = y0 + Math.cos(a) * len * 0.5;
-          out.push({ geo: seg(len), mat: "holo", pos: [mx, my, 0], rot: [0, 0, a], fly: 0.6 + j * 0.25 });
+          out.push({ geo: seg(len), mat: "holo", pos: [mx, my, 0], rot: [0, 0, a], fly: 0.6 + j * 0.25, idle: "hover" });
           x0 -= Math.sin(a) * len;
           y0 += Math.cos(a) * len;
         });
@@ -374,21 +386,19 @@ function parts(kind: Kind): Part[] {
       let ty = 0.0;
       [0.36, 0.28].forEach((len, j) => {
         const a = 0.9 - j * 0.3;
-        out.push({ geo: joint, mat: "holo", pos: [tx, ty, 0.04], fly: 0.7 });
-        out.push({ geo: seg(len), mat: "holo", pos: [tx - Math.sin(a) * len * 0.5, ty + Math.cos(a) * len * 0.5, 0.04], rot: [0, 0, a], fly: 0.7 });
+        out.push({ geo: joint, mat: "holo", pos: [tx, ty, 0.04], fly: 0.7, idle: "hover" });
+        out.push({ geo: seg(len), mat: "holo", pos: [tx - Math.sin(a) * len * 0.5, ty + Math.cos(a) * len * 0.5, 0.04], rot: [0, 0, a], fly: 0.7, idle: "hover" });
         tx -= Math.sin(a) * len;
         ty += Math.cos(a) * len;
       });
       return out;
     }
-    case "card":
-      return [{ geo: new THREE.BoxGeometry(2.5 * 1.25, 3.5 * 1.25, 0.06), mat: ["bigcard"], pos: [0, 0, 0], ink: true }];
     default:
       return [];
   }
 }
 
-const SCALE: Partial<Record<Kind, number>> = { arch: 1.15, boxes: 1.12, tower: 1.5, stage: 1.5, hand: 1.35 };
+const SCALE: Partial<Record<Kind, number>> = { arch: 1.15, boxes: 1.12, tower: 1.5, mic: 1.75, hoop: 1.5, hand: 1.35 };
 
 export interface PartRig {
   /** Pivot at the part's rest position: tumbling is applied here. */
@@ -401,6 +411,9 @@ export interface PartRig {
   fly: number;
   dir: THREE.Vector3;
   spin: THREE.Vector3;
+  idle?: Idle;
+  /** A per-part phase, so idle motions don't move in lockstep. */
+  phase: number;
 }
 
 export interface Half {
@@ -620,7 +633,7 @@ export function buildObject(k: number, sh: Shared): Obj | null {
         .add(new THREE.Vector3(hash(pi + 1.3) - 0.5, hash(pi + 2.9) * 0.6, hash(pi + 4.7) - 0.5).multiplyScalar(0.6))
         .normalize();
       const spin = new THREE.Vector3(hash(pi + 7.1) - 0.5, hash(pi + 8.3) - 0.5, hash(pi + 9.7) - 0.5).normalize();
-      rigs.push({ pg, inner, plane, base, rest, fly: pt.fly ?? 0, dir, spin });
+      rigs.push({ pg, inner, plane, base, rest, fly: pt.fly ?? 0, dir, spin, idle: pt.idle, phase: hash(pi + 0.77) * 6.28 });
     });
     root.add(group);
     return { group, parts: rigs };

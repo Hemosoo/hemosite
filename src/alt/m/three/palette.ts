@@ -6,7 +6,7 @@
  *
  * The colour is a function of where on the path the sword is, so the trail
  * it leaves keeps each stretch's colour: looking back down the path, you can
- * see where it was blue, where it went Amazon orange, where it went gold.
+ * see where it was blue, where it went Amazon orange, where it went court red.
  */
 import * as THREE from "three";
 import { CHECKPOINTS, type Fire } from "../journey";
@@ -57,12 +57,12 @@ export const PALETTES: Record<Fire, Ink4> = {
     [0.08, 1.55, 1.45],
     [0.0, 0.32, 0.42],
   ],
-  // This site: the paper plane's gold.
-  gold: [
-    [3.4, 3.15, 2.6],
-    [3.2, 2.35, 1.05],
-    [2.1, 1.2, 0.28],
-    [0.5, 0.24, 0.05],
+  // Basketball: a hardwood-hot red-orange, deeper and redder than Amazon's amber.
+  court: [
+    [3.4, 2.85, 2.55],
+    [3.2, 0.82, 0.32],
+    [2.3, 0.2, 0.07],
+    [0.6, 0.03, 0.02],
   ],
 };
 

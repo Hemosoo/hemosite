@@ -1,8 +1,9 @@
 /**
  * Alternative M's journey, directed as an anime chase. Scrolled, not played.
  *
- * Night falls and a sword takes off, leaving a line of blue fire through the
- * dark; the camera flies behind it. At each checkpoint something stands on
+ * It opens on the trading card, hanging large in the night. Scrolling, a
+ * sword is drawn past it, leaving a line of blue fire through the dark, and
+ * the camera turns to fly behind it. At each checkpoint something stands on
  * the path. The sword pulls up short (the camera swings round to show both),
  * a hard cut to a close-up as it turns its edge forward, a cut to the side as
  * it dashes through, one inverted frame, a flash, then a cut to behind: the
@@ -10,9 +11,14 @@
  * it, and the checkpoint's panel comes up while the halves drift apart. At
  * the end of the trail the fire draws a ring and the sword comes to rest.
  *
- * Everything on screen is a pure function of the scroll position (eased a
- * little), so scrolling back plays it all in reverse and every object closes
- * up again.
+ * Everything the story does is a pure function of the scroll position
+ * (eased a little), so scrolling back plays it all in reverse and every
+ * object closes up again. On top of that, while the scroll rests, the scene
+ * keeps living on the clock: the sword hovers and its glow breathes, the
+ * fire flows, each stop's object has its own small motion (banners ripple,
+ * parcels bob, the hologram flickers, the mic sways, the ball bounces, the
+ * cards breathe), embers rise, clouds drift and the camera drifts in hand.
+ * None of it changes where the story is.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
@@ -29,8 +35,8 @@ import {
 } from "@react-three/postprocessing";
 import { BlendFunction, ToneMappingMode, type ChromaticAberrationEffect } from "postprocessing";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { GROUND, type Theme } from "../../g/store";
-import { CHECKPOINTS, jr, N, PART, span, where } from "../journey";
+import { GROUND, reducedMotion, type Theme } from "../../g/store";
+import { CHECKPOINTS, jr, N, partsOf, span, where } from "../journey";
 import { paint } from "../paint";
 import { BLADE, BLADE_START, glintTexture, makeKatana, TIP } from "./katana";
 import {
@@ -46,7 +52,7 @@ import {
   toonRamp,
   trailMaterial,
 } from "./fx";
-import { buildObject, CUTFRAMES, frameAt, GAP_IN, GAP_OUT, LENGTH, mkFrame, PATH, shared, START_U, syncPlanes, U, type Obj } from "./world";
+import { buildObject, CARD_U, CUTFRAMES, frameAt, GAP_IN, GAP_OUT, LENGTH, mkFrame, PATH, shared, START_U, syncPlanes, U, type Obj } from "./world";
 import { INK, inksAt, inkStrip } from "./palette";
 
 // ── timing ─────────────────────────────────────────────────────────────────
@@ -80,12 +86,14 @@ const END = N - 1;
 /** When checkpoint k's object is cut, as scroll progress. */
 const cutAt = (k: number) => {
   const [a, b] = span(k);
-  return a + (b - a) * (PART.travel + (PART.strike - PART.travel) * S.split);
+  const P = partsOf(k);
+  return a + (b - a) * (P.travel + (P.strike - P.travel) * S.split);
 };
 /** How long checkpoint k's strike phase is, in scroll progress (stops differ in length). */
 const strikeLen = (k: number) => {
   const [a, b] = span(k);
-  return (b - a) * (PART.strike - PART.travel);
+  const P = partsOf(k);
+  return (b - a) * (P.strike - P.travel);
 };
 
 // ── the sword's flight ─────────────────────────────────────────────────────
@@ -104,7 +112,11 @@ interface Sword {
 
 function sword(p: number): Sword {
   const w = where(p);
-  if (w.i < 0) return { u: START_U, turn: 0, k: 0, show: smooth(seg(w.s, 0.35, 1)), dash: 0, speed: 0 };
+  if (w.i < 0) {
+    // Drawn past the card: from the start of the trail to where the chase begins.
+    const d = seg(w.s, 0.28, 1);
+    return { u: mix(0.0005, START_U, inOut(d)), turn: 0, k: 0, show: smooth(seg(w.s, 0.26, 0.42)), dash: 0, speed: Math.sin(Math.PI * d) * 1.6 };
+  }
   const k = w.i;
   const from = k === 0 ? START_U : U[k - 1] + GAP_OUT;
   const to = k === END ? U[k] : U[k] - GAP_IN;
@@ -157,6 +169,31 @@ function Director({ theme, phone }: { theme: Theme; phone: boolean }) {
   const katana = useMemo(() => makeKatana(), []);
   const glintTex = useMemo(() => glintTexture(), []);
   const ground = useMemo(() => new THREE.Color(GROUND[theme]), [theme]);
+  const reduced = useMemo(() => reducedMotion(), []);
+  const card = useRef<THREE.Group>(null);
+  // The trading card, hanging at the start of the trail, beside it, facing back down it.
+  const cardRig = useMemo(() => {
+    const f = frameAt(CARD_U, mkFrame());
+    const pos = f.p.clone().addScaledVector(f.r, -1.7).addScaledVector(f.up, 0.55);
+    const geo = new THREE.BoxGeometry(2.5, 3.5, 0.05);
+    const edge = new THREE.MeshToonMaterial({ color: "#f3efe6", gradientMap: ramp });
+    const face = new THREE.MeshToonMaterial({ map: sh.face, emissiveMap: sh.face, emissive: "#ffffff", emissiveIntensity: 0.62, gradientMap: ramp });
+    const back = new THREE.MeshToonMaterial({ map: sh.back, gradientMap: ramp });
+    const ink = new THREE.MeshBasicMaterial({ color: "#03050c", side: THREE.BackSide });
+    // Matrix4.lookAt points local +z from the target to the eye: target ahead, so the face (+z) looks back at the camera.
+    const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(pos, pos.clone().add(f.t), f.up));
+    return { pos, q, geo, mats: [edge, edge, edge, edge, face, back], ink, facing: f.t.clone().negate(), up: f.up.clone() };
+  }, [ramp, sh]);
+  useEffect(
+    () => () => {
+      cardRig.geo.dispose();
+      cardRig.mats.forEach((mm) => mm.dispose());
+      cardRig.ink.dispose();
+    },
+    [cardRig]
+  );
+  // Each object's resting orientation, which its idle sway is added to.
+  const baseQ = useMemo(() => objs.map((o) => o?.root.quaternion.clone() ?? null), [objs]);
 
   // Materials and shapes made once.
   const m = useMemo(() => {
@@ -212,7 +249,9 @@ function Director({ theme, phone }: { theme: Theme; phone: boolean }) {
     const out = new THREE.InstancedMesh(geo, ink, ROCKS);
     const f = mkFrame();
     const data = Array.from({ length: ROCKS }, (_, i) => {
-      const u = hash(i + 0.31);
+      // Kept clear of the card at the start of the trail.
+      const u0 = hash(i + 0.31);
+      const u = u0 < 0.045 ? u0 + 0.05 : u0;
       frameAt(u, f);
       const side = hash(i + 7.7) < 0.5 ? -1 : 1;
       const pos = f.p
@@ -322,6 +361,33 @@ function Director({ theme, phone }: { theme: Theme; phone: boolean }) {
     };
   }, [invalidate]);
 
+  // The idle clock: keep drawing while the scene is on screen and the tab is
+  // visible, so a resting scroll still shows a living scene. Phones at 30fps.
+  useEffect(() => {
+    if (reduced) return;
+    let alive = true;
+    let raf = 0;
+    let timer = 0;
+    let onScreen = true;
+    const io = new IntersectionObserver((es) => {
+      onScreen = es.some((e) => e.isIntersecting);
+    });
+    io.observe(gl.domElement);
+    const step = () => {
+      if (!alive) return;
+      if (onScreen && !document.hidden && !jr.paused) invalidate();
+      if (phone) timer = window.setTimeout(step, 33);
+      else raf = requestAnimationFrame(step);
+    };
+    step();
+    return () => {
+      alive = false;
+      cancelAnimationFrame(raf);
+      clearTimeout(timer);
+      io.disconnect();
+    };
+  }, [reduced, phone, gl, invalidate]);
+
   // Scratch.
   const st = useMemo(
     () => ({
@@ -350,6 +416,9 @@ function Director({ theme, phone }: { theme: Theme; phone: boolean }) {
       inks: [INK.uInk0.value, INK.uInk1.value, INK.uInk2.value, INK.uInk3.value],
       glowInks: [new THREE.Color(), new THREE.Color(), new THREE.Color(), new THREE.Color()],
       tint: new THREE.Color(),
+      io: new THREE.Vector3(),
+      qi: new THREE.Quaternion(),
+      ax: new THREE.Vector3(),
     }),
     []
   );
@@ -371,7 +440,9 @@ function Director({ theme, phone }: { theme: Theme; phone: boolean }) {
     l.copy(cf.o).addScaledVector(cf.t, 1.5 + 2.2 * h);
   };
 
-  useFrame((_, delta) => {
+  useFrame((state, delta) => {
+    // The idle clock, in seconds: real time, independent of the scroll.
+    const tt = reduced ? 0 : state.clock.elapsedTime;
     const target = jr.p;
     if (st.p < 0) st.p = target;
     st.p += (target - st.p) * (1 - Math.exp(-Math.min(delta, 0.05) * 9));
@@ -383,7 +454,8 @@ function Director({ theme, phone }: { theme: Theme; phone: boolean }) {
     const cf = CUTFRAMES[k];
     const striking = w.phase === "strike" && k !== END;
     const s = w.s;
-    const time = p * 160;
+    // Fire shaders flow on the scroll and on the clock.
+    const time = p * 160 + tt * 1.5;
 
     // ── the sword ──────────────────────────────────────────────────────
     const sd = sword(p);
@@ -400,8 +472,14 @@ function Director({ theme, phone }: { theme: Theme; phone: boolean }) {
     st.mat.makeBasis(st.x, st.y, st.z);
     st.qCut.setFromRotationMatrix(st.mat);
     st.q.copy(st.qFly).slerp(st.qCut, sd.turn);
-    // The blade's middle rides the path.
-    st.sw.copy(st.f2.p);
+    // The blade's middle rides the path, hovering a little on the clock.
+    st.io
+      .copy(st.f2.up)
+      .multiplyScalar(0.075 * Math.sin(tt * 1.7) + 0.025 * Math.sin(tt * 4.1))
+      .addScaledVector(st.f2.r, 0.035 * Math.sin(tt * 1.1));
+    st.sw.copy(st.f2.p).add(st.io);
+    st.qi.setFromEuler(st.e.set(0.04 * Math.sin(tt * 1.3), 0.025 * Math.sin(tt * 0.9), 0.03 * Math.sin(tt * 1.6)));
+    st.q.multiply(st.qi);
     const sg = swordG.current;
     if (sg) {
       sg.quaternion.copy(st.q);
@@ -412,12 +490,13 @@ function Director({ theme, phone }: { theme: Theme; phone: boolean }) {
     // The fire takes the colours of what the sword is closing on.
     inksAt(sd.u, st.inks);
     st.tint.copy(st.inks[1]).multiplyScalar(1 / Math.max(1, st.inks[1].r, st.inks[1].g, st.inks[1].b));
-    sheath.mat.color.copy(st.inks[1]).multiplyScalar(0.55 * sd.show);
+    // The glow breathes.
+    sheath.mat.color.copy(st.inks[1]).multiplyScalar(0.55 * sd.show * (0.82 + 0.18 * Math.sin(tt * 3.2)));
     if (swordLight.current) {
       swordLight.current.color.copy(st.tint);
       swordLight.current.position.copy(st.sw);
       const hit = striking ? Math.exp(-Math.pow((s - S.split) / 0.04, 2)) : 0;
-      swordLight.current.intensity = (6 + 50 * hit) * sd.show;
+      swordLight.current.intensity = (6 + 50 * hit) * sd.show * (0.9 + 0.1 * Math.sin(tt * 3.2));
     }
 
     // ── the trail ──────────────────────────────────────────────────────
@@ -434,6 +513,16 @@ function Director({ theme, phone }: { theme: Theme; phone: boolean }) {
       const near = j >= k - 1 && j <= k + 1;
       o.root.visible = near && !(j === k - 1 && w.phase === "travel" && w.s > 0.6);
       if (!o.root.visible) return;
+      // The whole object floats a little, and the mic sways on its stand.
+      const ocf = CUTFRAMES[j];
+      o.root.position.copy(ocf.o).addScaledVector(ocf.up, 0.07 * Math.sin(tt * 0.9 + j * 1.7));
+      const bq = baseQ[j];
+      if (bq) {
+        const kind = CHECKPOINTS[j].kind;
+        const sway = kind === "mic" ? 0.045 * Math.sin(tt * 1.25) : kind === "boxes" ? 0.012 * Math.sin(tt * 0.8) : 0;
+        st.qi.setFromAxisAngle(st.ax.set(0, 0, 1), sway);
+        o.root.quaternion.copy(bq).multiply(st.qi);
+      }
       const sl = strikeLen(j);
       const age = p - cutAt(j);
       const open = age > 0 ? outCubic(clamp01(age / (sl * 0.28))) : 0;
@@ -454,6 +543,39 @@ function Director({ theme, phone }: { theme: Theme; phone: boolean }) {
           pr.pg.position.copy(pr.rest).addScaledVector(pr.dir, d).addScaledVector(o.down, pr.fly * 2.4 * drift * drift);
           pr.pg.quaternion.setFromAxisAngle(pr.spin, pr.fly * (2.4 * open + 3.4 * drift));
         }
+        // Each part's own idle motion, on the clock.
+        for (const pr of h.parts) {
+          if (!pr.idle || reduced) continue;
+          const ph = pr.phase;
+          switch (pr.idle) {
+            case "ripple":
+              st.qi.setFromEuler(st.e.set(0.13 * Math.sin(tt * 2.1 + ph), 0.09 * Math.sin(tt * 1.4 + ph), 0.03 * Math.sin(tt * 2.7 + ph)));
+              pr.pg.quaternion.multiply(st.qi);
+              break;
+            case "bob":
+              pr.pg.position.y += 0.05 * Math.sin(tt * 1.3 + ph);
+              st.qi.setFromAxisAngle(st.ax.set(0, 1, 0), 0.03 * Math.sin(tt * 0.9 + ph));
+              pr.pg.quaternion.multiply(st.qi);
+              break;
+            case "breathe":
+              st.qi.setFromEuler(st.e.set(0.015 * Math.sin(tt * 1.1 + ph), 0.02 * Math.sin(tt * 0.8 + ph), 0));
+              pr.pg.quaternion.multiply(st.qi);
+              break;
+            case "hover":
+              pr.pg.position.y += 0.08 * Math.sin(tt * 1.6 + j);
+              pr.pg.position.x += 0.02 * Math.sin(tt * 1.1 + j);
+              break;
+            case "swing":
+              st.qi.setFromAxisAngle(st.ax.set(1, 0, 0), 0.07 * Math.sin(tt * 1.5 + ph));
+              pr.pg.quaternion.multiply(st.qi);
+              break;
+            case "bounce":
+              pr.pg.position.y += 0.45 * Math.abs(Math.sin(tt * 2.3));
+              st.qi.setFromAxisAngle(st.ax.set(1, 0.2, 0).normalize(), tt * 1.8);
+              pr.pg.quaternion.multiply(st.qi);
+              break;
+          }
+        }
       });
       syncPlanes(o);
       // The inside glows as it's cut, in this stop's fire, and cools.
@@ -462,7 +584,10 @@ function Director({ theme, phone }: { theme: Theme; phone: boolean }) {
       o.glow.value.copy(st.glowInks[3]).multiplyScalar(0.25).lerp(st.glowInks[1], heat);
       // A hologram glitches as it's cut, then fades.
       if (o.holo.length) {
-        const flick = age > 0 ? (hash(Math.floor(p * 4000) + j) > 0.45 ? 1 : 0.25) * (1 - smooth(clamp01(age / (sl * 0.9)))) : 1;
+        const cut = age > 0 ? (hash(Math.floor(p * 4000) + j) > 0.45 ? 1 : 0.25) * (1 - smooth(clamp01(age / (sl * 0.9)))) : 1;
+        // At rest it flickers on its own, with now and then a glitch.
+        const live = reduced ? 1 : (0.86 + 0.14 * Math.sin(tt * 9 + j)) * (hash(Math.floor(tt * 7) + j * 13) > 0.93 ? 0.35 : 1);
+        const flick = cut * live;
         o.holo.forEach((hm) => (hm.m.opacity = hm.base * flick));
       }
     });
@@ -471,7 +596,14 @@ function Director({ theme, phone }: { theme: Theme; phone: boolean }) {
     let roll = 0;
     let shake = 0;
     if (w.i < 0) {
-      chase(sd.u, st.c, st.l, 0);
+      // The opening: in front of the card, then round behind the sword as it's drawn past.
+      chase(sd.u, st.cA, st.lA, 0);
+      const dist = phone ? 6.1 : 7.2;
+      st.c.copy(cardRig.pos).addScaledVector(cardRig.facing, dist);
+      st.l.copy(cardRig.pos).addScaledVector(cardRig.up, phone ? -0.95 : -0.1);
+      const b = inOut(seg(s, 0.1, 0.9));
+      st.c.lerp(st.cA, b);
+      st.l.lerp(st.lA, b);
     } else if (w.phase === "travel") {
       chase(sd.u, st.c, st.l, k);
       if (k > 0) {
@@ -516,11 +648,16 @@ function Director({ theme, phone }: { theme: Theme; phone: boolean }) {
       after(k, 0, st.c, st.l);
       shake = 0.22 * (1 - seg(s, S.split, 0.68));
     }
+    // In hand: a slow drift that never quite stops.
+    st.c.x += 0.05 * Math.sin(tt * 0.53) + 0.018 * Math.sin(tt * 1.37);
+    st.c.y += 0.04 * Math.sin(tt * 0.71) + 0.014 * Math.sin(tt * 1.9);
+    st.l.x += 0.03 * Math.sin(tt * 0.6 + 1);
+    st.l.y += 0.025 * Math.sin(tt * 0.83 + 2);
     if (shake > 0) {
-      const tt = p * 4000;
-      st.c.x += (hash(tt) - 0.5) * shake;
-      st.c.y += (hash(tt + 3.3) - 0.5) * shake;
-      st.l.x += (hash(tt + 7.1) - 0.5) * shake * 0.5;
+      const sk = p * 4000;
+      st.c.x += (hash(sk) - 0.5) * shake;
+      st.c.y += (hash(sk + 3.3) - 0.5) * shake;
+      st.l.x += (hash(sk + 7.1) - 0.5) * shake * 0.5;
     }
     camera.position.copy(st.c);
     st.up.set(0, 1, 0);
@@ -535,9 +672,11 @@ function Director({ theme, phone }: { theme: Theme; phone: boolean }) {
     }
 
     // ── night falls ────────────────────────────────────────────────────
-    const night = w.i < 0 ? smooth(seg(w.s, 0, 0.8)) : 1;
+    // Night from the first frame: the page opens on the card in the dark.
+    const night = 1;
     const skyM = m.skyMat;
     skyM.uniforms.uNight.value = night;
+    skyM.uniforms.uTime.value = tt;
     skyM.uniforms.uHeat.value = 0.25 + boost * 0.4;
     (skyM.uniforms.uBand.value as THREE.Color).copy(st.inks[2]).multiplyScalar(0.1);
     if (sky.current) sky.current.position.copy(camera.position);
@@ -545,6 +684,15 @@ function Director({ theme, phone }: { theme: Theme; phone: boolean }) {
     if (scene.fog) (scene.fog as THREE.Fog).color.copy(st.night);
     if (hemi.current) hemi.current.intensity = mix(1.4, 0.55, night);
     if (moon.current) moon.current.intensity = mix(1.2, 1.6, night);
+
+    // ── the trading card ───────────────────────────────────────────────
+    const cg = card.current;
+    if (cg) {
+      cg.visible = w.i < 1;
+      cg.position.copy(cardRig.pos).addScaledVector(cardRig.up, 0.07 * Math.sin(tt * 0.9));
+      st.qi.setFromEuler(st.e.set(0.035 * Math.sin(tt * 0.8), 0.09 * Math.sin(tt * 0.55), 0.02 * Math.sin(tt * 0.7)));
+      cg.quaternion.copy(cardRig.q).multiply(st.qi);
+    }
 
     // ── the cut's effects ──────────────────────────────────────────────
     // The swept sheet: in the cut plane, from where the dash starts to where it ends.
@@ -685,7 +833,7 @@ function Director({ theme, phone }: { theme: Theme; phone: boolean }) {
       lm.uniforms.uAmt.value = amt;
       lm.uniforms.uInner.value = inner;
       lm.uniforms.uFocus.value.set(fx, fy);
-      lm.uniforms.uSeed.value = Math.floor(p * 900);
+      lm.uniforms.uSeed.value = Math.floor(p * 900) + Math.floor(tt * 12);
       lm.uniforms.uAspect.value = size.width / Math.max(1, size.height);
       (lm.uniforms.uColor.value as THREE.Color).set(dark ? "#061026" : "#e9f4ff");
       // Hold the quad just in front of the lens, filling the frame.
@@ -700,7 +848,7 @@ function Director({ theme, phone }: { theme: Theme; phone: boolean }) {
       const pos = embers.g.getAttribute("position") as THREE.BufferAttribute;
       const c0 = w.i < 0 ? PATH.getPointAt(START_U, st.v2) : st.v2.copy(cf.o);
       for (let i = 0; i < EMBERS; i++) {
-        const rise = (hash(i + 0.5) + p * (6 + hash(i + 1.5) * 8)) % 1;
+        const rise = (hash(i + 0.5) + p * (6 + hash(i + 1.5) * 8) + tt * 0.035 * (1 + hash(i + 4.5))) % 1;
         pos.setXYZ(
           i,
           c0.x + (hash(i + 2.5) - 0.5) * 22 + Math.sin(rise * 6 + i) * 0.4,
@@ -714,8 +862,8 @@ function Director({ theme, phone }: { theme: Theme; phone: boolean }) {
     }
     rocks.data.forEach((r, i) => {
       st.dummy.position.copy(r.pos);
-      st.dummy.position.y += Math.sin(p * 40 + i) * 0.25;
-      st.dummy.rotation.set(r.rot + p * r.spin, r.rot * 0.7 + p * r.spin * 0.6, 0);
+      st.dummy.position.y += Math.sin(p * 40 + tt * 0.45 + i) * 0.25;
+      st.dummy.rotation.set(r.rot + p * r.spin + tt * r.spin * 0.006, r.rot * 0.7 + p * r.spin * 0.6 + tt * r.spin * 0.004, 0);
       st.dummy.scale.setScalar(r.s);
       st.dummy.updateMatrix();
       rocks.fill.setMatrixAt(i, st.dummy.matrix);
@@ -786,6 +934,11 @@ function Director({ theme, phone }: { theme: Theme; phone: boolean }) {
       <pointLight ref={swordLight} color="#4fb4ff" distance={14} decay={1.6} intensity={6} />
 
       <group ref={objectsG} />
+
+      <group ref={card}>
+        <mesh geometry={cardRig.geo} material={cardRig.mats} />
+        <mesh geometry={cardRig.geo} material={cardRig.ink} scale={1.03} />
+      </group>
 
       <group ref={swordG}>
         <primitive object={katana.group} />

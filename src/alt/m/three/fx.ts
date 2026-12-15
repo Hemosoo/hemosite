@@ -182,6 +182,7 @@ void main() {
 }`;
 const SKY_FRAG = `
 uniform float uNight;
+uniform float uTime;
 uniform float uHeat;
 uniform vec3 uPaper;
 uniform vec3 uBand;
@@ -197,7 +198,8 @@ void main() {
   float band = exp(-pow((y + 0.2) / 0.15, 2.0));
   col = mix(col, low, band * (0.26 + 0.6 * uHeat));
   // Cel clouds: three flat tones, outlined where they step.
-  vec2 uv = vec2(atan(vDir.z, vDir.x) * 1.6, y * 3.2);
+  // The clouds drift, slowly, whether or not the page is moving.
+  vec2 uv = vec2(atan(vDir.z, vDir.x) * 1.6 + uTime * 0.012, y * 3.2);
   float c = fbm(uv * 1.4 + vec2(0.0, 2.0));
   float tone = step(0.52, c) * 0.5 + step(0.62, c) * 0.5;
   vec3 cloud = mix(vec3(0.025, 0.035, 0.08), vec3(0.06, 0.075, 0.14), tone);
@@ -212,7 +214,13 @@ export function skyMaterial(paper: THREE.Color) {
   return new THREE.ShaderMaterial({
     vertexShader: SKY_VERT,
     fragmentShader: SKY_FRAG,
-    uniforms: { uNight: { value: 0 }, uHeat: { value: 0 }, uPaper: { value: paper.clone() }, uBand: { value: new THREE.Color(0.03, 0.14, 0.32) } },
+    uniforms: {
+      uNight: { value: 0 },
+      uTime: { value: 0 },
+      uHeat: { value: 0 },
+      uPaper: { value: paper.clone() },
+      uBand: { value: new THREE.Color(0.03, 0.14, 0.32) },
+    },
     side: THREE.BackSide,
     depthWrite: false,
   });
