@@ -1,78 +1,189 @@
-/* ── Alternative M: three cuts, as a fight scene ─────────────────────────────
-   A longer section, so each strike gets room in the scroll. Letterbox bars
-   and the impact frames sit over the scene (under the figures). The figures
-   arrive like title cards: white type with an ink edge on a torn brush
-   stroke of fire. */
+/* ── Alternative M: the chase ────────────────────────────────────────────────
+   One long section. A pinned stage holds the scene; over it, letterbox bars,
+   the impact frames, the index of checkpoints on the right, and each
+   checkpoint's panel at the lower left (a bottom sheet on phones). Panels are
+   ink glass with a blue brush stroke under the title, the fire's colours. */
 
-html[data-scene="m"] .g-dive:not(.is-still) { height: 760vh; }
+.m-journey { position: relative; height: calc(var(--n, 9) * 170vh + 80vh); }
+.m-stage { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; }
+.m-canvas { position: absolute; inset: 0; }
 
-/* Over the canvas: letterbox bars, the one inverted frame, the flash. */
-.m-bar {
-  position: absolute;
-  left: 0;
-  right: 0;
-  height: 0;
-  background: #030305;
-  pointer-events: none;
-  z-index: 5;
-}
+.m-bar { position: absolute; left: 0; right: 0; height: 0; background: #020309; pointer-events: none; z-index: 5; }
 .m-bar.is-top { top: 0; }
 .m-bar.is-bot { bottom: 0; }
-.m-invert {
-  position: absolute;
-  inset: 0;
-  background: #fff;
-  mix-blend-mode: difference;
-  opacity: 0;
-  pointer-events: none;
-  z-index: 3;
-}
-.m-flash {
-  position: absolute;
-  inset: 0;
-  background: #ffe9a8;
-  opacity: 0;
-  pointer-events: none;
-  z-index: 4;
-}
+.m-invert { position: absolute; inset: 0; background: #fff; mix-blend-mode: difference; opacity: 0; pointer-events: none; z-index: 3; }
+.m-flash { position: absolute; inset: 0; background: #e4f6ff; opacity: 0; pointer-events: none; z-index: 4; }
 
-/* ── the title cards ────────────────────────────────────────────────────── */
-html[data-scene="m"] .g-dive:not(.is-still) .g-figures li { isolation: isolate; transform-origin: 50% 50%; }
-html[data-scene="m"] .g-figures button { gap: 8px; }
-html[data-scene="m"] .g-fig-n {
+/* ── the index ──────────────────────────────────────────────────────────── */
+.m-rail {
+  position: absolute;
+  right: max(2.4vw, 20px);
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 7;
+  opacity: 0;
+  --prog: 0;
+}
+.m-rail ol { list-style: none; margin: 0; padding: 0 0 0 14px; position: relative; display: grid; gap: 6px; }
+.m-rail ol::before,
+.m-rail ol::after { content: ""; position: absolute; left: 0; top: 4px; bottom: 4px; width: 1px; background: rgba(150, 200, 255, 0.18); }
+.m-rail ol::after { background: #6cc4ff; bottom: auto; height: calc((100% - 8px) * var(--prog)); box-shadow: 0 0 8px #3aa0ff; }
+.m-rail button {
+  all: unset;
+  cursor: pointer;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 3px 6px;
+  border-radius: 4px;
+  color: rgba(214, 230, 255, 0.5);
+  font: 500 12.5px/1.3 var(--sans);
+  transition: color 0.25s;
+}
+.m-rail button:hover { color: #e8f3ff; }
+.m-rail button:focus-visible { outline: 2px solid #6cc4ff; outline-offset: 2px; }
+.m-rail-n { font-family: var(--mono); font-size: 11px; letter-spacing: 0; }
+.m-rail-l { max-width: 0; overflow: hidden; white-space: nowrap; opacity: 0; transition: max-width 0.35s var(--ease), opacity 0.25s; }
+.m-rail:hover .m-rail-l, .m-rail:focus-within .m-rail-l, .m-rail button.is-now .m-rail-l { max-width: 16em; opacity: 1; }
+.m-rail button.is-past { color: rgba(150, 205, 255, 0.72); }
+.m-rail button.is-now { color: #fff; text-shadow: 0 0 10px rgba(80, 170, 255, 0.9); }
+.m-rail-now { display: none; }
+
+/* ── the panels ─────────────────────────────────────────────────────────── */
+.m-panels { position: absolute; inset: 0; z-index: 6; pointer-events: none; }
+.m-panel {
+  --o: 0;
+  position: absolute;
+  left: max(4vw, 24px);
+  bottom: max(12vh, 96px);
+  width: min(440px, 40vw);
+  max-height: min(64vh, 640px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 20px 24px 22px;
+  border-radius: 14px;
+  background: rgba(5, 10, 28, 0.78);
+  border: 1px solid rgba(120, 190, 255, 0.22);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(170, 220, 255, 0.08);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  color: #e6efff;
+  font-size: 15px;
+  line-height: 1.55;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(calc((1 - var(--o)) * 26px)) scale(calc(1.035 - 0.035 * var(--o)));
+  transform-origin: 0 100%;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(120, 190, 255, 0.35) transparent;
+}
+.m-panel :focus-visible { outline: 2px solid #6cc4ff; outline-offset: 2px; border-radius: 3px; }
+.m-panel a { color: #bfe3ff; text-decoration: underline; text-decoration-color: rgba(150, 210, 255, 0.4); text-underline-offset: 3px; }
+.m-panel a:hover { color: #fff; text-decoration-color: currentColor; }
+.m-panel strong { color: #fff; font-weight: 650; }
+.m-panel p { margin: 10px 0 0; }
+.m-panel-head { margin-bottom: 6px; }
+.m-index { font-family: var(--mono); font-size: 11.5px; color: rgba(160, 205, 255, 0.7); letter-spacing: 0; }
+.m-panel h2 { position: relative; display: inline-block; margin: 6px 0 0; isolation: isolate; line-height: 1; }
+.m-title {
   position: relative;
-  color: #fffaf0;
-  padding: 0.06em 0.28em 0.1em;
-  -webkit-text-stroke: 0.035em #120a08;
+  font: 900 clamp(28px, 2.6vw, 38px) / 1 var(--wide);
+  font-stretch: 125%;
+  letter-spacing: -0.03em;
+  color: #fbfdff;
+  -webkit-text-stroke: 0.03em #030817;
   paint-order: stroke fill;
-  text-shadow: 0.05em 0.06em 0 #120a08, 0 0 0.5em rgba(255, 120, 40, 0.45);
+  text-shadow: 0.04em 0.05em 0 #030817;
+  padding: 0 0.2em 0 0.1em;
 }
-/* The brush stroke behind the number: hot at its leading edge, torn at both ends. */
-html[data-scene="m"] .g-fig-n::before {
-  content: "";
+/* The brush stroke of blue fire under the title. */
+.m-stroke {
   position: absolute;
-  inset: 0.12em -0.25em 0.08em -0.2em;
+  inset: 0.18em -0.3em 0.02em -0.2em;
   z-index: -1;
-  background:
-    linear-gradient(100deg, transparent 0 3%, #b3170c 6%, #e2470f 30%, #f7962a 62%, #ffe08a 86%, transparent 97%);
-  clip-path: polygon(2% 30%, 9% 8%, 30% 14%, 55% 2%, 78% 10%, 99% 0%, 94% 46%, 100% 82%, 72% 92%, 44% 86%, 20% 100%, 4% 84%, 0% 58%);
-  transform: skewX(-12deg) rotate(-2deg);
+  background: linear-gradient(100deg, transparent 0 3%, #1c1f8f 7%, #1f5fe0 32%, #29a8ff 64%, #b8f1ff 88%, transparent 98%);
+  clip-path: polygon(2% 32%, 9% 10%, 30% 16%, 55% 4%, 78% 12%, 99% 2%, 94% 48%, 100% 84%, 72% 94%, 44% 88%, 20% 100%, 4% 86%, 0% 60%);
+  transform: skewX(-12deg) rotate(-1.5deg);
+  opacity: 0.92;
 }
-html[data-scene="m"] .g-fig-l {
-  color: #f6eee2;
-  max-width: 22ch;
-  text-shadow: 0 1px 2px #000, 0 0 14px rgba(0, 0, 0, 0.85);
+.m-when { margin: 8px 0 0 !important; font-family: var(--mono); font-size: 12.5px; color: rgba(190, 220, 255, 0.78); }
+.m-lead { font-size: 16px; color: #f2f7ff; }
+.m-role { color: rgba(214, 230, 255, 0.82); }
+.m-sub { font-weight: 650; color: #fff; }
+.m-team { margin-left: 8px; font-weight: 400; color: rgba(190, 215, 255, 0.72); font-size: 14px; }
+.m-what { color: rgba(225, 236, 255, 0.86); }
+.m-did { margin: 10px 0 0; padding-left: 18px; color: rgba(225, 236, 255, 0.86); }
+.m-did li { margin: 5px 0; }
+.m-did li::marker { color: #5fb6ff; }
+.m-tools { font-size: 13.5px; color: rgba(180, 205, 245, 0.75); }
+.m-mono { font-family: var(--mono); font-size: 12px; color: rgba(190, 220, 255, 0.75); }
+.m-degrees { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
+.m-degrees li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding-top: 8px; border-top: 1px solid rgba(120, 190, 255, 0.16); }
+.m-degrees li > span:first-child { font-weight: 600; color: #fff; }
+.m-note { grid-column: 1 / -1; font-size: 13px; color: rgba(190, 215, 255, 0.7); }
+.m-photo { margin: 12px 0 0; border-radius: 10px; overflow: hidden; aspect-ratio: 16 / 9; background: #0b1430; border: 1px solid rgba(120, 190, 255, 0.18); }
+.m-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.m-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.m-pair .m-photo { aspect-ratio: 4 / 5; }
+.m-btn {
+  font: 600 14px var(--sans);
+  color: #031026;
+  background: linear-gradient(180deg, #8fdcff, #3f9dff);
+  border: 0;
+  border-radius: 7px;
+  padding: 9px 16px;
+  cursor: pointer;
+  box-shadow: 0 0 18px rgba(70, 160, 255, 0.45);
 }
-@media (min-width: 760px) {
-  html[data-scene="m"] .g-fig-n { font-size: clamp(36px, 4vw, 64px); }
-  html[data-scene="m"] .g-dive:not(.is-still) .g-figures li { width: min(300px, 26vw); }
+.m-btn:hover { filter: brightness(1.08); }
+.m-btn:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.m-mail a {
+  font: 900 clamp(24px, 2.6vw, 34px) / 1.1 var(--wide);
+  font-stretch: 125%;
+  letter-spacing: -0.03em;
+  color: #fff !important;
+  text-decoration: none !important;
 }
-/* Phones: the figures sit in the bottom bar, like subtitles. */
+.m-links { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+
+/* ── phones: a bottom sheet, and a slim index along the top ─────────────── */
 @media (max-width: 759px) {
-  html[data-scene="m"] .g-dive:not(.is-still) .g-figures { bottom: 14px; gap: 12px; z-index: 5; }
-  html[data-scene="m"] .g-fig-n { font-size: 26px; min-width: 7.2ch; }
-  html[data-scene="m"] .g-fig-n::before { inset: 0.1em -0.15em 0.06em -0.1em; }
+  .m-panel {
+    left: 12px;
+    right: 12px;
+    width: auto;
+    bottom: calc(10svh + 10px);
+    max-height: 46svh;
+    padding: 16px 18px 18px;
+    font-size: 14.5px;
+    transform-origin: 50% 100%;
+  }
+  .m-title { font-size: 26px; }
+  .m-photo { aspect-ratio: 21 / 9; }
+  .m-pair .m-photo { aspect-ratio: 4 / 3; }
+  .m-rail { top: calc(3.5svh + 10px); right: 12px; left: 12px; transform: none; }
+  .m-rail ol { display: flex; gap: 0; padding: 0; justify-content: space-between; }
+  .m-rail ol::before, .m-rail ol::after { top: 50%; bottom: auto; left: 6px; right: 6px; width: auto; height: 1px; }
+  .m-rail ol::after { right: auto; width: calc((100% - 12px) * var(--prog)); height: 1px; }
+  .m-rail button { padding: 6px 4px; }
+  .m-rail-n { display: inline-block; width: 9px; height: 9px; border-radius: 50%; overflow: hidden; color: transparent; background: #1b2a50; border: 1px solid rgba(150, 200, 255, 0.4); }
+  .m-rail button.is-past .m-rail-n { background: #3e8fe6; }
+  .m-rail button.is-now .m-rail-n { background: #bff0ff; box-shadow: 0 0 10px #4cb0ff; }
+  .m-rail-l, .m-rail button.is-now .m-rail-l { display: none; }
+  .m-rail-now { display: block; margin-top: 6px; font-family: var(--mono); font-size: 11px; color: rgba(214, 232, 255, 0.85); letter-spacing: 0; }
 }
 
-/* Keep the overlays inside the scene's own layer, under the figures. */
-html[data-scene="m"] .g-dive-canvas { isolation: isolate; }
+/* ── still: no WebGL, or reduced motion. The checkpoints, one after another. */
+.m-journey.is-still { height: auto; background: #05091a; padding: 112px 16px 96px; }
+.m-still-list { max-width: 720px; margin: 0 auto; display: grid; gap: 28px; }
+.m-journey.is-still .m-panel {
+  position: relative;
+  left: auto;
+  bottom: auto;
+  width: auto;
+  max-height: none;
+  overflow: visible;
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}

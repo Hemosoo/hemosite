@@ -1,5 +1,5 @@
 /**
- * The anime layer for the three cuts: everything that makes a strike read as
+ * The anime layer for the chase: everything that makes a strike read as
  * a fight scene rather than a diagram. Cel fire for the slash arcs and the
  * final blast, a painted night sky with an ember horizon, radial focus lines,
  * outlined cel smoke, and the low-poly rocks that hang in the air and fly off
@@ -25,17 +25,20 @@ float fbm(vec2 p) {
 }`;
 
 /**
- * The four fire inks, hottest first, as HDR colours: the bloom pass picks up
- * anything over 1, so the core and yellow glow and the red rim stays a line.
+ * The four inks of blue fire, hottest first, as HDR colours: white-hot core,
+ * cyan, electric blue, and a deep indigo rim. The bloom pass picks up
+ * anything over its threshold, so the core and cyan glow and the rim stays a
+ * hard line.
  */
 const INKS = `
 vec3 fireInk(float d) {
   // d: 0 at the hottest edge, 1 at the coolest.
-  if (d < 0.2) return vec3(3.2, 3.0, 2.5);
-  if (d < 0.42) return vec3(2.6, 1.85, 0.55);
-  if (d < 0.7) return vec3(1.9, 0.62, 0.12);
-  return vec3(1.05, 0.12, 0.04);
+  if (d < 0.2) return vec3(2.7, 3.1, 3.4);
+  if (d < 0.42) return vec3(0.5, 2.25, 3.2);
+  if (d < 0.7) return vec3(0.12, 0.62, 2.7);
+  return vec3(0.1, 0.05, 0.95);
 }`;
+export { NOISE, INKS };
 
 // ── the slash arc ──────────────────────────────────────────────────────────
 export const ARC_VERT = `
@@ -180,9 +183,9 @@ varying vec3 vDir;
 ${NOISE}
 void main() {
   float y = vDir.y;
-  vec3 top = vec3(0.012, 0.018, 0.055);
-  vec3 mid = vec3(0.03, 0.045, 0.11);
-  vec3 low = vec3(0.24, 0.04, 0.03);
+  vec3 top = vec3(0.003, 0.005, 0.022);
+  vec3 mid = vec3(0.01, 0.022, 0.065);
+  vec3 low = vec3(0.03, 0.14, 0.32);
   vec3 col = mix(mid, top, smoothstep(0.05, 0.75, y));
   // The ember horizon.
   float band = exp(-pow((y + 0.2) / 0.15, 2.0));
@@ -191,8 +194,8 @@ void main() {
   vec2 uv = vec2(atan(vDir.z, vDir.x) * 1.6, y * 3.2);
   float c = fbm(uv * 1.4 + vec2(0.0, 2.0));
   float tone = step(0.52, c) * 0.5 + step(0.62, c) * 0.5;
-  vec3 cloud = mix(vec3(0.05, 0.06, 0.12), vec3(0.11, 0.12, 0.2), tone);
-  cloud = mix(cloud, vec3(0.45, 0.12, 0.07), band * 0.6 * (0.5 + uHeat));
+  vec3 cloud = mix(vec3(0.025, 0.035, 0.08), vec3(0.06, 0.075, 0.14), tone);
+  cloud = mix(cloud, vec3(0.1, 0.3, 0.55), band * 0.6 * (0.5 + uHeat));
   float line = smoothstep(0.012, 0.0, abs(c - 0.52)) * 0.6;
   col = mix(col, cloud, step(0.52, c) * smoothstep(-0.35, 0.1, y) * (1.0 - smoothstep(0.55, 0.95, y)));
   col = mix(col, vec3(0.01, 0.01, 0.03), line * smoothstep(-0.3, 0.2, y));
@@ -325,7 +328,7 @@ void main() {
   if (r > 1.0 || r < inner - (1.0 - uFade) * 0.0) discard;
   float k = (r - inner) / (1.0 - inner);
   if (k > uFade) discard;
-  vec3 col = k < 0.35 ? vec3(3.0, 2.8, 2.3) : vec3(1.9, 0.6, 0.12);
+  vec3 col = k < 0.35 ? vec3(2.6, 3.0, 3.3) : vec3(0.2, 0.9, 2.8);
   gl_FragColor = vec4(col, 1.0);
 }`;
 
@@ -368,18 +371,18 @@ export function smokeTexture() {
     }
   };
   // Ink outline: the shape grown, in dark.
-  x.fillStyle = "#1b1216";
+  x.fillStyle = "#0b0f1e";
   shape(6);
   x.fill();
   // Shadow tone.
-  x.fillStyle = "#6f5559";
+  x.fillStyle = "#3d4a68";
   shape(0);
   x.fill();
   // Lit tone, offset up and left, clipped to the shape.
   x.save();
   shape(0);
   x.clip();
-  x.fillStyle = "#b39a95";
+  x.fillStyle = "#8a9cbd";
   x.beginPath();
   for (const [cx, cy, r] of lobes) {
     x.moveTo(cx - 10 + r * 0.82, cy - 12);
@@ -439,4 +442,100 @@ export function toonRamp() {
   t.magFilter = THREE.NearestFilter;
   t.needsUpdate = true;
   return t;
+}
+
+// ── the sweep ──────────────────────────────────────────────────────────────
+/**
+ * The sheet the blade sweeps through as it dashes: blue cel fire, hottest at
+ * the leading edge (where the blade is now), cooling and tearing behind it,
+ * tapered at both of the blade's ends. vAng 0..1 along the dash, vRad 0..1
+ * along the blade.
+ */
+export const SWEEP_FRAG = `
+uniform float uHead;
+uniform float uFade;
+uniform float uTime;
+varying float vAng;
+varying float vRad;
+${NOISE}
+${INKS}
+void main() {
+  if (vAng > uHead) discard;
+  float behind = (uHead - vAng) / max(0.0001, uHead);
+  float taper = smoothstep(0.0, 0.18, vRad) * smoothstep(1.0, 0.82, vRad);
+  float n = fbm(vec2(vAng * 6.0 - uTime * 4.0, vRad * 5.0 + uTime));
+  float lick = fbm(vec2(vAng * 18.0 + uTime * 7.0, vRad * 9.0));
+  float d = behind * 1.25 + (1.0 - taper) * 0.9 + (n - 0.5) * 0.45;
+  float edge = 1.0 + (lick - 0.45) * 0.9;
+  if (d > edge) discard;
+  float burn = fbm(vec2(vAng * 5.0, vRad * 7.0) + 11.0);
+  if (burn < (1.0 - uFade) * 1.15) discard;
+  gl_FragColor = vec4(fireInk(clamp(d / edge, 0.0, 1.0)), 1.0);
+}`;
+
+export function sweepMaterial() {
+  return new THREE.ShaderMaterial({
+    vertexShader: ARC_VERT,
+    fragmentShader: SWEEP_FRAG,
+    uniforms: { uHead: { value: 0 }, uFade: { value: 1 }, uTime: { value: 0 } },
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    transparent: true,
+  });
+}
+
+// ── the trail ──────────────────────────────────────────────────────────────
+/**
+ * The line the sword leaves through the night: a tube along the whole path,
+ * shown only up to where the sword is (uHead, as the tube's length 0..1).
+ * A white-blue core, flickering with flowing noise, brightest near the head;
+ * far behind it cools to a thin blue thread. uHalo draws the soft outer glow
+ * on a second, fatter tube.
+ */
+const TRAIL_VERT = `
+varying vec2 vUv;
+varying vec3 vN;
+varying vec3 vV;
+void main() {
+  vUv = uv;
+  vec4 wp = modelMatrix * vec4(position, 1.0);
+  vN = normalize(mat3(modelMatrix) * normal);
+  vV = normalize(cameraPosition - wp.xyz);
+  gl_Position = projectionMatrix * viewMatrix * wp;
+}`;
+const TRAIL_FRAG = `
+uniform float uHead;
+uniform float uTime;
+uniform float uHalo;
+uniform float uBoost;
+varying vec2 vUv;
+varying vec3 vN;
+varying vec3 vV;
+${NOISE}
+void main() {
+  float u = vUv.x;
+  if (u > uHead) discard;
+  float age = uHead - u;
+  float facing = abs(dot(normalize(vN), normalize(vV)));
+  float flow = noise(vec2(u * 900.0 - uTime * 30.0, vUv.y * 4.0));
+  float near = exp(-age * 60.0);
+  if (uHalo > 0.5) {
+    float a = pow(facing, 2.0) * (0.16 + 0.5 * near) * (0.6 + 0.4 * flow);
+    gl_FragColor = vec4(vec3(0.15, 0.55, 1.6) * a * (1.0 + uBoost), a);
+    return;
+  }
+  vec3 core = mix(vec3(0.25, 0.9, 2.4), vec3(2.4, 2.9, 3.3), pow(facing, 3.0));
+  core *= (0.55 + 0.45 * flow) * (0.55 + 1.6 * near) * (1.0 + uBoost);
+  gl_FragColor = vec4(core, 1.0);
+}`;
+
+export function trailMaterial(halo: boolean) {
+  return new THREE.ShaderMaterial({
+    vertexShader: TRAIL_VERT,
+    fragmentShader: TRAIL_FRAG,
+    uniforms: { uHead: { value: 0 }, uTime: { value: 0 }, uHalo: { value: halo ? 1 : 0 }, uBoost: { value: 0 } },
+    transparent: halo,
+    depthWrite: !halo,
+    blending: halo ? THREE.AdditiveBlending : THREE.NormalBlending,
+  });
 }

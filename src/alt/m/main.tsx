@@ -8,26 +8,16 @@ import "../../index.css";
 import "../g/g.css";
 import "../j/j.css";
 import "./m.css";
-import App from "../g/App";
-import HeroJ from "../j/HeroJ";
+import MApp from "./MApp";
 
 /**
- * Alternative M: J's first screen, with three sword cuts in place of the
- * paper plane's flight to the card table.
+ * Alternative M: J's first screen, then a chase along a blue-fire trail in
+ * which every cut is a checkpoint of the page.
  */
 document.documentElement.dataset.scene = "m";
 
-const portrait = () => {
-  const i = new Image();
-  i.src = `${import.meta.env.BASE_URL}about/portrait.jpg`;
-  return i.decode();
-};
-
-// Module level: the dive caches its lazy scene by this function's identity.
-const loadCut = () => import("./three/CutScene");
-
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    <App hero={(e) => <HeroJ entered={e} />} preload={[portrait]} scene={loadCut} />
+    <MApp />
   </React.StrictMode>
 );
