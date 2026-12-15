@@ -6,6 +6,8 @@
 import * as THREE from "three";
 import { CHECKPOINTS, INTRO, N, span } from "../journey";
 
+const WEIGHT = CHECKPOINTS.map((c) => c.weight);
+
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 const smooth = (t: number) => t * t * (3 - 2 * t);
 export const seg = (p: number, a: number, b: number) => clamp01((p - a) / (b - a));
@@ -66,27 +68,27 @@ function nearestU(v: THREE.Vector3) {
 export const STOP = CP_AT.map((i, k) => (k === N - 1 ? 1 : nearestU(new THREE.Vector3(...CP[i]))));
 
 /**
- * The speed through a stretch: off from a crawl, a fast cruise, slowing into
+ * The speed through a stretch, in base stretches (a stop's hold is longer
+ * the more it has to say): off from a crawl, a fast cruise, slowing into
  * slow motion past the set piece, and a crawl while its panel is up. The
  * crawl is the same at both ends, so the speed never jumps between stretches.
  * The last stretch comes to rest instead: the landing.
  */
-function lut(last: boolean) {
-  const M = 500;
-  const crawl = last ? 0 : 0.035;
-  const v = (t: number) => {
-    const up = smooth(seg(t, 0.0, 0.16));
-    const cruise = 1 - 0.9 * smooth(seg(t, 0.28, 0.52)) - 0.1 * smooth(seg(t, 0.52, 0.66));
+function lut(weight: number, last: boolean) {
+  const M = 600;
+  const crawl = last ? 0 : 0.035 / Math.max(1, weight * 0.8);
+  const v = (x: number) => {
+    const up = smooth(seg(x, 0.0, 0.16));
+    const cruise = 1 - 0.9 * smooth(seg(x, 0.28, 0.52)) - 0.1 * smooth(seg(x, 0.52, 0.66));
     const b = up * Math.max(0, cruise);
     return crawl + (1 - crawl) * b + (last ? 0.0004 : 0);
   };
   const c = new Float32Array(M + 1);
-  for (let i = 1; i <= M; i++) c[i] = c[i - 1] + v((i - 0.5) / M);
+  for (let i = 1; i <= M; i++) c[i] = c[i - 1] + v(((i - 0.5) / M) * weight);
   for (let i = 0; i <= M; i++) c[i] /= c[M];
   return c;
 }
-const LUT = lut(false);
-const LUT_LAST = lut(true);
+const LUTS = WEIGHT.map((w, k) => lut(w, k === N - 1));
 const at = (c: Float32Array, t: number) => {
   const x = clamp01(t) * (c.length - 1);
   const i = Math.floor(x);
@@ -96,15 +98,21 @@ const at = (c: Float32Array, t: number) => {
 /** How far along the path the plane is at scroll p. */
 export function planeU(p: number) {
   if (p <= INTRO) return 0;
-  const w = (1 - INTRO) / N;
-  const k = Math.min(N - 1, Math.floor((p - INTRO) / w));
-  const t = clamp01((p - INTRO - k * w) / w);
+  let k = N - 1;
+  for (let i = 0; i < N; i++) {
+    if (p < span(i)[1]) {
+      k = i;
+      break;
+    }
+  }
+  const [a, b] = span(k);
+  const t = clamp01((p - a) / (b - a));
   const u0 = k === 0 ? 0 : STOP[k - 1];
-  return u0 + (STOP[k] - u0) * at(k === N - 1 ? LUT_LAST : LUT, t);
+  return u0 + (STOP[k] - u0) * at(LUTS[k], t);
 }
 
-/** Where in a stretch the set piece stands: as the plane slows past it. */
-export const PASS_T = 0.56;
+/** Where in a stretch the set piece stands, in base stretches: as the plane slows past it. */
+export const PASS_X = 0.56;
 const UP = new THREE.Vector3(0, 1, 0);
 
 export interface Anchor {
@@ -125,17 +133,17 @@ export interface Anchor {
 
 /** Per piece: which side, how far off the path, how high; and the camera's offsets. */
 const LAYOUT: Record<string, { side: number; off: number; dy: number; d: number; f: number; h: number; ly: number }> = {
-  penn: { side: 1, off: 3.3, dy: 0.4, d: 2.6, f: 3.2, h: 0.5, ly: 0.2 },
+  acapella: { side: 1, off: 3.2, dy: -0.4, d: 2.6, f: 3.3, h: 0.7, ly: 0.25 },
+  hoop: { side: -1, off: 3.2, dy: -0.4, d: 2.8, f: 3.4, h: 0.8, ly: 0.35 },
+  penn: { side: 1, off: 3.3, dy: 0.4, d: 3.3, f: 3.9, h: 0.6, ly: 0.2 },
   amazon: { side: -1, off: 3.1, dy: -0.1, d: 3.6, f: 4.0, h: 1.1, ly: 0.45 },
   poker: { side: 1, off: 0.6, dy: -1.35, d: 2.6, f: 3.4, h: 3.0, ly: 0 },
-  offclock: { side: 1, off: 3.3, dy: -0.5, d: 2.6, f: 3.4, h: 0.8, ly: 0.2 },
-  earlier: { side: -1, off: 2.9, dy: 0.1, d: 2.6, f: 3.2, h: 0.5, ly: 0.45 },
-  site: { side: 1, off: 2.8, dy: 0.2, d: 2.4, f: 3.0, h: 0.3, ly: 0 },
+  earlier: { side: 1, off: 2.9, dy: 0.1, d: 2.6, f: 3.2, h: 0.5, ly: 0.45 },
 };
 
 export const ANCHORS: Anchor[] = CHECKPOINTS.map((c, k) => {
   const [a, b] = span(k);
-  const u = planeU(a + (b - a) * PASS_T);
+  const u = planeU(a + (b - a) * (PASS_X / WEIGHT[k]));
   const pass = PATH.getPointAt(u);
   const tan = PATH.getTangentAt(u);
   const flat = tan.clone().setY(0).normalize();
@@ -167,10 +175,11 @@ export const ANCHORS: Anchor[] = CHECKPOINTS.map((c, k) => {
   return { pass, tan: flat, side, at, yaw, cam, look, focus };
 });
 
-/** How far through checkpoint k's reaction the scroll is: 0 before, 1 after. */
+/** How far through checkpoint k's reaction the scroll is (a0, a1 in base stretches): 0 before, 1 after. */
 export function react(k: number, p: number, a0 = 0.34, a1 = 0.68) {
   const [a, b] = span(k);
-  return seg(p, a + (b - a) * a0, a + (b - a) * a1);
+  const w = (b - a) / WEIGHT[k];
+  return seg(p, a + w * a0, a + w * a1);
 }
 
 // ── the field ──────────────────────────────────────────────────────────────

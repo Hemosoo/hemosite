@@ -288,3 +288,32 @@ export function glowTexture() {
   t.needsUpdate = true;
   return t;
 }
+
+/** A basketball's leather: orange pebble, black seams. */
+export function ballTexture() {
+  const W = 512;
+  const H = 256;
+  const { x, t } = make(W, H);
+  x.fillStyle = "#c8601f";
+  x.fillRect(0, 0, W, H);
+  grain(x, W, H, 26);
+  x.strokeStyle = "#1a0f08";
+  x.lineWidth = 6;
+  x.beginPath();
+  x.moveTo(0, H / 2);
+  x.lineTo(W, H / 2);
+  for (const cx of [W * 0.25, W * 0.75]) {
+    x.moveTo(cx, 0);
+    x.lineTo(cx, H);
+  }
+  x.stroke();
+  x.beginPath();
+  x.ellipse(W * 0.5, H / 2, W * 0.12, H * 0.5, 0, 0, Math.PI * 2);
+  x.stroke();
+  x.beginPath();
+  x.ellipse(0, H / 2, W * 0.12, H * 0.5, 0, -Math.PI / 2, Math.PI / 2);
+  x.ellipse(W, H / 2, W * 0.12, H * 0.5, 0, Math.PI / 2, Math.PI * 1.5);
+  x.stroke();
+  t.needsUpdate = true;
+  return t;
+}

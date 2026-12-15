@@ -12,8 +12,12 @@
  * as the room's lamps come up.
  *
  * Everything on screen is a pure function of the scroll position (smoothed
- * a little), so scrolling back plays it backwards exactly, and the scene
- * draws only while something is moving.
+ * a little), so scrolling back plays it backwards exactly. On top of that
+ * sits a small idle motion on its own clock, so the world keeps living while
+ * the reader reads: the plane hovers, the trail flows, the field drifts, the
+ * stop's set piece breathes and the camera floats. That clock runs only while
+ * the journey is on screen and the tab is visible (30fps on phones), and not
+ * at all with reduced motion.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
@@ -26,10 +30,10 @@ import { dustTexture } from "../../g/three/field";
 import { cardBack, cardFace, chip } from "../../g/three/textures";
 import { childOffset, creases, halfRegions, polygonGeometry, type Crease } from "../../../three/cardModel";
 import { dive, GROUND, type Theme } from "../../g/store";
-import { CHECKPOINTS, INTRO, jr, N, where } from "../journey";
+import { CHECKPOINTS, holdQ, INTRO, jr, N, where } from "../journey";
 import { paint } from "../paint";
 import { ANCHORS, buildField, PATH, pins, planeU, react, seg, START } from "./world";
-import { AmazonPiece, EarlierPiece, EndPiece, OffClockPiece, PennPiece, PokerPiece, SitePiece, type Update } from "./pieces";
+import { AcapellaPiece, AmazonPiece, EarlierPiece, EndPiece, HoopPiece, PennPiece, PokerPiece, type Update } from "./pieces";
 
 const smooth = (t: number) => t * t * (3 - 2 * t);
 const inOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
@@ -156,12 +160,33 @@ const GOLD = new THREE.Color("#ffbf6b");
 const MOOD: { light: string; trail: string; sh: [number, number, number]; hi: [number, number, number] }[] = [
   { light: "#ffb0b0", trail: "#ff9a8a", sh: [-0.012, -0.004, 0.03], hi: [0.04, 0.0, -0.01] },
   { light: "#ffa43c", trail: "#ffa43c", sh: [0.0, 0.004, 0.012], hi: [0.07, 0.03, -0.035] },
-  { light: "#ffd9a0", trail: "#ffd28a", sh: [-0.01, 0.02, 0.0], hi: [0.04, 0.03, -0.02] },
-  { light: "#ffcf92", trail: "#ffcf92", sh: [0.004, 0.0, -0.006], hi: [0.06, 0.035, -0.02] },
   { light: "#7fe9dd", trail: "#9ff0e2", sh: [-0.012, 0.012, 0.02], hi: [-0.01, 0.03, 0.03] },
-  { light: "#fff0d4", trail: "#ffd9a0", sh: [0.0, 0.0, 0.0], hi: [0.03, 0.025, 0.0] },
+  { light: "#ffcf92", trail: "#ffcf92", sh: [0.004, 0.0, -0.006], hi: [0.06, 0.035, -0.02] },
+  { light: "#ffb27a", trail: "#ffb27a", sh: [0.004, 0.0, -0.006], hi: [0.06, 0.03, -0.025] },
+  { light: "#ffd9a0", trail: "#ffd28a", sh: [-0.01, 0.02, 0.0], hi: [0.04, 0.03, -0.02] },
   { light: "#ffcf8a", trail: "#ffbf6b", sh: [0.02, 0.008, -0.01], hi: [0.07, 0.035, -0.03] },
 ];
+
+/** The trail: gold light, brightest at its head, with pulses flowing along it toward the plane. */
+const TRAIL_VERT = /* glsl */ `
+varying float vU;
+void main() {
+  vU = uv.x;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
+const TRAIL_FRAG = /* glsl */ `
+uniform vec3 uColor;
+uniform float uTime;
+uniform float uHead;
+uniform float uFlow;
+varying float vU;
+void main() {
+  float d = max(0.0, uHead - vU);
+  float k = 0.5 + 0.5 * sin(vU * 900.0 - uTime * 4.0);
+  float pulse = 1.0 + uFlow * 0.55 * pow(k, 8.0) * smoothstep(0.0, 0.004, d);
+  float head = 1.0 + 1.6 * exp(-d * 260.0);
+  gl_FragColor = vec4(uColor * pulse * head, 1.0);
+}`;
 
 const lite = () => window.matchMedia("(pointer: coarse)").matches || window.innerWidth < 760 || (navigator.hardwareConcurrency || 8) <= 2;
 
@@ -287,7 +312,8 @@ function Director({ theme, isLite }: { theme: Theme; isLite: boolean }) {
   const TUBE = 3200;
   const trailGeo = useMemo(() => new THREE.TubeGeometry(PATH, TUBE, 0.0095, 6, false), []);
   const haloGeo = useMemo(() => new THREE.TubeGeometry(PATH, TUBE, 0.036, 8, false), []);
-  const trailMat = useMemo(() => new THREE.MeshBasicMaterial({ color: GOLD.clone().multiplyScalar(7) }), []);
+  const trailUniforms = useMemo(() => ({ uColor: { value: GOLD.clone().multiplyScalar(7) }, uTime: { value: 0 }, uHead: { value: 0 }, uFlow: { value: 0 } }), []);
+  const trailMat = useMemo(() => new THREE.ShaderMaterial({ vertexShader: TRAIL_VERT, fragmentShader: TRAIL_FRAG, uniforms: trailUniforms, toneMapped: false }), [trailUniforms]);
   const haloMat = useMemo(
     () => new THREE.MeshBasicMaterial({ color: GOLD.clone().multiplyScalar(1.6), transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false }),
     []
@@ -355,6 +381,39 @@ function Director({ theme, isLite }: { theme: Theme; isLite: boolean }) {
   );
   useMemo(() => orient(s.qC, PATH.getTangentAt(0), 0), [s]);
 
+  // The idle clock: advances only while the world is live. And the loop that
+  // keeps redrawing then (at 30fps on phones), stopped otherwise.
+  const idle = useMemo(() => ({ T: 0 }), []);
+  useEffect(() => {
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const step = isLite ? 1000 / 30 - 2 : 0;
+    let raf = 0;
+    let last = 0;
+    // Only once the journey proper has begun: the first screen has its own float,
+    // and nothing should redraw behind the loading screen.
+    const going = () => jr.live && !document.hidden && !still && jr.p > INTRO * 0.8;
+    const loop = (now: number) => {
+      raf = 0;
+      if (!going()) return;
+      if (now - last >= step) {
+        last = now;
+        invalidate();
+      }
+      raf = requestAnimationFrame(loop);
+    };
+    const start = () => {
+      if (!raf && going()) raf = requestAnimationFrame(loop);
+    };
+    jr.onLive = start;
+    document.addEventListener("visibilitychange", start);
+    start();
+    return () => {
+      cancelAnimationFrame(raf);
+      jr.onLive = null;
+      document.removeEventListener("visibilitychange", start);
+    };
+  }, [invalidate, isLite]);
+
   // The opening: the entrance clock and the pointer the card leans to.
   const h = useMemo(
     () => ({ t0: 0, e: 0, last: 0, tx: 0, ty: 0, px: 0, py: 0, t: 0, pos: new THREE.Vector3(), dir: new THREE.Vector3(), qFly: new THREE.Quaternion(), tilt: new THREE.Quaternion(), eul: new THREE.Euler() }),
@@ -396,11 +455,13 @@ function Director({ theme, isLite }: { theme: Theme; isLite: boolean }) {
     }
   };
 
-  const place = (mesh: THREE.InstancedMesh | null, list: typeof field.cards, p: number, k: number) => {
+  const place = (mesh: THREE.InstancedMesh | null, list: typeof field.cards, p: number, k: number, T: number) => {
     if (!mesh) return;
     list.forEach((f, i) => {
       s.w.copy(f.pos).addScaledVector(f.drift, p);
-      s.qq.setFromAxisAngle(f.axis, f.rot + f.spin * p);
+      s.w.y += Math.sin(T * 0.45 + i * 1.37) * 0.07;
+      s.w.x += Math.sin(T * 0.31 + i * 2.11) * 0.05;
+      s.qq.setFromAxisAngle(f.axis, f.rot + f.spin * p + T * 0.1 * Math.sign(f.spin));
       s.one.setScalar(f.scale * k);
       s.m.compose(s.w, s.qq, s.one);
       mesh.setMatrixAt(i, s.m);
@@ -417,6 +478,10 @@ function Director({ theme, isLite }: { theme: Theme; isLite: boolean }) {
     if (Math.abs(target - s.p) < 0.00015) s.p = target;
     else invalidate();
     const p = s.p;
+    if (jr.live) idle.T += Math.min(delta, 0.1);
+    const T = idle.T;
+    // The idle motion belongs to the journey, not the first screen.
+    const iw = smooth(seg(p, INTRO * 0.8, INTRO * 1.4));
 
     // ── the opening: the entrance clock, the pointer ──
     const now = performance.now();
@@ -473,7 +538,10 @@ function Director({ theme, isLite }: { theme: Theme; isLite: boolean }) {
       const turn = s.tan.x * s.tan2.z - s.tan.z * s.tan2.x;
       bank = THREE.MathUtils.clamp(turn * 26, -0.7, 0.7) * (1 - smooth(seg(u, 0.975, 1)));
       if (u > 0.97) s.tan.y *= 1 - smooth(seg(u, 0.97, 1));
-      orient(s.q, s.tan, bank);
+      // Hovering: a slow rise and fall and a little roll (none once it has landed).
+      const air = (1 - smooth(seg(u, 0.985, 1))) * iw;
+      orient(s.q, s.tan, bank + 0.07 * Math.sin(T * 0.9) * air);
+      s.pos.y += 0.05 * Math.sin(T * 1.3) * air;
     }
     g.position.copy(s.pos);
     g.quaternion.copy(s.q);
@@ -514,6 +582,11 @@ function Director({ theme, isLite }: { theme: Theme; isLite: boolean }) {
     const hw = inOut(hold.w);
     s.cam.lerp(A.cam, hw);
     s.look.lerp(A.look, hw);
+    // The camera floats a little, as if handheld on a slow rig.
+    s.cam.x += 0.12 * Math.sin(T * 0.23) * iw;
+    s.cam.y += 0.07 * Math.sin(T * 0.31 + 1) * iw;
+    s.cam.z += 0.1 * Math.sin(T * 0.17 + 2) * iw;
+    s.look.y += 0.03 * Math.sin(T * 0.27) * iw;
     camera.position.copy(s.cam);
     const lean = 0.3 * camIn * (1 - hw) * (p > INTRO ? 1 : 0);
     s.up.copy(UP).lerp(s.planeUp, lean).normalize();
@@ -604,21 +677,24 @@ function Director({ theme, isLite }: { theme: Theme; isLite: boolean }) {
     halo.current?.geometry.setDrawRange(0, Math.floor(u * TUBE) * 48);
     if (trail.current) trail.current.visible = n > 0;
     if (halo.current) halo.current.visible = n > 0;
-    trailMat.color.copy(s.c1).multiplyScalar(7 - 3 * endUp);
+    trailUniforms.uColor.value.copy(s.c1).multiplyScalar(7 - 3 * endUp);
+    trailUniforms.uTime.value = T;
+    trailUniforms.uHead.value = u;
+    trailUniforms.uFlow.value = iw;
     haloMat.color.copy(s.c1).multiplyScalar(1.6);
 
     // ── the field ──
     const fieldOn = night > 0.5;
     if (cardsRef.current) cardsRef.current.visible = fieldOn;
-    place(cardsRef.current, field.cards, p, 1);
+    place(cardsRef.current, field.cards, p, 1, T * iw);
     field.chips.forEach((list, i) => {
       const m = chipsRef.current[i];
       if (m) m.visible = fieldOn;
-      place(m ?? null, list, p, 1.4);
+      place(m ?? null, list, p, 1.4, T * iw);
     });
     if (dustRef.current) {
       dustRef.current.visible = night > 0.01;
-      dustRef.current.position.set(Math.sin(p * 9) * 0.4, p * 1.5, p * 1.2);
+      dustRef.current.position.set(Math.sin(p * 9) * 0.4 + 0.2 * Math.sin(T * 0.11), p * 1.5 + 0.25 * Math.sin(T * 0.07), p * 1.2);
       (dustRef.current.material as THREE.PointsMaterial).opacity = 0.75 * night;
     }
 
@@ -627,7 +703,7 @@ function Director({ theme, isLite }: { theme: Theme; isLite: boolean }) {
       const grp = pieceGroups.current[k];
       const near = ANCHORS[k].at.distanceTo(camera.position) < 34 && night > 0.3;
       if (grp) grp.visible = near;
-      if (near) updates.current[k]?.(react(k, p), p);
+      if (near) updates.current[k]?.(react(k, p), p, holdQ(k, p), T);
     }
 
     // ── the DOM over the film ──
@@ -636,12 +712,14 @@ function Director({ theme, isLite }: { theme: Theme; isLite: boolean }) {
       s.w.copy(v).project(camera);
       return { x: (s.w.x * 0.5 + 0.5) * W, y: (-s.w.y * 0.5 + 0.5) * H, front: s.w.z < 1 && s.w.z > -1 };
     };
-    // Captions: the three summers on Amazon's chips, the hand over AtaxiaV.
+    // Captions: the three summers on Amazon's chips (as each leaves the tower), the hand over AtaxiaV.
+    const qA = holdQ(1, p);
+    const chipOut = [smooth(react(1, p, 0.55, 0.8)), smooth(seg(qA, 0.4, 0.5)), smooth(seg(qA, 0.73, 0.83))];
     jr.captions.forEach((el, i) => {
       if (!el) return;
-      const owner = i < 3 ? 1 : 4;
+      const owner = i < 3 ? 1 : 2;
       const obj = pins[i];
-      const o = obj && hold.k === owner ? smooth(seg(hold.w, 0.55, 1)) * smooth(react(owner, p, 0.55, 0.8)) : 0;
+      const o = obj && hold.k === owner ? smooth(seg(hold.w, 0.55, 1)) * (i < 3 ? chipOut[i] : smooth(react(owner, p, 0.55, 0.8))) : 0;
       el.style.opacity = o.toFixed(3);
       el.style.visibility = o > 0.01 ? "visible" : "hidden";
       if (o > 0.01 && obj) {
@@ -652,7 +730,10 @@ function Director({ theme, isLite }: { theme: Theme; isLite: boolean }) {
           s.w.copy(s.v).add(s.one.set(0, 0.6, 0)).project(camera);
           const rpx = Math.abs((-s.w.y * 0.5 + 0.5) * H - scr.y);
           el.dataset.dir = "c";
-          el.style.transform = `translate(${scr.x.toFixed(1)}px, ${(scr.y + rpx + 12).toFixed(1)}px) translateX(-50%)`;
+          // Kept inside the window, whatever the chip's position.
+          const half = el.offsetWidth / 2;
+          const cx = Math.min(W - half - 8, Math.max(half + 8, scr.x));
+          el.style.transform = `translate(${(cx - half).toFixed(1)}px, ${(scr.y + rpx + 12).toFixed(1)}px)`;
         } else {
           const right = scr.x < W * 0.72;
           el.dataset.dir = right ? "r" : "l";
@@ -711,7 +792,7 @@ function Director({ theme, isLite }: { theme: Theme; isLite: boolean }) {
       <points ref={dustRef} geometry={dustGeo} visible={false} frustumCulled={false}>
         <pointsMaterial map={dustTex} size={isLite ? 0.06 : 0.045} sizeAttenuation transparent depthWrite={false} blending={THREE.AdditiveBlending} color="#ffe2b0" opacity={0} />
       </points>
-      {[PennPiece, AmazonPiece, PokerPiece, OffClockPiece, EarlierPiece, SitePiece, EndPiece].map((P, k) => (
+      {[PennPiece, AmazonPiece, EarlierPiece, AcapellaPiece, HoopPiece, PokerPiece, EndPiece].map((P, k) => (
         <group
           key={k}
           ref={(grp) => {

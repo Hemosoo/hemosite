@@ -2,8 +2,13 @@
  * What each checkpoint says: the page's real content (content/copy.ts and
  * content/profile.ts), one panel per set piece on the plane's path. The
  * words are the same as every other alternative's; only the headings are
- * new, and they only name things. Amazon is one checkpoint: the three
- * summers together, newest first.
+ * new, and they only name things.
+ *
+ * A panel never scrolls inside itself. Its body is a list of blocks (a
+ * paragraph, a bullet, a photo) that the journey measures and deals into
+ * pages that fit, and the stop's hold pages through them as the reader
+ * scrolls. Blocks belong to groups that never share a page: Amazon's three
+ * summers are three groups, so they come one at a time, oldest first.
  */
 import { Fragment, type ReactNode } from "react";
 import { ABOUT, AMAZON, CONTACT, EARLIER, PHOTO_ALT, PROJECTS, type Run, type Work } from "../../content/copy";
@@ -31,21 +36,12 @@ function runs(para: Run[]) {
   });
 }
 
-function Entry({ w }: { w: Work }) {
+/** One block of a panel's body: the unit the pages are dealt from. */
+function B({ g = 0, children, className = "" }: { g?: number; children: ReactNode; className?: string }) {
   return (
-    <>
-      <p className="m-sub">
-        <span>{w.name}</span>
-        {w.team && <span className="m-team">{w.team}</span>}
-      </p>
-      <p className="m-what">{w.what}</p>
-      <ul className="m-did">
-        {w.did.map((d) => (
-          <li key={d}>{emph(d)}</li>
-        ))}
-      </ul>
-      <p className="m-tools">With {list(w.tools)}.</p>
-    </>
+    <div className={`o-blk ${className}`} data-group={g}>
+      {children}
+    </div>
   );
 }
 
@@ -57,64 +53,159 @@ function Photo({ name, focus = "50% 35%" }: { name: keyof typeof PHOTO_ALT; focu
   );
 }
 
-function panelBody(id: string, onPoker: () => void, copy: () => void, copied: boolean): { title: string; when?: string; body: ReactNode } {
+/** A work entry as blocks, all in group g. */
+function entry(w: Work, g: number, head: ReactNode) {
+  return [
+    <B g={g} key={`${w.id}-h`}>
+      {head}
+    </B>,
+    <B g={g} key={`${w.id}-w`}>
+      <p className="m-what">{w.what}</p>
+    </B>,
+    ...w.did.map((d, i) => (
+      <B g={g} key={`${w.id}-d${i}`} className="o-bullet">
+        <p>{emph(d)}</p>
+      </B>
+    )),
+    <B g={g} key={`${w.id}-t`}>
+      <p className="m-tools">With {list(w.tools)}.</p>
+    </B>,
+  ];
+}
+
+interface Body {
+  title: string;
+  when?: string;
+  /** A line under the title on every page. */
+  sub?: string;
+  blocks: ReactNode[];
+}
+
+function panelBody(id: string, onPoker: () => void, copy: () => void, copied: boolean): Body {
+  const sentence = ABOUT[1];
   switch (id) {
     case "about":
       return {
         title: "Penn",
         when: EDUCATION.school,
-        body: (
-          <>
+        blocks: [
+          <B key="ph">
             <Photo name="heyday" focus="50% 30%" />
+          </B>,
+          <B key="l">
             <p className="m-lead">{runs(ABOUT[0])}</p>
-            <ul className="m-degrees">
-              {EDUCATION.degrees.map((d) => (
-                <li key={d.degree}>
-                  <span>{d.degree}</span>
-                  <span className="m-mono">{d.period}</span>
-                  <span className="m-note">{d.note}</span>
-                </li>
-              ))}
-            </ul>
-          </>
-        ),
+          </B>,
+          ...EDUCATION.degrees.map((d) => (
+            <B key={d.degree} className="o-degree">
+              <p>
+                <span className="o-deg">{d.degree}</span>
+                <span className="m-mono">{d.period}</span>
+              </p>
+              <p className="m-note">{d.note}</p>
+            </B>
+          )),
+        ],
       };
-    case "work":
+    case "work": {
+      // Oldest first: the summers come one at a time.
+      const summers = AMAZON.work.slice().reverse();
       return {
         title: AMAZON.employer,
         when: AMAZON.span,
-        body: (
-          <>
-            <p className="m-role">
-              {AMAZON.role}, {AMAZON.place}.
-            </p>
-            {AMAZON.work.map((w) => (
-              <section className="o-summer" key={w.id} id={w.id} aria-label={`${w.name}, ${w.year}`}>
-                <p className="o-year">
-                  <span className="o-chip" aria-hidden />
-                  {w.year}
-                  <span className="m-mono">{w.period}</span>
-                </p>
-                <Entry w={w} />
-              </section>
-            ))}
-          </>
+        sub: `${AMAZON.role}, ${AMAZON.place}.`,
+        blocks: summers.flatMap((w, g) =>
+          entry(
+            w,
+            g,
+            <div id={w.id} className="o-summer-head">
+              <p className="o-year">
+                <span className="o-chip" aria-hidden />
+                {w.year}
+                <span className="m-mono">{w.period}</span>
+              </p>
+              <p className="m-sub">
+                <span>{w.name}</span>
+                {w.team && <span className="m-team">{w.team}</span>}
+              </p>
+            </div>
+          )
         ),
       };
+    }
+    case "earlier":
+      return {
+        title: EARLIER.employer,
+        when: EARLIER.span,
+        sub: `${EARLIER.role}, ${EARLIER.place}.`,
+        blocks: entry(
+          EARLIER.work,
+          0,
+          <p className="m-sub">
+            <span>{EARLIER.work.name}</span>
+          </p>
+        ),
+      };
+    case "acapella":
+      return {
+        title: "A cappella",
+        blocks: [
+          <B key="ph">
+            <Photo name="acapella" focus="50% 40%" />
+          </B>,
+          <B key="l">
+            <p className="m-lead">
+              {typeof sentence[0] === "string" ? sentence[0] : ""}
+              <strong>a cappella</strong>.
+            </p>
+          </B>,
+        ],
+      };
+    case "basketball": {
+      const dunk = sentence.find((r) => typeof r !== "string" && r.photo === "dunking");
+      const href = typeof dunk === "object" && dunk.href ? dunk.href : PERSON.links.instagram;
+      return {
+        title: "Basketball",
+        blocks: [
+          <B key="ph">
+            <Photo name="dunking" focus="50% 30%" />
+          </B>,
+          <B key="l">
+            <p className="m-lead">
+              I spend an unreasonable amount of time trying to{" "}
+              <a href={href} target="_blank" rel="noreferrer">
+                dunk
+              </a>
+              .
+            </p>
+          </B>,
+          <B key="ig">
+            <p className="m-tools">
+              <a href={href} target="_blank" rel="noreferrer">
+                The attempts, on Instagram
+              </a>
+            </p>
+          </B>,
+        ],
+      };
+    }
     case "poker": {
       const table = PROJECTS.find((p) => p.id === "hemosoo")!.notes[1];
       const mpn = PROJECTS.find((p) => p.id === "mypokernow")!;
       return {
         title: "Poker",
-        body: (
-          <>
+        blocks: [
+          <B key="ph">
             <Photo name="poker" focus="18% 22%" />
+          </B>,
+          <B key="l">
             <p className="m-lead">{table}</p>
             <p>
               <button type="button" className="m-btn" onClick={onPoker}>
                 Sit down
               </button>
             </p>
+          </B>,
+          <B key="m">
             <p className="m-sub">
               <a href={mpn.live ?? mpn.source} target="_blank" rel="noreferrer">
                 {mpn.name}
@@ -127,63 +218,15 @@ function panelBody(id: string, onPoker: () => void, copy: () => void, copied: bo
                 Source on GitHub
               </a>
             </p>
-          </>
-        ),
-      };
-    }
-    case "offclock":
-      return {
-        title: "Off the clock",
-        body: (
-          <>
-            <div className="m-pair">
-              <Photo name="acapella" focus="50% 40%" />
-              <Photo name="dunking" focus="50% 30%" />
-            </div>
-            <p className="m-lead">{runs(ABOUT[1])}</p>
-          </>
-        ),
-      };
-    case "earlier":
-      return {
-        title: EARLIER.employer,
-        when: EARLIER.span,
-        body: (
-          <>
-            <p className="m-role">
-              {EARLIER.role}, {EARLIER.place}.
-            </p>
-            <Entry w={EARLIER.work} />
-          </>
-        ),
-      };
-    case "projects": {
-      const p = PROJECTS.find((x) => x.id === "hemosoo")!;
-      return {
-        title: p.name,
-        body: (
-          <>
-            <p className="m-lead">{p.what}</p>
-            <ul className="m-did">
-              {p.notes.map((n) => (
-                <li key={n}>{n}</li>
-              ))}
-            </ul>
-            <p className="m-tools">
-              With {list(p.tools)}.{" "}
-              <a href={p.source} target="_blank" rel="noreferrer">
-                Source
-              </a>
-            </p>
-          </>
-        ),
+          </B>,
+        ],
       };
     }
     default:
       return {
         title: "Contact",
-        body: (
-          <>
+        blocks: [
+          <B key="l">
             <p className="m-lead">{CONTACT.lead}</p>
             <p className="m-mail">
               <a href={`mailto:${PERSON.email}`}>
@@ -196,6 +239,8 @@ function panelBody(id: string, onPoker: () => void, copy: () => void, copied: bo
                 {copied ? "Copied" : "Copy address"}
               </button>
             </p>
+          </B>,
+          <B key="x">
             <p className="m-links">
               <a href={PERSON.links.github} target="_blank" rel="noreferrer">
                 GitHub
@@ -210,39 +255,39 @@ function panelBody(id: string, onPoker: () => void, copy: () => void, copied: bo
                 Résumé
               </a>
             </p>
-          </>
-        ),
+          </B>,
+        ],
       };
   }
 }
 
 const indexLabel = (k: number) => `${String(k + 1).padStart(2, "0")} / ${String(N).padStart(2, "0")}`;
 
-/** One checkpoint's panel. Always in the document; the journey sets how visible it is. */
+/** One checkpoint's panel. Always in the document; the journey sets how visible it is and which page shows. */
 export default function Panel({
   k,
   onPoker,
   copy,
   copied,
   setRef,
-  onFocusHidden,
+  onFocusIn,
 }: {
   k: number;
   onPoker: () => void;
   copy: () => void;
   copied: boolean;
   setRef: (el: HTMLElement | null) => void;
-  onFocusHidden: (el: HTMLElement) => void;
+  onFocusIn: (panel: HTMLElement, target: HTMLElement) => void;
 }) {
   const c = CHECKPOINTS[k];
-  const { title, when, body } = panelBody(c.id, onPoker, copy, copied);
+  const { title, when, sub, blocks } = panelBody(c.id, onPoker, copy, copied);
   return (
     <article
       id={c.id}
       className={`m-panel o-panel is-${c.id}`}
       aria-labelledby={`h-${c.id}`}
       ref={setRef}
-      onFocus={(e) => onFocusHidden(e.currentTarget)}
+      onFocus={(e) => onFocusIn(e.currentTarget, e.target as HTMLElement)}
     >
       <header className="m-panel-head">
         <span className="m-index" aria-hidden>
@@ -253,8 +298,10 @@ export default function Panel({
           <span className="m-title">{title}</span>
         </h2>
         {when && <p className="m-when">{when}</p>}
+        {sub && <p className="m-role">{sub}</p>}
       </header>
-      <div className="m-panel-body">{body}</div>
+      <div className="o-body">{blocks}</div>
+      <div className="o-pager" aria-hidden />
     </article>
   );
 }

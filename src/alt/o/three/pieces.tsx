@@ -8,18 +8,22 @@
  *   Penn       a giant card in Penn's red and blue turns face up
  *   Amazon     a tower of chips in amber and ink; three chips leave it, one
  *              per summer, and the tower settles
+ *   Earlier    the AtaxiaV card, with a tracked hand drawn in light over it
+ *   A cappella a small stage under a spotlight: a microphone, and the photo
+ *              card turning up behind it
+ *   Basketball a hoop; a ball drops through it, and the dunk card turns up
  *   Poker      a table: the board comes flop, turn, river, and the stacks go
  *              all in, in slow motion
- *   Off clock  two photo cards fan open on a small stage under a spotlight,
- *              and a chip drops through a hoop
- *   Earlier    the AtaxiaV card, with a tracked hand drawn in light over it
- *   This site  the trading card turns to face you, a deck circling it
  *   Contact    the final table, under lamps that come up as the plane lands
+ *
+ * Every update also gets the idle clock (seconds, advancing only while the
+ * journey is on screen): a small breathing motion added on top, so a stop
+ * stays alive while the reader reads.
  */
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
-import { cardBack, cardFace, chip, felt } from "../../g/three/textures";
-import { ataxiaFace, glowTexture, pennFace, photoCard, spadeFace, yearChip } from "./art";
+import { cardBack, chip, felt } from "../../g/three/textures";
+import { ataxiaFace, ballTexture, glowTexture, pennFace, photoCard, spadeFace, yearChip } from "./art";
 import { ANCHORS, pins, seg } from "./world";
 import { AMAZON, EARLIER } from "../../../content/copy";
 
@@ -31,7 +35,8 @@ const outBack = (t: number) => {
   return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2);
 };
 
-export type Update = (r: number, p: number) => void;
+/** r: the reaction (0..1); p: the scroll; q: the reading through its panel (0..1); T: the idle clock. */
+export type Update = (r: number, p: number, q: number, T: number) => void;
 export interface PieceProps {
   k: number;
   set: (k: number, fn: Update) => void;
@@ -108,12 +113,12 @@ export function PennPiece({ k, set }: PieceProps) {
   const red = useRef<THREE.Sprite>(null);
   const blue = useRef<THREE.Sprite>(null);
   useEffect(() => {
-    set(k, (r, p) => {
+    set(k, (r, p, _q, T) => {
       const g = card.current;
       if (!g) return;
       const f = inOut(seg(r, 0.18, 0.78));
-      g.rotation.set(0.06 * Math.sin(p * 30), Math.PI * (1 - f), -0.08 + 0.08 * f);
-      g.position.y = Math.sin(Math.PI * f) * 0.35 + Math.sin(p * 40) * 0.05;
+      g.rotation.set(0.06 * Math.sin(p * 30) + 0.025 * Math.sin(T * 0.7), Math.PI * (1 - f) + 0.05 * Math.sin(T * 0.45), -0.08 + 0.08 * f);
+      g.position.y = Math.sin(Math.PI * f) * 0.35 + Math.sin(p * 40) * 0.05 + 0.06 * Math.sin(T * 0.9);
       const glow = smooth(seg(r, 0.5, 0.95));
       if (red.current) (red.current.material as THREE.SpriteMaterial).opacity = 0.55 * glow;
       if (blue.current) (blue.current.material as THREE.SpriteMaterial).opacity = 0.55 * glow;
@@ -199,21 +204,20 @@ export function AmazonPiece({ k, set }: PieceProps) {
       const g = years.current[j];
       if (g) pins[j] = g;
     });
-    set(k, (r, p) => {
-      const out = YEARS.map((_, j) => inOut(seg(r, 0.08 + j * 0.1, 0.5 + j * 0.1)));
-      const close = smooth(seg(r, 0.45, 0.85));
+    set(k, (r, p, q, T) => {
+      // The first summer leaves as the plane arrives; the next two as the panel reaches them.
+      const out = [inOut(seg(r, 0.1, 0.62)), inOut(seg(q, 0.3, 0.42)), inOut(seg(q, 0.63, 0.75))];
       const base = -1.85;
-      if (tower.current) tower.current.rotation.set(0.02 * Math.sin(p * 37) * (1 - close), p * 0.6, 0.025 * Math.sin(p * 29) * (1 - close));
-      let removed = 0;
+      if (tower.current) tower.current.rotation.set(0.02 * Math.sin(p * 37) + 0.012 * Math.sin(T * 0.8), p * 0.6 + T * 0.06, 0.025 * Math.sin(p * 29) + 0.01 * Math.sin(T * 0.6));
+      // The chips above each gap settle down into it.
       for (let i = 0; i < TOWER; i++) {
-        const y = YEARS.findIndex((Y) => Y.i === i);
-        if (y >= 0) {
-          removed++;
-          continue;
-        }
         const m = stack.current[i];
         if (!m) continue;
-        m.position.y = base + (i - removed * close) * TH + TH / 2;
+        let drop = 0;
+        YEARS.forEach((Y, j) => {
+          if (Y.i < i) drop += smooth(seg(out[j], 0.45, 1));
+        });
+        m.position.y = base + (i - drop) * TH + TH / 2;
       }
       YEARS.forEach((Y, j) => {
         const g = years.current[j];
@@ -223,12 +227,13 @@ export function AmazonPiece({ k, set }: PieceProps) {
         // Out of the stack toward the settled camera, into a row facing it.
         const lift = smooth(seg(o, 0.25, 1));
         const fw = 1.9 * smooth(seg(o, 0, 0.5));
-        g.position.set(toCam.rx * Y.x * o + toCam.dx * fw, sy + (Y.y - sy) * lift, toCam.rz * Y.x * o + toCam.dz * fw);
+        const bob = 0.05 * Math.sin(T * 1.1 + j * 2) * o;
+        g.position.set(toCam.rx * Y.x * o + toCam.dx * fw, sy + (Y.y - sy) * lift + bob, toCam.rz * Y.x * o + toCam.dz * fw);
         g.rotation.order = "YXZ";
         g.rotation.set((Math.PI / 2) * smooth(seg(o, 0.2, 0.85)), toCam.yaw * smooth(seg(o, 0.1, 0.7)), 0.15 * Math.sin(Math.PI * o));
         g.scale.setScalar(1 - 0.12 * o);
       });
-      if (glow.current) (glow.current.material as THREE.SpriteMaterial).opacity = 0.45 * smooth(seg(r, 0.3, 0.8));
+      if (glow.current) (glow.current.material as THREE.SpriteMaterial).opacity = (0.4 + 0.06 * Math.sin(T * 1.3)) * smooth(seg(r, 0.3, 0.8));
     });
   }, [k, set, toCam]);
   return (
@@ -376,7 +381,7 @@ export function PokerPiece({ k, set }: PieceProps) {
   const hole = useRef<(THREE.Group | null)[]>([]);
   const chips = useRef<(THREE.Mesh | null)[][]>(STACKS.map(() => []));
   useEffect(() => {
-    set(k, (r, p) => {
+    set(k, (r, p, _q, T) => {
       // Flop together, then turn, then river.
       const at = [0.1, 0.15, 0.2, 0.36, 0.5];
       board.current.forEach((g, i) => {
@@ -389,7 +394,7 @@ export function PokerPiece({ k, set }: PieceProps) {
       // The hole cards lift a corner: a peek.
       const peek = smooth(seg(r, 0.6, 0.75)) * (1 - smooth(seg(r, 0.9, 1)));
       hole.current.forEach((g, i) => {
-        if (g) g.rotation.set(-Math.PI / 2 + peek * 0.35, 0, (i ? -0.12 : 0.1) + Math.sin(p * 20) * 0.002);
+        if (g) g.rotation.set(-Math.PI / 2 + peek * 0.35 + 0.02 * Math.max(0, Math.sin(T * 0.8 + i)), 0, (i ? -0.12 : 0.1) + Math.sin(p * 20) * 0.002);
       });
       // All in: every stack slides to the pot, in slow motion.
       const push = smooth(seg(r, 0.62, 1));
@@ -492,25 +497,87 @@ export function Beam({ r, h, color, amount }: { r: number; h: number; color: str
   );
 }
 
-export function OffClockPiece({ k, set }: PieceProps) {
+/** A small round stage with a beam of light over it. */
+function Stage({ beam }: { beam: { value: number } }) {
+  return (
+    <group position={[0, -1.45, 0]}>
+      <mesh receiveShadow>
+        <cylinderGeometry args={[1.7, 1.8, 0.16, 64]} />
+        <meshStandardMaterial color="#20160f" roughness={0.55} />
+      </mesh>
+      <group position={[0, 0.08, 0]}>
+        <Beam r={1.35} h={4.6} color="#ffd9a6" amount={beam} />
+      </group>
+    </group>
+  );
+}
+
+// ── A cappella ─────────────────────────────────────────────────────────────
+export function AcapellaPiece({ k, set }: PieceProps) {
   const back = useMemo(() => cardBack(), []);
   const sing = useMemo(() => photoCard(`${BASE}about/acapella.jpg`, "A cappella", 0.4), []);
-  const dunk = useMemo(() => photoCard(`${BASE}about/dunking.jpg`, "Dunk", 0.3), []);
-  const a = useCardMats(sing, back, 0.12);
-  const b = useCardMats(dunk, back, 0.12);
-  const small = useSmallChips();
+  const m = useCardMats(sing, back, 0.12);
   const beam = useMemo(() => ({ value: 0 }), []);
-  const cards = useRef<(THREE.Group | null)[]>([]);
-  const flyer = useRef<THREE.Mesh>(null);
+  const card = useRef<THREE.Group>(null);
+  const mic = useRef<THREE.Group>(null);
+  useEffect(() => () => [back, sing].forEach((t) => t.dispose()), [back, sing]);
+  useEffect(() => {
+    set(k, (r, p, _q, T) => {
+      beam.value = (0.72 + 0.05 * Math.sin(T * 1.7)) * smooth(seg(r, 0.05, 0.4));
+      const f = inOut(seg(r, 0.2, 0.7));
+      if (card.current) {
+        card.current.rotation.set(0, Math.PI * (1 - f) + 0.06 * Math.sin(T * 0.5), 0.03 * Math.sin(T * 0.7));
+        card.current.position.y = 0.05 + 0.25 * Math.sin(Math.PI * f) + 0.04 * Math.sin(T * 0.9 + p * 20);
+      }
+      // The microphone rises into the light.
+      if (mic.current) mic.current.position.y = -1.45 + 1.2 * smooth(seg(r, 0.05, 0.5));
+    });
+  }, [k, set, beam]);
+  return (
+    <Anchored k={k}>
+      <Stage beam={beam} />
+      <group ref={card} position={[-0.35, 0, -0.35]}>
+        <Card w={1.3} h={1.82} face={m.face} back={m.back} />
+      </group>
+      <group ref={mic} position={[0.75, -1.45, 0.45]}>
+        <mesh position={[0, 0.6, 0]}>
+          <cylinderGeometry args={[0.018, 0.018, 1.2, 10]} />
+          <meshStandardMaterial color="#2b2b2b" metalness={0.6} roughness={0.35} />
+        </mesh>
+        <mesh position={[0, 1.24, 0.04]} rotation={[0.5, 0, 0]}>
+          <capsuleGeometry args={[0.045, 0.16, 6, 16]} />
+          <meshStandardMaterial color="#1d1d1d" metalness={0.5} roughness={0.4} />
+        </mesh>
+        <mesh position={[0, 1.36, 0.1]}>
+          <sphereGeometry args={[0.068, 20, 14]} />
+          <meshStandardMaterial color="#b9b6ae" metalness={0.85} roughness={0.3} wireframe />
+        </mesh>
+        <mesh position={[0, 0.01, 0]}>
+          <cylinderGeometry args={[0.16, 0.18, 0.02, 24]} />
+          <meshStandardMaterial color="#222" metalness={0.5} roughness={0.4} />
+        </mesh>
+      </group>
+    </Anchored>
+  );
+}
+
+// ── Basketball ─────────────────────────────────────────────────────────────
+export function HoopPiece({ k, set }: PieceProps) {
+  const back = useMemo(() => cardBack(), []);
+  const dunk = useMemo(() => photoCard(`${BASE}about/dunking.jpg`, "Dunk", 0.3), []);
+  const m = useCardMats(dunk, back, 0.12);
+  const ballTex = useMemo(() => ballTexture(), []);
+  const card = useRef<THREE.Group>(null);
+  const ball = useRef<THREE.Mesh>(null);
   const net = useRef<THREE.LineSegments>(null);
   const netGeo = useMemo(() => {
     const pts: number[] = [];
-    const n = 12;
+    const n = 14;
     for (let i = 0; i < n; i++) {
       const t0 = (i / n) * Math.PI * 2;
-      const t1 = ((i + 1.5) / n) * Math.PI * 2;
-      pts.push(Math.cos(t0) * 0.32, 0, Math.sin(t0) * 0.32, Math.cos(t1) * 0.2, -0.42, Math.sin(t1) * 0.2);
-      pts.push(Math.cos(t0) * 0.32, 0, Math.sin(t0) * 0.32, Math.cos(t0 - 0.8) * 0.2, -0.42, Math.sin(t0 - 0.8) * 0.2);
+      for (const d of [0.7, -0.7]) {
+        pts.push(Math.cos(t0) * 0.34, 0, Math.sin(t0) * 0.34, Math.cos(t0 + d) * 0.22, -0.46, Math.sin(t0 + d) * 0.22);
+      }
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
@@ -518,80 +585,65 @@ export function OffClockPiece({ k, set }: PieceProps) {
   }, []);
   useEffect(
     () => () => {
-      [back, sing, dunk].forEach((t) => t.dispose());
+      [back, dunk, ballTex].forEach((t) => t.dispose());
       netGeo.dispose();
     },
-    [back, sing, dunk, netGeo]
+    [back, dunk, ballTex, netGeo]
   );
   useEffect(() => {
-    set(k, (r, p) => {
-      beam.value = 0.75 * smooth(seg(r, 0.05, 0.4));
-      // The two cards: face down together, then fanned open and turned up.
-      const f = inOut(seg(r, 0.15, 0.6));
-      cards.current.forEach((g, i) => {
-        if (!g) return;
-        const s = i ? 1 : -1;
-        g.position.set(s * 0.62 * f, -0.35 + 0.08 * Math.sin(Math.PI * f), 0.02 * i);
-        g.rotation.set(0, Math.PI * (1 - f), -s * 0.18 * f + Math.sin(p * 24 + i) * 0.01);
-      });
-      // A chip off the stage, up, and down through the hoop.
-      const c = seg(r, 0.4, 0.85);
-      if (flyer.current) {
-        const x = 0.75 + 1.2 * c;
-        const y = -0.55 + 2.4 * c - 2.2 * c * c;
-        flyer.current.position.set(x, y + 0.25, 0.25 - 0.25 * c);
-        flyer.current.rotation.set(c * 14, c * 3, 0.4);
-        flyer.current.visible = c > 0.001;
+    set(k, (r, p, _q, T) => {
+      // The ball: up from below, over, and down through the rim.
+      const c = seg(r, 0.12, 0.62);
+      if (ball.current) {
+        const x = -1.2 + 1.2 * c;
+        const y = -0.9 + 3.4 * c - 2.4 * c * c;
+        ball.current.position.set(x, y, 0.15 - 0.15 * c);
+        ball.current.rotation.set(-c * 9, 0, c * 2);
+        ball.current.visible = c > 0.001 && c < 0.999;
       }
-      // The net gives as the chip goes through.
+      // The net gives as it goes through, and sways after.
       if (net.current) {
-        const sw = Math.sin(Math.PI * seg(r, 0.78, 0.98));
-        net.current.scale.set(1 - 0.12 * sw, 1 + 0.35 * sw, 1 - 0.12 * sw);
+        const sw = Math.sin(Math.PI * seg(r, 0.5, 0.75));
+        net.current.scale.set(1 - 0.14 * sw, 1 + 0.4 * sw + 0.03 * Math.sin(T * 1.4), 1 - 0.14 * sw);
+        net.current.rotation.y = 0.05 * Math.sin(T * 0.8 + p * 10);
+      }
+      const f = inOut(seg(r, 0.45, 0.9));
+      if (card.current) {
+        card.current.rotation.set(0, Math.PI * (1 - f) + 0.06 * Math.sin(T * 0.5), -0.04 + 0.03 * Math.sin(T * 0.6));
+        card.current.position.y = -0.35 + 0.2 * Math.sin(Math.PI * f) + 0.04 * Math.sin(T * 0.85);
       }
     });
-  }, [k, set, beam]);
+  }, [k, set]);
   return (
     <Anchored k={k}>
-      <group position={[0, -1.45, 0]}>
-        <mesh receiveShadow>
-          <cylinderGeometry args={[1.7, 1.8, 0.16, 64]} />
-          <meshStandardMaterial color="#20160f" roughness={0.55} />
-        </mesh>
-        <group position={[0, 0.08, 0]}>
-          <Beam r={1.35} h={4.6} color="#ffd9a6" amount={beam} />
-        </group>
-      </group>
-      {[a, b].map((m, i) => (
-        <group
-          key={i}
-          ref={(g) => {
-            cards.current[i] = g;
-          }}
-        >
-          <Card w={1.1} h={1.54} face={m.face} back={m.back} />
-        </group>
-      ))}
-      {/* The hoop, off to one side of the stage. */}
-      <group position={[1.95, -0.45, -0.1]}>
-        <mesh position={[0.42, -0.25, -0.2]}>
-          <cylinderGeometry args={[0.03, 0.03, 2.6, 12]} />
+      <group position={[0.15, 0.45, -0.3]}>
+        <mesh position={[0, -0.95, -0.55]}>
+          <cylinderGeometry args={[0.035, 0.035, 3.0, 12]} />
           <meshStandardMaterial color="#2a2a2a" roughness={0.5} metalness={0.4} />
         </mesh>
-        <mesh position={[0.1, 1.45, -0.35]}>
-          <boxGeometry args={[1.0, 0.62, 0.03]} />
-          <meshStandardMaterial color="#d9e6ee" transparent opacity={0.28} roughness={0.1} />
+        <mesh position={[0, 0.42, -0.42]}>
+          <boxGeometry args={[1.25, 0.78, 0.03]} />
+          <meshStandardMaterial color="#d9e6ee" transparent opacity={0.3} roughness={0.1} />
         </mesh>
-        <group position={[0, 1.08, 0]}>
-          <mesh rotation={[Math.PI / 2, 0, 0]}>
-            <torusGeometry args={[0.32, 0.022, 10, 40]} />
-            <meshStandardMaterial color="#e2742c" roughness={0.35} metalness={0.3} emissive="#a2400c" emissiveIntensity={0.4} />
-          </mesh>
-          <lineSegments ref={net} geometry={netGeo}>
-            <lineBasicMaterial color="#f2efe6" transparent opacity={0.8} />
-          </lineSegments>
-        </group>
+        <mesh position={[0, 0.3, -0.4]}>
+          <planeGeometry args={[0.46, 0.34]} />
+          <meshBasicMaterial color="#f3efe6" transparent opacity={0.5} wireframe />
+        </mesh>
+        <mesh rotation={[Math.PI / 2, 0, 0]}>
+          <torusGeometry args={[0.34, 0.022, 10, 40]} />
+          <meshStandardMaterial color="#e2742c" roughness={0.35} metalness={0.3} emissive="#a2400c" emissiveIntensity={0.4} />
+        </mesh>
+        <lineSegments ref={net} geometry={netGeo}>
+          <lineBasicMaterial color="#f2efe6" transparent opacity={0.85} />
+        </lineSegments>
       </group>
-      <mesh ref={flyer} geometry={small.geo} material={small.mats[2]} scale={1.6} visible={false} />
+      <mesh ref={ball} visible={false}>
+        <sphereGeometry args={[0.2, 32, 24]} />
+        <meshStandardMaterial map={ballTex} roughness={0.7} />
+      </mesh>
+      <group ref={card} position={[-1.25, -0.35, 0.1]}>
+        <Card w={1.2} h={1.68} face={m.face} back={m.back} />
+      </group>
     </Anchored>
   );
 }
@@ -638,14 +690,14 @@ export function EarlierPiece({ k, set }: PieceProps) {
   const card = useRef<THREE.Group>(null);
   useEffect(() => {
     if (hand.current) pins[3] = hand.current;
-    set(k, (r, p) => {
+    set(k, (r, p, _q, T) => {
       const on = smooth(seg(r, 0.15, 0.55));
       if (lineMat.current) lineMat.current.opacity = 0.9 * on;
       if (ptMat.current) ptMat.current.opacity = on;
       if (card.current) card.current.rotation.set(0, Math.PI * (1 - inOut(seg(r, 0, 0.4))) * 0.5 - 0.15, 0);
       if (hand.current) {
-        hand.current.rotation.set(-0.1, -0.5 + p * 4, 0);
-        hand.current.position.y = 0.95 + Math.sin(p * 30) * 0.04;
+        hand.current.rotation.set(-0.1, -0.5 + p * 4 + 0.25 * Math.sin(T * 0.4), 0);
+        hand.current.position.y = 0.95 + Math.sin(p * 30) * 0.04 + 0.05 * Math.sin(T * 0.9);
         hand.current.scale.setScalar(1.1 + 0.6 * on);
       }
       // The exercise: the fingers close and open, a slow wave across the hand.
@@ -666,7 +718,7 @@ export function EarlierPiece({ k, set }: PieceProps) {
       ln(wrist, palm);
       const bases: (readonly number[])[] = [];
       FINGERS.forEach((F, i) => {
-        const curl = (0.45 + 0.45 * Math.sin(p * 90 - i * 0.7)) * on;
+        const curl = (0.45 + 0.45 * Math.sin(p * 90 + T * 1.6 - i * 0.7)) * on;
         let x = F.x;
         let y = F.y - 0.08;
         let z = 0;
@@ -694,7 +746,7 @@ export function EarlierPiece({ k, set }: PieceProps) {
       P.needsUpdate = true;
       Lp.needsUpdate = true;
       if (scan.current) {
-        scan.current.position.y = 0.5 + ((p * 18) % 1) * 1.3;
+        scan.current.position.y = 0.5 + ((p * 18 + T * 0.35) % 1) * 1.3;
         (scan.current.material as THREE.MeshBasicMaterial).opacity = 0.18 * on;
       }
     });
@@ -724,64 +776,6 @@ export function EarlierPiece({ k, set }: PieceProps) {
   );
 }
 
-// ── This site ──────────────────────────────────────────────────────────────
-const ORBIT = 8;
-
-export function SitePiece({ k, set }: PieceProps) {
-  const face = useMemo(() => cardFace(`${BASE}about/portrait.jpg`), []);
-  const back = useMemo(() => cardBack(), []);
-  const mats = useCardMats(face, back, 0.2);
-  const small = useMemo(() => new THREE.MeshStandardMaterial({ map: back, roughness: 0.55, metalness: 0.15, side: THREE.DoubleSide }), [back]);
-  useEffect(
-    () => () => {
-      [face, back].forEach((t) => t.dispose());
-      small.dispose();
-    },
-    [face, back, small]
-  );
-  const card = useRef<THREE.Group>(null);
-  const deck = useRef<(THREE.Mesh | null)[]>([]);
-  const glow = useRef<THREE.Sprite>(null);
-  useEffect(() => {
-    set(k, (r, p) => {
-      const f = inOut(seg(r, 0.1, 0.7));
-      if (card.current) {
-        card.current.rotation.set(0.05 * Math.sin(p * 26), (Math.PI / 2) * (1 - f) + Math.sin(p * 22) * 0.05, 0);
-        card.current.position.y = Math.sin(p * 33) * 0.06;
-      }
-      const spread = 0.6 + 0.4 * smooth(seg(r, 0, 0.6));
-      deck.current.forEach((m, i) => {
-        if (!m) return;
-        const a = (i / ORBIT) * Math.PI * 2 + p * 9;
-        m.position.set(Math.cos(a) * 2.3 * spread, Math.sin(a * 2 + i) * 0.35, Math.sin(a) * 1.1 * spread - 0.4);
-        m.rotation.set(0.3 * Math.sin(a), -a + Math.PI / 2, 0.2);
-      });
-      if (glow.current) (glow.current.material as THREE.SpriteMaterial).opacity = 0.5 * smooth(seg(r, 0.4, 0.9));
-    });
-  }, [k, set]);
-  return (
-    <Anchored k={k}>
-      <group position={[0, 0, -0.4]}>
-        <Glow color="#ffd9a0" size={5} refObj={glow} />
-      </group>
-      <group ref={card}>
-        <Card w={2.5} h={3.5} face={mats.face} back={mats.back} />
-      </group>
-      {Array.from({ length: ORBIT }, (_, i) => (
-        <mesh
-          key={i}
-          ref={(m) => {
-            deck.current[i] = m;
-          }}
-          material={small}
-        >
-          <planeGeometry args={[0.45, 0.63]} />
-        </mesh>
-      ))}
-    </Anchored>
-  );
-}
-
 // ── Contact: the final table ───────────────────────────────────────────────
 const LAMPS = [
   [-2.6, 4.4, -1.4],
@@ -797,12 +791,12 @@ export function EndPiece({ k, set }: PieceProps) {
   const lamps = useRef<(THREE.Sprite | null)[]>([]);
   const bulbs = useRef<(THREE.MeshBasicMaterial | null)[]>([]);
   useEffect(() => {
-    set(k, (r) => {
+    set(k, (r, _p, _q, T) => {
       const up = smooth(seg(r, 0.55, 1));
       beam.value = 0.25 + 0.45 * up;
       lamps.current.forEach((s, i) => {
         const o = smooth(seg(r, 0.55 + i * 0.06, 0.8 + i * 0.05));
-        if (s) (s.material as THREE.SpriteMaterial).opacity = 0.75 * o;
+        if (s) (s.material as THREE.SpriteMaterial).opacity = (0.7 + 0.05 * Math.sin(T * 2.1 + i * 1.7)) * o;
         const b = bulbs.current[i];
         if (b) b.color.setRGB(2.4 * o + 0.05, 1.7 * o + 0.04, 0.9 * o + 0.03);
       });

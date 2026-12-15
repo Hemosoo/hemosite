@@ -4,7 +4,7 @@
    panel at the lower left (a bottom sheet on phones). Panels are dark felt
    glass with a gold rule under the title: the trail's colour. */
 
-.m-journey { position: relative; height: calc(var(--n, 7) * 210vh + 140vh); }
+.m-journey { position: relative; height: calc(var(--n, 10) * 170vh + 120vh); }
 .m-stage { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; }
 .m-canvas { position: absolute; inset: 0; }
 
@@ -50,12 +50,11 @@
   --o: 0;
   position: absolute;
   left: max(4vw, 24px);
-  bottom: max(12vh, 96px);
-  width: min(440px, 40vw);
-  max-height: min(64vh, 640px);
-  overflow: auto;
-  overscroll-behavior: contain;
-  padding: 20px 24px 22px;
+  bottom: max(9vh, 64px);
+  width: clamp(300px, 36vw, 460px);
+  max-height: min(78vh, 680px);
+  overflow: hidden;
+  padding: clamp(14px, 1.6vw, 20px) clamp(16px, 1.8vw, 24px) clamp(12px, 1.4vw, 18px);
   border-radius: 14px;
   background: rgba(7, 14, 10, 0.8);
   border: 1px solid rgba(214, 180, 119, 0.24);
@@ -63,14 +62,12 @@
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
   color: #efe9dc;
-  font-size: 15px;
-  line-height: 1.55;
+  font-size: clamp(13.5px, 0.95vw + 4px, 15px);
+  line-height: 1.5;
   opacity: 0;
   pointer-events: none;
   transform: translateY(calc((1 - var(--o)) * 26px)) scale(calc(1.035 - 0.035 * var(--o)));
   transform-origin: 0 100%;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(214, 180, 119, 0.35) transparent;
 }
 .m-panel :focus-visible { outline: 2px solid #e6c486; outline-offset: 2px; border-radius: 3px; }
 .m-panel a { color: #ecd29e; text-decoration: underline; text-decoration-color: rgba(230, 200, 140, 0.4); text-underline-offset: 3px; }
@@ -82,7 +79,7 @@
 .m-panel h2 { position: relative; display: inline-block; margin: 6px 0 0; isolation: isolate; line-height: 1; }
 .m-title {
   position: relative;
-  font: 900 clamp(28px, 2.6vw, 38px) / 1 var(--wide);
+  font: 900 clamp(24px, 2.4vw, 36px) / 1 var(--wide);
   font-stretch: 125%;
   letter-spacing: -0.03em;
   color: #fffaf0;
@@ -102,7 +99,7 @@
   opacity: 0.92;
 }
 .m-when { margin: 8px 0 0 !important; font-family: var(--mono); font-size: 12.5px; color: rgba(226, 206, 166, 0.8); }
-.m-lead { font-size: 16px; color: #f7f1e4; }
+.m-lead { font-size: clamp(14.5px, 1vw + 4.5px, 16px); color: #f7f1e4; }
 .m-role { color: rgba(236, 226, 206, 0.84); }
 .m-sub { font-weight: 650; color: #fff; }
 .m-team { margin-left: 8px; font-weight: 400; color: rgba(220, 205, 175, 0.72); font-size: 14px; }
@@ -211,4 +208,63 @@
 .o-year { display: flex; align-items: center; gap: 10px; margin: 0 !important; font: 900 20px/1 var(--wide); font-stretch: 125%; letter-spacing: -0.02em; color: #fff4dd; }
 .o-year .m-mono { margin-left: auto; font-stretch: normal; letter-spacing: 0; }
 .o-chip { width: 14px; height: 14px; border-radius: 50%; background: radial-gradient(circle, #ffb54a 0 38%, #232f3e 40% 62%, #ff9f1c 64%); box-shadow: 0 0 10px rgba(255, 170, 60, 0.5); }
-.o-panel.is-work { width: min(480px, 42vw); }
+.o-panel.is-work { width: clamp(300px, 40vw, 480px); }
+
+/* ── pages: a panel never scrolls; its blocks are dealt into pages ──────── */
+.o-body { position: relative; }
+.o-blk { margin-top: 10px; }
+.o-blk:first-child { margin-top: 8px; }
+.o-blk > p { margin: 0 !important; }
+.o-blk > p + p { margin-top: 8px !important; }
+.o-blk.is-off {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.o-panel.is-measuring { overflow: visible; }
+.o-panel.is-measuring .o-blk.is-off { position: static !important; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal; margin-top: 10px; }
+.o-panel.is-turn .o-body { animation: o-turn 0.45s var(--ease); }
+@keyframes o-turn { from { opacity: 0; transform: translateY(8px); } }
+.o-bullet { position: relative; padding-left: 16px; color: rgba(238, 230, 214, 0.86); }
+.o-bullet::before { content: ""; position: absolute; left: 2px; top: 0.62em; width: 5px; height: 5px; border-radius: 50%; background: #d6b477; }
+.o-degree { padding-top: 8px; border-top: 1px solid rgba(214, 180, 119, 0.16); }
+.o-degree p:first-child { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+.o-deg { font-weight: 600; color: #fff; }
+.o-summer-head .m-sub { margin-top: 6px !important; }
+.o-pager { display: flex; gap: 5px; margin-top: 10px; min-height: 4px; }
+.o-pager i { width: 14px; height: 3px; border-radius: 2px; background: rgba(214, 180, 119, 0.25); transition: background 0.3s, width 0.3s; }
+.o-pager i.is-on { width: 24px; background: #e6c486; }
+.m-photo { aspect-ratio: 16 / 9; margin: 0; }
+.m-role { margin-top: 6px !important; }
+/* Short windows: smaller photos. */
+@media (max-height: 760px) { .m-photo { aspect-ratio: 21 / 9; } }
+@media (max-height: 640px) { .m-photo { aspect-ratio: 3 / 1; } }
+
+@media (max-width: 759px) {
+  .m-panel { max-height: 45svh; width: auto; padding: 12px 15px 10px; font-size: 13.5px; line-height: 1.45; }
+  .o-panel.is-work { width: auto; }
+  .m-photo { aspect-ratio: 5 / 2; }
+  /* The index is on the rail along the top; the header stays one compact block. */
+  .m-index { display: none; }
+  .m-panel h2 { margin-top: 0; }
+  .m-title { font-size: 22px; }
+  .m-when { margin-top: 5px !important; font-size: 11.5px; }
+  .m-role { margin-top: 3px !important; font-size: 12.5px; }
+  .m-lead { font-size: 14.5px; }
+  .o-blk { margin-top: 8px; }
+  .o-year { font-size: 17px; }
+  .o-pager { margin-top: 7px; }
+}
+@media (max-width: 759px) and (max-height: 680px) {
+  .m-photo { aspect-ratio: 3 / 1; }
+  .m-lead { font-size: 14px; }
+}
+
+/* Still: everything shows, nothing pages. */
+.m-journey.is-still .m-panel { max-height: none; overflow: visible; }
+.m-journey.is-still .o-blk.is-off { position: static !important; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal; }
+.m-journey.is-still .o-pager { display: none; }
