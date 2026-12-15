@@ -85,7 +85,7 @@ export default function Dive({ onFigure, scene: load = loadScene }: { onFigure: 
   }
 
   return (
-    <section ref={section} className="g-dive" aria-label="Three figures from Amazon">
+    <section ref={section} className="g-dive" data-dive={load === loadScene ? "plane" : "custom"} aria-label="Three figures from Amazon">
       <div className="g-dive-stage">
         <div className="g-dive-canvas" aria-hidden>
           {near && (

@@ -302,6 +302,62 @@ html[data-look="dark"] .g-site::before { filter: invert(1); }
   .g-dive:not(.is-still) .g-figures button { flex-direction: row; align-items: baseline; text-align: left; gap: 12px; }
   .g-fig-n { font-size: 30px; min-width: 6.6ch; flex: none; }
 }
+/* The plane's film: longer, so every beat gets its scroll. The DOM over it:
+   a chapter title, the index of the three systems, and tags on the cards. */
+.g-dive[data-dive="plane"] { height: 680vh; }
+.gd-over { position: absolute; inset: 0; pointer-events: none; color: #f3efe6; }
+.gd-chapter {
+  position: absolute;
+  left: max(5vw, 24px);
+  bottom: clamp(48px, 12vh, 120px);
+  max-width: min(620px, 80vw);
+  opacity: 0;
+  visibility: hidden;
+  will-change: opacity, filter, transform;
+}
+.gd-chapter p { margin: 0; }
+.gd-kicker { display: flex; align-items: center; gap: 12px; font: 500 12.5px/1 var(--sans); color: rgba(243, 239, 230, 0.72); letter-spacing: 0.01em; }
+.gd-kicker span { color: var(--accent); font-family: var(--mono); }
+.gd-kicker i { display: block; width: 56px; height: 1px; background: rgba(214, 180, 119, 0.7); }
+.gd-title { margin-top: 18px !important; font: 400 clamp(52px, 7.4vw, 112px) / 0.95 var(--sans); letter-spacing: -0.045em; text-shadow: 0 2px 30px rgba(0, 0, 0, 0.35); }
+.gd-sub { margin-top: 14px !important; font-size: clamp(15px, 1.3vw, 18px); color: rgba(243, 239, 230, 0.78); }
+.gd-hud {
+  position: absolute;
+  top: 84px;
+  right: max(5vw, 24px);
+  opacity: 0;
+  visibility: hidden;
+  border-right: 1px solid rgba(214, 180, 119, 0.45);
+  padding-right: 14px;
+}
+.gd-hud ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; text-align: right; }
+.gd-hud li { font-size: 13px; color: rgba(243, 239, 230, 0.42); transition: color 0.4s ease; }
+.gd-hud li span { font-family: var(--mono); font-size: 11px; margin-right: 10px; color: rgba(214, 180, 119, 0.55); }
+.gd-hud li[data-on="1"] { color: #f3efe6; }
+.gd-hud li[data-on="1"] span { color: var(--accent); }
+.gd-tag { position: absolute; left: 0; top: 0; opacity: 0; visibility: hidden; will-change: transform, opacity; }
+.gd-tag b { position: absolute; left: -3px; top: -3px; width: 6px; height: 6px; border-radius: 50%; background: #f3efe6; box-shadow: 0 0 10px rgba(255, 210, 140, 0.9); }
+.gd-tag i { position: absolute; left: 0; top: 0; width: 64px; height: 1px; background: rgba(243, 239, 230, 0.6); transform-origin: 0 0; transform: rotate(-32deg); }
+.gd-tag span {
+  position: absolute;
+  left: 52px;
+  top: -52px;
+  white-space: nowrap;
+  font-size: 12.5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(12, 14, 12, 0.55);
+  border: 1px solid rgba(243, 239, 230, 0.22);
+  backdrop-filter: blur(6px);
+}
+.gd-tag[data-dir="l"] i { transform: rotate(-148deg); }
+.gd-tag[data-dir="l"] span { left: auto; right: 52px; }
+@media (max-width: 759px) {
+  .g-dive[data-dive="plane"] { height: 600vh; }
+  .gd-hud { display: none; }
+  .gd-chapter { bottom: auto; top: 88px; }
+  .gd-title { font-size: 52px; }
+}
 /* Still: felt, and the three figures on it. */
 .g-dive.is-still { height: auto; padding: 0 var(--gut); }
 .g-dive-felt {

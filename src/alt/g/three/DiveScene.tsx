@@ -1,16 +1,31 @@
 /**
- * The dive: scrolled, not played. The card folds into the paper plane, the
- * plane flies off with the camera behind it, glides down into a dark card
- * room and lands on the felt, and three chip stacks drop in front of the
- * seat with the three figures beside them.
+ * The dive, shot like a film: scrolled, not played.
  *
- * Everything on screen is a pure function of the scroll position (smoothed
- * a little), so scrolling back up plays it backwards exactly, and the scene
- * draws only while that position is moving.
+ * The card folds into the paper plane on the paper page; the page goes to a
+ * deep green night and the plane flies off through a field of drifting cards
+ * and chips, drawing a gold line behind it that the camera chases, banking
+ * and passing close, with dust in the light and the lens racking focus. It
+ * comes down in slow motion into a warm pool of light over the card table,
+ * lands on the felt, and three chip stacks drop in front of the seat with the
+ * three figures beside them.
+ *
+ * Bloom, depth of field (on the plane), a colour grade that moves with the
+ * story, chromatic fringing, vignette and grain are post-processing. Phones
+ * get the same film with fewer particles and no depth of field.
+ *
+ * Everything on screen is a pure function of the scroll position (smoothed a
+ * little), so scrolling back plays it backwards exactly, and the scene draws
+ * only while that position is moving.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { Bloom, ChromaticAberration, DepthOfField, EffectComposer, Noise, ToneMapping, Vignette } from "@react-three/postprocessing";
+import { BlendFunction, ToneMappingMode } from "postprocessing";
+import type { DepthOfFieldEffect, BloomEffect, ChromaticAberrationEffect } from "postprocessing";
+import { AMAZON } from "../../../content/copy";
+import { GradeEffect } from "./grade";
+import { buildField, dustTexture, type Field } from "./field";
 import { childOffset, creases, halfRegions, polygonGeometry, type Crease } from "../../../three/cardModel";
 import { dive, GROUND, type Theme } from "../store";
 import { cardBack, cardFace, chip, felt } from "./textures";
@@ -211,84 +226,223 @@ function useChipMaterials() {
 
 // ── the flight ─────────────────────────────────────────────────────────────
 const START = new THREE.Vector3(0, 4, 5.2);
+/**
+ * The flight: away from the camera into the dark, a long banking loop
+ * through the field, and down into the light over the table.
+ */
 const PATH = new THREE.CatmullRomCurve3(
   [
     START,
-    new THREE.Vector3(0.9, 3.5, 3.3),
-    new THREE.Vector3(-0.6, 2.4, 1.6),
-    new THREE.Vector3(0.1, 1.15, 0.2),
-    new THREE.Vector3(0.45, 0.36, -0.7),
-    new THREE.Vector3(0.6, 0.17, -1.25),
+    new THREE.Vector3(0.7, 4.3, 2.6),
+    new THREE.Vector3(2.3, 4.9, -1.6),
+    new THREE.Vector3(1.7, 5.3, -6.2),
+    new THREE.Vector3(-1.4, 5.0, -8.4),
+    new THREE.Vector3(-4.7, 4.1, -5.7),
+    new THREE.Vector3(-5.3, 3.1, -1.0),
+    new THREE.Vector3(-3.5, 2.0, 2.3),
+    new THREE.Vector3(-1.1, 1.05, 2.5),
+    new THREE.Vector3(0.4, 0.42, 0.7),
+    new THREE.Vector3(0.6, 0.17, -1.1),
   ],
   false,
   "centripetal"
 );
-const CAM0 = new THREE.Vector3(0, 4.25, 10);
-const LOOK0 = new THREE.Vector3(0, 4.0, 5.2);
+PATH.arcLengthDivisions = 2000;
+
+/**
+ * Where along the path the plane is, for how far through the flight the
+ * scroll is: a gentle start, a steady cruise, and a long slow-motion
+ * approach and touchdown. Integrated from a speed profile into a table.
+ */
+const FLY_LUT = (() => {
+  const N = 400;
+  const v = (s: number) => {
+    const up = smooth(seg(s, 0, 0.12));
+    const slow = 1 - 0.86 * smooth(seg(s, 0.6, 0.88));
+    const stop = 1 - smooth(seg(s, 0.9, 1));
+    return up * slow * (0.15 + 0.85 * stop) + 0.002;
+  };
+  const t = new Float32Array(N + 1);
+  for (let i = 1; i <= N; i++) t[i] = t[i - 1] + v((i - 0.5) / N);
+  for (let i = 0; i <= N; i++) t[i] /= t[N];
+  return t;
+})();
+const flyU = (s: number) => {
+  const x = clamp01(s) * (FLY_LUT.length - 1);
+  const i = Math.floor(x);
+  const f = x - i;
+  return i >= FLY_LUT.length - 1 ? 1 : FLY_LUT[i] + (FLY_LUT[i + 1] - FLY_LUT[i]) * f;
+};
+
 const SEAT = new THREE.Vector3(0, 3.25, 4.7);
 const SEAT_LOOK = new THREE.Vector3(0, 0.1, -0.25);
-const ROOM = new THREE.Color("#0a0b0a");
+const NIGHT = new THREE.Color("#04120c");
+const ROOM = new THREE.Color("#0c0805");
+const GOLD = new THREE.Color("#ffbf6b");
 
 /** Phases, as fractions of the section's scroll. */
 const PH = {
-  fold: [0.04, 0.32],
-  turn: [0.28, 0.4],
-  camIn: [0.2, 0.4],
-  fly: [0.38, 0.78],
-  dark: [0.33, 0.56],
-  seat: [0.7, 0.88],
-  chips: [0.82, 0.95],
-  labels: [0.88, 0.97],
+  fold: [0.03, 0.24],
+  turn: [0.22, 0.3],
+  camIn: [0.2, 0.31],
+  fly: [0.28, 0.88],
+  night: [0.17, 0.29],
+  gold: [0.72, 0.86],
+  seat: [0.8, 0.93],
+  rack: [0.87, 0.94],
+  chips: [0.86, 0.96],
+  labels: [0.9, 0.985],
+  chapter: [0.33, 0.39, 0.52, 0.58],
 } as const;
+const win = (p: number, a: number, b: number, c: number, d: number) => smooth(seg(p, a, b)) * (1 - smooth(seg(p, c, d)));
 
-function Director({ theme }: { theme: Theme }) {
+/** The DOM over the canvas that the scene drives: chapter, index, tags. */
+const over = {
+  chapter: null as HTMLDivElement | null,
+  index: [] as (HTMLLIElement | null)[],
+  tags: [] as (HTMLDivElement | null)[],
+  hud: null as HTMLDivElement | null,
+};
+
+/** A cream face for the three tagged cards: a gold spade, nothing else. */
+function tagFace() {
+  const c = document.createElement("canvas");
+  c.width = 250;
+  c.height = 350;
+  const x = c.getContext("2d")!;
+  x.fillStyle = "#f3efe6";
+  x.fillRect(0, 0, 250, 350);
+  x.strokeStyle = "rgba(20,20,20,0.25)";
+  x.lineWidth = 3;
+  x.strokeRect(10, 10, 230, 330);
+  x.fillStyle = "#b8955a";
+  x.font = "120px serif";
+  x.textAlign = "center";
+  x.textBaseline = "middle";
+  x.fillText("♠", 125, 180);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+/** The light cone over the table: brighter toward its axis and its source. */
+const CONE_VERT = /* glsl */ `
+varying vec3 vN;
+varying vec3 vV;
+varying float vY;
+void main() {
+  vY = uv.y;
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  vN = normalize(normalMatrix * normal);
+  vV = normalize(-mv.xyz);
+  gl_Position = projectionMatrix * mv;
+}`;
+const CONE_FRAG = /* glsl */ `
+uniform vec3 uColor;
+uniform float uAmount;
+varying vec3 vN;
+varying vec3 vV;
+varying float vY;
+void main() {
+  float f = pow(abs(dot(vN, vV)), 2.2);
+  float a = f * mix(0.5, 1.0, pow(vY, 1.4)) * uAmount;
+  gl_FragColor = vec4(uColor * a, a);
+}`;
+
+const lite = () =>
+  window.matchMedia("(pointer: coarse)").matches || window.innerWidth < 760 || (navigator.hardwareConcurrency || 8) <= 2;
+
+function Director({ theme, isLite }: { theme: Theme; isLite: boolean }) {
   const { camera, scene, invalidate, size } = useThree();
   const plane = useRef<THREE.Group>(null);
   const L = useRef<HalfRefs>(mkRefs()).current;
   const R = useRef<HalfRefs>(mkRefs()).current;
   const hemi = useRef<THREE.HemisphereLight>(null);
   const key = useRef<THREE.DirectionalLight>(null);
+  const rim = useRef<THREE.DirectionalLight>(null);
+  const glow = useRef<THREE.PointLight>(null);
   const spot = useRef<THREE.SpotLight>(null);
   const chips = useRef<(THREE.Mesh | null)[][]>(STACKS.map(() => []));
+  const trail = useRef<THREE.Mesh>(null);
+  const tableRef = useRef<THREE.Group>(null);
+  const halo = useRef<THREE.Mesh>(null);
+  const cardsRef = useRef<THREE.InstancedMesh>(null);
+  const chipsRef = useRef<(THREE.InstancedMesh | null)[]>([]);
+  const taggedRef = useRef<(THREE.Mesh | null)[]>([]);
+  const dustRef = useRef<THREE.Points>(null);
+  const coneMat = useRef<THREE.ShaderMaterial>(null);
+  const dof = useRef<DepthOfFieldEffect>(null);
+  const bloom = useRef<BloomEffect>(null);
+  const ca = useRef<ChromaticAberrationEffect>(null);
+  const vignette = useRef<{ darkness: number } | null>(null);
+  const noise = useRef<{ blendMode: { opacity: { value: number } } } | null>(null);
+  const grade = useMemo(() => new GradeEffect(), []);
 
   const faceTex = useMemo(() => cardFace(`${import.meta.env.BASE_URL}about/portrait.jpg`), []);
   const backTex = useMemo(() => cardBack(), []);
+  const tagTex = useMemo(() => tagFace(), []);
+  const dustTex = useMemo(() => dustTexture(), []);
   const faceMat = useMemo(
-    () =>
-      new THREE.MeshStandardMaterial({
-        map: faceTex,
-        roughness: 0.9,
-        side: THREE.FrontSide,
-        alphaTest: 0.5,
-        toneMapped: false,
-      }),
+    () => new THREE.MeshStandardMaterial({ map: faceTex, roughness: 0.9, side: THREE.FrontSide, alphaTest: 0.5 }),
     [faceTex]
   );
   const backMat = useMemo(() => new THREE.MeshStandardMaterial({ map: backTex, roughness: 0.92, side: THREE.BackSide }), [backTex]);
+  const floatMat = useMemo(
+    () => new THREE.MeshStandardMaterial({ map: backTex, roughness: 0.55, metalness: 0.15, side: THREE.DoubleSide }),
+    [backTex]
+  );
+  const tagMat = useMemo(() => new THREE.MeshStandardMaterial({ map: tagTex, roughness: 0.6, side: THREE.DoubleSide }), [tagTex]);
   const chipMats = useChipMaterials();
   const chipGeo = useMemo(() => new THREE.CylinderGeometry(CHIP_R, CHIP_R, CHIP_H, 40), []);
+  const cardGeo = useMemo(() => new THREE.PlaneGeometry(1.25 * 0.5, 1.75 * 0.5), []);
+  const field: Field = useMemo(
+    () => buildField(PATH, isLite ? { cards: 46, chips: 30, dust: 700 } : { cards: 90, chips: 60, dust: 2200 }),
+    [isLite]
+  );
+  const dustGeo = useMemo(() => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(field.dust, 3));
+    return g;
+  }, [field]);
+  const TUBE = 1200;
+  const trailGeo = useMemo(() => new THREE.TubeGeometry(PATH, TUBE, 0.0085, 6, false), []);
+  const haloGeo = useMemo(() => new THREE.TubeGeometry(PATH, TUBE, 0.032, 8, false), []);
+  const trailMat = useMemo(() => new THREE.MeshBasicMaterial({ color: GOLD.clone().multiplyScalar(7) }), []);
+  const haloMat = useMemo(
+    () =>
+      new THREE.MeshBasicMaterial({
+        color: GOLD.clone().multiplyScalar(1.6),
+        transparent: true,
+        opacity: 0.22,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    []
+  );
+  const coneGeo = useMemo(() => new THREE.ConeGeometry(3.1, 7.6, 64, 1, true), []);
+  const coneUniforms = useMemo(() => ({ uColor: { value: new THREE.Color("#ffd9a0") }, uAmount: { value: 0 } }), []);
+
   useEffect(
     () => () => {
-      faceMat.dispose();
-      backMat.dispose();
-      faceTex.dispose();
-      backTex.dispose();
-      chipGeo.dispose();
+      [faceMat, backMat, floatMat, tagMat, trailMat, haloMat].forEach((m) => m.dispose());
+      [faceTex, backTex, tagTex, dustTex].forEach((t) => t.dispose());
+      [chipGeo, cardGeo, dustGeo, trailGeo, haloGeo, coneGeo].forEach((g) => g.dispose());
       chipMats.forEach((m) => {
         m[0].map?.dispose();
         m[1].map?.dispose();
         m[0].dispose();
         m[1].dispose();
       });
+      grade.dispose();
     },
-    [faceMat, backMat, faceTex, backTex, chipGeo, chipMats]
+    [faceMat, backMat, floatMat, tagMat, trailMat, haloMat, faceTex, backTex, tagTex, dustTex, chipGeo, cardGeo, dustGeo, trailGeo, haloGeo, coneGeo, chipMats, grade]
   );
 
   const ground = useMemo(() => new THREE.Color(GROUND[theme]), [theme]);
   const bg = useMemo(() => new THREE.Color(GROUND[theme]), [theme]);
   useLayoutEffect(() => {
     scene.background = bg;
-    scene.fog = new THREE.Fog(bg, 8, 28);
+    scene.fog = new THREE.Fog(bg, 5.5, 10.5);
   }, [scene, bg]);
 
   useEffect(() => {
@@ -314,19 +468,32 @@ function Director({ theme }: { theme: Theme }) {
       cA: new THREE.Vector3(),
       lA: new THREE.Vector3(),
       v: new THREE.Vector3(),
+      w: new THREE.Vector3(),
+      side: new THREE.Vector3(),
+      up: new THREE.Vector3(),
+      planeUp: new THREE.Vector3(),
+      focus: new THREE.Vector3(),
+      m: new THREE.Matrix4(),
+      qq: new THREE.Quaternion(),
+      one: new THREE.Vector3(),
+      c1: new THREE.Color(),
+      gShadow: new THREE.Vector3(),
+      gHigh: new THREE.Vector3(),
     }),
     []
   );
-  // The flight's opening heading, which the fold turns the card onto.
   useMemo(() => orient(s.qC, PATH.getTangentAt(0), 0), [s]);
 
-  const chase = (u: number, cam: THREE.Vector3, look: THREE.Vector3) => {
+  /** The camera behind the plane at u: close, swinging from side to side. */
+  const chase = (u: number, bank: number, cam: THREE.Vector3, look: THREE.Vector3) => {
     PATH.getPointAt(u, s.v);
     PATH.getTangentAt(u, s.tan2);
-    const back = 3.6 - 0.9 * u;
-    cam.copy(s.v).addScaledVector(s.tan2, -back);
-    cam.y += 1.25 - 0.35 * u;
-    look.copy(s.v).addScaledVector(s.tan2, 1.1);
+    s.side.crossVectors(s.tan2, UP).normalize();
+    const d = 2.55 + 0.6 * Math.sin(u * Math.PI) - 0.5 * smooth(seg(u, 0.88, 1));
+    const swing = Math.sin(u * Math.PI * 2.3 + 0.4) * 0.85 * (1 - smooth(seg(u, 0.8, 1)));
+    cam.copy(s.v).addScaledVector(s.tan2, -d).addScaledVector(s.side, swing - bank * 0.4);
+    cam.y += 0.62 + 0.3 * Math.sin(u * Math.PI * 1.7);
+    look.copy(s.v).addScaledVector(s.tan2, 1.4);
   };
 
   const applyFolds = (f: Folds) => {
@@ -341,18 +508,29 @@ function Director({ theme }: { theme: Theme }) {
     }
   };
 
+  const place = (mesh: THREE.InstancedMesh | null, list: typeof field.cards, p: number, k: number) => {
+    if (!mesh) return;
+    list.forEach((f, i) => {
+      s.w.copy(f.pos).addScaledVector(f.drift, p);
+      s.qq.setFromAxisAngle(f.axis, f.rot + f.spin * p);
+      s.one.setScalar(f.scale * k);
+      s.m.compose(s.w, s.qq, s.one);
+      mesh.setMatrixAt(i, s.m);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+  };
+
   useFrame((_, delta) => {
     const g = plane.current;
     if (!g) return;
-    // Scroll arrives in steps; ease toward it so the film never jumps.
     const target = dive.p;
     if (s.p < 0) s.p = target;
-    s.p += (target - s.p) * (1 - Math.exp(-Math.min(delta, 0.05) * 9));
-    if (Math.abs(target - s.p) < 0.0004) s.p = target;
+    s.p += (target - s.p) * (1 - Math.exp(-Math.min(delta, 0.1) * 7));
+    if (Math.abs(target - s.p) < 0.0003) s.p = target;
     else invalidate();
     const p = s.p;
 
-    // The fold.
+    // ── the fold ──
     const f = seg(p, PH.fold[0], PH.fold[1]);
     applyFolds({
       sr: 0.12 * Math.sin(Math.PI * seg(f, 0, 0.22)),
@@ -361,97 +539,223 @@ function Director({ theme }: { theme: Theme }) {
       wing: WING_BACK * inOut(seg(f, 0.56, 1)),
     });
 
-    // Where the plane is, and which way it faces.
-    const fly = seg(p, PH.fly[0], PH.fly[1]);
-    if (fly <= 0) {
-      s.q.copy(s.qA).slerp(s.qB, inOut(seg(p, 0.04, 0.2)));
+    // ── the plane ──
+    const fs = seg(p, PH.fly[0], PH.fly[1]);
+    const u = flyU(fs);
+    let bank = 0;
+    if (fs <= 0) {
+      s.q.copy(s.qA).slerp(s.qB, inOut(seg(p, 0.03, 0.16)));
       s.q.slerp(s.qC, inOut(seg(p, PH.turn[0], PH.turn[1])));
       s.pos.copy(START);
-      // A breath of float while it's still a card.
-      s.pos.y += Math.sin(p * 20) * 0.02 * (1 - f);
+      s.pos.y += Math.sin(p * 24) * 0.015 * (1 - f);
     } else {
-      const u = smooth(fly);
       PATH.getPointAt(u, s.pos);
       PATH.getTangentAt(u, s.tan);
-      PATH.getTangentAt(Math.min(1, u + 0.04), s.tan2);
-      // Bank into the turn: the change in heading, sideways.
+      PATH.getTangentAt(Math.min(1, u + 0.02), s.tan2);
       const turn = s.tan.x * s.tan2.z - s.tan.z * s.tan2.x;
-      const bank = THREE.MathUtils.clamp(turn * 9, -0.65, 0.65) * (1 - seg(fly, 0.85, 1));
-      // Level out for the touchdown.
-      if (fly > 0.85) s.tan.y *= 1 - seg(fly, 0.85, 1);
+      bank = THREE.MathUtils.clamp(turn * 16, -0.75, 0.75) * (1 - smooth(seg(u, 0.88, 1)));
+      if (u > 0.9) s.tan.y *= 1 - smooth(seg(u, 0.9, 1));
       orient(s.q, s.tan, bank);
     }
     g.position.copy(s.pos);
     g.quaternion.copy(s.q);
+    s.planeUp.set(0, 0, -1).applyQuaternion(s.q);
 
-    // The camera: in front of the card, then behind the plane, then the seat.
+    // ── the camera ──
+    // Around the card while it folds; behind the plane in flight; the seat.
+    const orbit = inOut(seg(p, 0.02, 0.24));
+    const a = -0.6 * orbit;
+    const dist = 5.0 - 1.5 * orbit;
     const camIn = inOut(seg(p, PH.camIn[0], PH.camIn[1]));
     const seat = inOut(seg(p, PH.seat[0], PH.seat[1]));
-    chase(smooth(fly), s.cA, s.lA);
-    s.cam.copy(CAM0).lerp(s.cA, camIn);
-    s.look.copy(LOOK0).lerp(s.lA, camIn);
+    s.cam.set(START.x + Math.sin(a) * dist, START.y + 0.3 + 0.25 * orbit, START.z + Math.cos(a) * dist);
+    s.look.copy(START);
+    chase(u, bank, s.cA, s.lA);
+    s.cam.lerp(s.cA, camIn);
+    s.look.lerp(s.lA, camIn);
     s.cam.lerp(SEAT, seat);
     s.look.lerp(SEAT_LOOK, seat);
     camera.position.copy(s.cam);
+    // A tall screen sees less across: open the lens so the shot holds.
+    const persp = camera as THREE.PerspectiveCamera;
+    const fov = persp.aspect < 1 ? 40 + 26 * Math.min(1, (1 - persp.aspect) / 0.55) : 40;
+    if (Math.abs(persp.fov - fov) > 0.01) {
+      persp.fov = fov;
+      persp.updateProjectionMatrix();
+    }
+    // Lean with the plane in flight, level again at the seat.
+    const lean = 0.35 * camIn * (1 - seat) * (fs > 0 ? 1 : 0);
+    s.up.copy(UP).lerp(s.planeUp, lean).normalize();
+    camera.up.copy(s.up);
     camera.lookAt(s.look);
 
-    // The room goes dark and the light comes up on the table.
-    const dark = smooth(seg(p, PH.dark[0], PH.dark[1]));
-    bg.copy(ground).lerp(ROOM, dark);
+    // ── light and grade ──
+    const night = smooth(seg(p, PH.night[0], PH.night[1]));
+    const gold = smooth(seg(p, PH.gold[0], PH.gold[1]));
+    bg.copy(ground).lerp(NIGHT, night).lerp(ROOM, gold);
     const fog = scene.fog as THREE.Fog | null;
     if (fog) {
-      // Thick while it's still a card on the page, so the table is out of sight.
       fog.color.copy(bg);
-      fog.near = 5.5 + 3.5 * dark;
-      fog.far = 10.5 + 19.5 * dark;
+      fog.near = 5.5 - 2.5 * night + 1.5 * gold;
+      fog.far = 10.5 + 7 * night + 6 * gold;
     }
-    if (hemi.current) hemi.current.intensity = 1.5 - 1.25 * dark;
-    if (key.current) key.current.intensity = 1.6 - 1.25 * dark;
-    if (spot.current) spot.current.intensity = 3.4 * smooth(seg(p, 0.36, 0.7));
+    if (hemi.current) {
+      hemi.current.intensity = 1.5 - 1.3 * night + 0.1 * gold;
+      hemi.current.color.set("#ffffff").lerp(s.c1.set("#6fbf98"), night).lerp(s.c1.set("#ffd29a"), gold);
+    }
+    if (key.current) key.current.intensity = 1.6 - 1.45 * night;
+    if (rim.current) rim.current.intensity = 1.6 * night * (1 - gold);
+    if (glow.current) {
+      glow.current.position.copy(s.pos);
+      glow.current.intensity = 5 * night * (fs > 0 ? 1 : 0) * (1 - 0.6 * gold);
+    }
+    if (spot.current) spot.current.intensity = 3.8 * smooth(seg(p, 0.68, 0.86));
+    coneUniforms.uAmount.value = 0.55 * smooth(seg(p, 0.7, 0.86));
 
-    // The chips drop, stack by stack.
+    s.gShadow.set(0, 0, 0).lerp(s.v.set(-0.02, 0.022, 0.012), night).lerp(s.v.set(0.018, 0.006, -0.012), gold);
+    s.gHigh.set(0, 0, 0).lerp(s.v.set(0.0, 0.03, 0.006), night).lerp(s.v.set(0.06, 0.03, -0.03), gold);
+    grade.shadows.copy(s.gShadow);
+    grade.highlights.copy(s.gHigh);
+    grade.saturation = 1 - 0.06 * night + 0.14 * gold;
+    grade.contrast = 0.3 * night + 0.05 * gold;
+    grade.lift = 0.012 * night;
+    if (bloom.current) bloom.current.intensity = 0.04 + 1.25 * night;
+    if (ca.current) {
+      const k = (0.0005 + 0.0014 * night * (1 - gold)) * (isLite ? 0.6 : 1);
+      ca.current.offset.set(k, k * 0.6);
+    }
+    if (vignette.current) vignette.current.darkness = 0.15 + 0.6 * night;
+    if (noise.current) noise.current.blendMode.opacity.value = 0.05 + 0.22 * night;
+    if (dof.current) {
+      // Focus on the plane, racking to the chips as they land.
+      s.focus.copy(s.pos).lerp(s.v.set(0, 0.25, 1.15), smooth(seg(p, PH.rack[0], PH.rack[1])));
+      dof.current.target?.copy(s.focus);
+      dof.current.bokehScale = 1.2 + 6 * night * (1 - 0.35 * gold);
+    }
+
+    // The room is there only once it's night: never seen from the paper.
+    if (tableRef.current) tableRef.current.visible = night > 0.5;
+
+    // ── the trail, as far as the plane has flown ──
+    const n = Math.floor(u * TUBE) * 36;
+    trail.current?.geometry.setDrawRange(0, n);
+    halo.current?.geometry.setDrawRange(0, Math.floor(u * TUBE) * 48);
+    if (trail.current) trail.current.visible = n > 0;
+    if (halo.current) halo.current.visible = n > 0;
+    trailMat.color.copy(GOLD).multiplyScalar(7 - 3.5 * gold);
+
+    // ── the field ──
+    const fieldOn = night > 0.6 && gold < 0.5;
+    if (cardsRef.current) cardsRef.current.visible = fieldOn;
+    place(cardsRef.current, field.cards, p, 1);
+    field.chips.forEach((list, i) => {
+      const m = chipsRef.current[i];
+      if (m) m.visible = fieldOn;
+      place(m ?? null, list, p, 1.4);
+    });
+    field.tagged.forEach((t, i) => {
+      const m = taggedRef.current[i];
+      if (!m) return;
+      m.visible = fieldOn;
+      m.position.copy(t.pos).addScaledVector(t.drift, p);
+      m.quaternion.setFromAxisAngle(t.axis, t.rot + t.spin * p);
+      m.scale.setScalar(t.scale);
+    });
+    if (dustRef.current) {
+      dustRef.current.visible = night > 0.01;
+      dustRef.current.position.set(Math.sin(p * 3) * 0.3, p * 0.8, p * 0.6);
+      (dustRef.current.material as THREE.PointsMaterial).opacity = 0.75 * night;
+    }
+
+    // ── the chips drop, stack by stack ──
     const c = seg(p, PH.chips[0], PH.chips[1]);
+    // On a tall screen the stacks stand closer together, so all three are in shot.
+    const sx = (camera as THREE.PerspectiveCamera).aspect < 0.8 ? 0.42 : 1;
     STACKS.forEach((st, si) => {
       chips.current[si].forEach((m, i) => {
         if (!m) return;
         const q = clamp01((c * 1.7 - si * 0.2 - i * 0.05) / 0.32);
         m.visible = q > 0;
-        m.position.set(st.x + Math.sin(i * 2.1 + si) * 0.012, CHIP_H / 2 + i * CHIP_H + (1 - outBack(q)) * 1.5, st.z + Math.cos(i * 1.7) * 0.012);
+        m.position.set(st.x * sx + Math.sin(i * 2.1 + si) * 0.012, CHIP_H / 2 + i * CHIP_H + (1 - outBack(q)) * 1.5, st.z + Math.cos(i * 1.7) * 0.012);
       });
     });
 
+    // ── the DOM over the film ──
+    const W = size.width;
+    const H = size.height;
+    const toScreen = (v: THREE.Vector3) => {
+      s.w.copy(v).project(camera);
+      return { x: (s.w.x * 0.5 + 0.5) * W, y: (-s.w.y * 0.5 + 0.5) * H, front: s.w.z < 1 && s.w.z > -1 };
+    };
+
+    const ch = over.chapter;
+    if (ch) {
+      const o = win(p, ...PH.chapter);
+      ch.style.opacity = o.toFixed(3);
+      ch.style.visibility = o > 0.01 ? "visible" : "hidden";
+      ch.style.filter = `blur(${((1 - o) * 12).toFixed(1)}px)`;
+      ch.style.transform = `translateY(${((1 - o) * 14).toFixed(1)}px)`;
+    }
+    if (over.hud) {
+      const o = win(p, 0.3, 0.36, 0.78, 0.84);
+      over.hud.style.opacity = o.toFixed(3);
+      over.hud.style.visibility = o > 0.01 ? "visible" : "hidden";
+    }
+    field.tagged.forEach((t, i) => {
+      const el = over.tags[i];
+      const li = over.index[i];
+      s.v.copy(t.pos).addScaledVector(t.drift, p);
+      const d = s.v.distanceTo(camera.position);
+      const scr = toScreen(s.v);
+      const near = fieldOn && scr.front ? smooth(clamp01((5.2 - d) / 2.4)) : 0;
+      const inView = scr.x > 40 && scr.x < W - 40 && scr.y > 60 && scr.y < H - 60 ? 1 : 0;
+      const o = near * inView;
+      if (li) li.dataset.on = o > 0.35 ? "1" : "";
+      if (!el) return;
+      el.style.opacity = o.toFixed(3);
+      el.style.visibility = o > 0.01 ? "visible" : "hidden";
+      if (o > 0.01) {
+        const dir = scr.x < W / 2 ? 1 : -1;
+        el.style.transform = `translate(${scr.x.toFixed(1)}px, ${scr.y.toFixed(1)}px)`;
+        el.dataset.dir = dir > 0 ? "r" : "l";
+      }
+    });
+
     // The figures, beside their stacks (on a wide screen; a row on a narrow one).
-    const wide = size.width >= 760;
+    const wide = W >= 760;
     STACKS.forEach((st, i) => {
       const el = dive.labels[i];
       if (!el) return;
-      const o = smooth(seg(p, PH.labels[0] + i * 0.02, PH.labels[0] + 0.05 + i * 0.02));
+      const o = smooth(seg(p, PH.labels[0] + i * 0.02, PH.labels[0] + 0.045 + i * 0.02));
       el.style.opacity = String(o);
       el.style.visibility = o > 0.01 ? "visible" : "hidden";
+      el.style.filter = o < 0.999 ? `blur(${((1 - o) * 10).toFixed(1)}px)` : "";
       if (wide) {
-        s.v.set(st.x, 0, st.z + CHIP_R).project(camera);
-        const x = (s.v.x * 0.5 + 0.5) * size.width;
-        const y = (-s.v.y * 0.5 + 0.5) * size.height;
-        el.style.transform = `translate(${x.toFixed(1)}px, ${(y + 14 + (1 - o) * 10).toFixed(1)}px) translateX(-50%)`;
+        s.v.set(st.x * sx, 0, st.z + CHIP_R);
+        const scr = toScreen(s.v);
+        el.style.transform = `translate(${scr.x.toFixed(1)}px, ${(scr.y + 14 + (1 - o) * 12).toFixed(1)}px) translateX(-50%)`;
       } else {
-        el.style.transform = `translateY(${((1 - o) * 10).toFixed(1)}px)`;
+        el.style.transform = `translateY(${((1 - o) * 12).toFixed(1)}px)`;
       }
     });
   });
 
   return (
     <>
-      <hemisphereLight ref={hemi} args={["#ffffff", "#3a3632", 1.5]} />
+      <hemisphereLight ref={hemi} args={["#ffffff", "#2a2622", 1.5]} />
       <directionalLight ref={key} position={[-3, 8, 9]} intensity={1.6} />
+      <directionalLight ref={rim} position={[2, 6, -12]} color="#3fbf86" intensity={0} />
+      <pointLight ref={glow} color="#ffc070" intensity={0} distance={5} decay={2} />
       <spotLight
         ref={spot}
-        position={[0, 8, 0.8]}
-        angle={0.6}
-        penumbra={0.85}
+        position={[0, 8, -0.2]}
+        angle={0.5}
+        penumbra={0.9}
         decay={0}
         intensity={0}
+        color="#ffd9a6"
         castShadow
-        shadow-mapSize={[1024, 1024]}
+        shadow-mapSize={isLite ? [512, 512] : [1024, 1024]}
         shadow-bias={-0.0004}
       />
       <group ref={plane}>
@@ -460,7 +764,58 @@ function Director({ theme }: { theme: Theme }) {
           <Half sign={1} refs={R} face={faceMat} back={backMat} />
         </group>
       </group>
-      <Table />
+      <mesh ref={trail} geometry={trailGeo} material={trailMat} visible={false} frustumCulled={false} />
+      <mesh ref={halo} geometry={haloGeo} material={haloMat} visible={false} frustumCulled={false} />
+      <instancedMesh ref={cardsRef} args={[cardGeo, floatMat, field.cards.length]} visible={false} frustumCulled={false} />
+      {field.chips.map((list, i) => (
+        <instancedMesh
+          key={i}
+          ref={(m) => {
+            chipsRef.current[i] = m;
+          }}
+          args={[chipGeo, chipMats[i], list.length]}
+          visible={false}
+          frustumCulled={false}
+        />
+      ))}
+      {field.tagged.map((_, i) => (
+        <mesh
+          key={i}
+          ref={(m) => {
+            taggedRef.current[i] = m;
+          }}
+          geometry={cardGeo}
+          material={tagMat}
+          visible={false}
+        />
+      ))}
+      <points ref={dustRef} geometry={dustGeo} visible={false} frustumCulled={false}>
+        <pointsMaterial
+          map={dustTex}
+          size={isLite ? 0.06 : 0.045}
+          sizeAttenuation
+          transparent
+          depthWrite={false}
+          blending={THREE.AdditiveBlending}
+          color="#ffe2b0"
+          opacity={0}
+        />
+      </points>
+      <mesh geometry={coneGeo} position={[0, 3.8, -0.2]}>
+        <shaderMaterial
+          ref={coneMat}
+          vertexShader={CONE_VERT}
+          fragmentShader={CONE_FRAG}
+          uniforms={coneUniforms}
+          transparent
+          depthWrite={false}
+          blending={THREE.AdditiveBlending}
+          fog={false}
+        />
+      </mesh>
+      <group ref={tableRef}>
+        <Table />
+      </group>
       {STACKS.map((st, si) => (
         <group key={si}>
           {Array.from({ length: st.n }, (_, i) => (
@@ -479,6 +834,15 @@ function Director({ theme }: { theme: Theme }) {
           ))}
         </group>
       ))}
+      <EffectComposer multisampling={isLite ? 0 : 4} enableNormalPass={false}>
+        <Bloom ref={bloom} mipmapBlur luminanceThreshold={0.85} luminanceSmoothing={0.2} intensity={0} radius={0.75} />
+        {isLite ? null : <DepthOfField ref={dof} target={[0, 4, 5.2]} worldFocusRange={2.4} focalLength={0.05} bokehScale={1.2} />}
+        <ToneMapping mode={ToneMappingMode.NEUTRAL} />
+        <primitive object={grade} dispose={null} />
+        <ChromaticAberration ref={ca} radialModulation modulationOffset={0.25} offset={new THREE.Vector2(0.0005, 0.0003)} />
+        <Vignette ref={vignette as never} offset={0.28} darkness={0.25} />
+        <Noise ref={noise as never} blendFunction={BlendFunction.SOFT_LIGHT} opacity={0.12} />
+      </EffectComposer>
     </>
   );
 }
@@ -499,16 +863,49 @@ function SpotTarget() {
 }
 
 export default function DiveScene({ theme }: { theme: Theme }) {
+  const isLite = useMemo(lite, []);
   return (
-    <Canvas
-      frameloop="demand"
-      dpr={[1, 1.75]}
-      shadows
-      camera={{ fov: 40, near: 0.1, far: 80, position: [CAM0.x, CAM0.y, CAM0.z] }}
-      gl={{ antialias: true, powerPreference: "high-performance" }}
-    >
-      <Director theme={theme} />
-      <SpotTarget />
-    </Canvas>
+    <>
+      <Canvas
+        frameloop="demand"
+        dpr={isLite ? [1, 1.25] : [1, 1.6]}
+        shadows
+        camera={{ fov: 40, near: 0.05, far: 80, position: [START.x, START.y + 0.3, START.z + 5] }}
+        gl={{ antialias: false, powerPreference: "high-performance", stencil: false }}
+      >
+        <Director theme={theme} isLite={isLite} />
+        <SpotTarget />
+      </Canvas>
+      <div className="gd-over" aria-hidden>
+        <div className="gd-chapter" ref={(el) => void (over.chapter = el)}>
+          <p className="gd-kicker">
+            <span>01</span>
+            <i />
+            {AMAZON.span}
+          </p>
+          <p className="gd-title">{AMAZON.employer}</p>
+          <p className="gd-sub">
+            {AMAZON.role}, {AMAZON.place}.
+          </p>
+        </div>
+        <div className="gd-hud" ref={(el) => void (over.hud = el)}>
+          <ol>
+            {AMAZON.work.map((w, i) => (
+              <li key={w.id} ref={(el) => void (over.index[i] = el)}>
+                <span>{String(i + 1).padStart(2, "0")}</span>
+                {w.name}
+              </li>
+            ))}
+          </ol>
+        </div>
+        {AMAZON.work.map((w, i) => (
+          <div className="gd-tag" key={w.id} ref={(el) => void (over.tags[i] = el)}>
+            <b />
+            <i />
+            <span>{w.name}</span>
+          </div>
+        ))}
+      </div>
+    </>
   );
 }
