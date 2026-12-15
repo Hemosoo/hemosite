@@ -1,0 +1,845 @@
+/**
+ * The set pieces along the plane's path, one per checkpoint, each built in
+ * its own frame (+Z faces the path, +Y up) and placed at its anchor. Each
+ * registers an update that the director calls every frame with how far its
+ * reaction has run (0..1) and the scroll, so every piece is a pure function
+ * of the scroll and plays backwards exactly.
+ *
+ *   Penn       a giant card in Penn's red and blue turns face up
+ *   Amazon     a tower of chips in amber and ink; three chips leave it, one
+ *              per summer, and the tower settles
+ *   Poker      a table: the board comes flop, turn, river, and the stacks go
+ *              all in, in slow motion
+ *   Off clock  two photo cards fan open on a small stage under a spotlight,
+ *              and a chip drops through a hoop
+ *   Earlier    the AtaxiaV card, with a tracked hand drawn in light over it
+ *   This site  the trading card turns to face you, a deck circling it
+ *   Contact    the final table, under lamps that come up as the plane lands
+ */
+import { useEffect, useMemo, useRef } from "react";
+import * as THREE from "three";
+import { cardBack, cardFace, chip, felt } from "../../g/three/textures";
+import { ataxiaFace, glowTexture, pennFace, photoCard, spadeFace, yearChip } from "./art";
+import { ANCHORS, seg } from "./world";
+import { AMAZON, EARLIER } from "../../../content/copy";
+
+const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
+const smooth = (t: number) => t * t * (3 - 2 * t);
+const inOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+const outBack = (t: number) => {
+  const c = 1.5;
+  return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2);
+};
+
+export type Update = (r: number, p: number) => void;
+export interface PieceProps {
+  k: number;
+  set: (k: number, fn: Update) => void;
+}
+/** World positions the director pins captions to: three year chips, then the hand. */
+export const pins: THREE.Object3D[] = [];
+
+const BASE = import.meta.env.BASE_URL;
+
+/** A card: a face plane and a back plane, w x h, centred. */
+function useCardMats(face: THREE.Texture, back: THREE.Texture, emissive = 0) {
+  const mats = useMemo(
+    () => ({
+      face: new THREE.MeshStandardMaterial({
+        map: face,
+        roughness: 0.7,
+        alphaTest: 0.5,
+        side: THREE.FrontSide,
+        emissive: new THREE.Color(0xffffff),
+        emissiveMap: face,
+        emissiveIntensity: emissive,
+      }),
+      back: new THREE.MeshStandardMaterial({ map: back, roughness: 0.6, metalness: 0.1, side: THREE.FrontSide }),
+    }),
+    [face, back, emissive]
+  );
+  useEffect(
+    () => () => {
+      mats.face.dispose();
+      mats.back.dispose();
+    },
+    [mats]
+  );
+  return mats;
+}
+
+function Card({ w, h, face, back }: { w: number; h: number; face: THREE.Material; back: THREE.Material }) {
+  return (
+    <>
+      <mesh material={face}>
+        <planeGeometry args={[w, h]} />
+      </mesh>
+      <mesh material={back} rotation={[0, Math.PI, 0]} position={[0, 0, -0.004]}>
+        <planeGeometry args={[w, h]} />
+      </mesh>
+    </>
+  );
+}
+
+function Anchored({ k, children }: { k: number; children: React.ReactNode }) {
+  const a = ANCHORS[k];
+  return (
+    <group position={a.at} rotation={[0, a.yaw, 0]}>
+      {children}
+    </group>
+  );
+}
+
+/** A soft additive glow sprite. */
+function Glow({ color, size, refObj }: { color: string; size: number; refObj?: React.Ref<THREE.Sprite> }) {
+  const tex = useMemo(() => glowTexture(), []);
+  useEffect(() => () => tex.dispose(), [tex]);
+  return (
+    <sprite ref={refObj} scale={[size, size, 1]}>
+      <spriteMaterial map={tex} color={color} transparent opacity={0} depthWrite={false} blending={THREE.AdditiveBlending} />
+    </sprite>
+  );
+}
+
+// ── Penn ───────────────────────────────────────────────────────────────────
+export function PennPiece({ k, set }: PieceProps) {
+  const face = useMemo(() => pennFace(), []);
+  const back = useMemo(() => cardBack(), []);
+  const mats = useCardMats(face, back, 0.18);
+  const card = useRef<THREE.Group>(null);
+  const red = useRef<THREE.Sprite>(null);
+  const blue = useRef<THREE.Sprite>(null);
+  useEffect(() => {
+    set(k, (r, p) => {
+      const g = card.current;
+      if (!g) return;
+      const f = inOut(seg(r, 0.18, 0.78));
+      g.rotation.set(0.06 * Math.sin(p * 30), Math.PI * (1 - f), -0.08 + 0.08 * f);
+      g.position.y = Math.sin(Math.PI * f) * 0.35 + Math.sin(p * 40) * 0.05;
+      const glow = smooth(seg(r, 0.5, 0.95));
+      if (red.current) (red.current.material as THREE.SpriteMaterial).opacity = 0.55 * glow;
+      if (blue.current) (blue.current.material as THREE.SpriteMaterial).opacity = 0.55 * glow;
+    });
+  }, [k, set]);
+  useEffect(() => () => [face, back].forEach((t) => t.dispose()), [face, back]);
+  return (
+    <Anchored k={k}>
+      <group position={[-0.9, 0.5, -0.6]}>
+        <Glow color="#ff3b3b" size={4.2} refObj={red} />
+      </group>
+      <group position={[0.9, -0.4, -0.6]}>
+        <Glow color="#2f5cff" size={4.2} refObj={blue} />
+      </group>
+      <group ref={card}>
+        <Card w={2.75} h={3.85} face={mats.face} back={mats.back} />
+      </group>
+    </Anchored>
+  );
+}
+
+// ── Amazon ─────────────────────────────────────────────────────────────────
+const TOWER = 30;
+const TR = 0.52;
+const TH = 0.12;
+/** The three summers' chips, by place in the stack, and where each ends up. */
+const YEARS = [
+  { i: 8, x: -1.3, y: 0.15 },
+  { i: 15, x: 0, y: 0.55 },
+  { i: 22, x: 1.3, y: 0.15 },
+];
+
+export function AmazonPiece({ k, set }: PieceProps) {
+  const ink = useMemo(() => chip("#232f3e", "#ff9900"), []);
+  const amber = useMemo(() => chip("#ff9900", "#232f3e"), []);
+  const yearFaces = useMemo(
+    () =>
+      AMAZON.work
+        .slice()
+        .reverse()
+        .map((w, j) => (j === 1 ? yearChip("#232f3e", "#ff9900", "#ffb547", w.year) : yearChip("#ff9900", "#232f3e", "#1b2430", w.year))),
+    []
+  );
+  const geo = useMemo(() => new THREE.CylinderGeometry(TR, TR, TH, 48), []);
+  const mats = useMemo(() => {
+    const m = (t: { rim: THREE.Texture; face: THREE.Texture }) => {
+      const rim = new THREE.MeshStandardMaterial({ map: t.rim, roughness: 0.38, metalness: 0.08 });
+      const face = new THREE.MeshStandardMaterial({ map: t.face, roughness: 0.38, metalness: 0.08 });
+      return [rim, face, face];
+    };
+    return { ink: m(ink), amber: m(amber) };
+  }, [ink, amber]);
+  const yearMats = useMemo(
+    () =>
+      yearFaces.map((t, j) => {
+        const rim = j === 1 ? mats.ink[0] : mats.amber[0];
+        const face = new THREE.MeshStandardMaterial({ map: t, roughness: 0.35, metalness: 0.05, emissive: new THREE.Color(0xffffff), emissiveMap: t, emissiveIntensity: 0.12 });
+        return [rim, face, face];
+      }),
+    [yearFaces, mats]
+  );
+  useEffect(
+    () => () => {
+      geo.dispose();
+      [ink.rim, ink.face, amber.rim, amber.face, ...yearFaces].forEach((t) => t.dispose());
+      [...mats.ink, ...mats.amber].forEach((m) => m.dispose());
+      yearMats.forEach((m) => m[1].dispose());
+    },
+    [geo, ink, amber, yearFaces, mats, yearMats]
+  );
+  const tower = useRef<THREE.Group>(null);
+  const stack = useRef<(THREE.Mesh | null)[]>([]);
+  const years = useRef<(THREE.Group | null)[]>([]);
+  const glow = useRef<THREE.Sprite>(null);
+  useEffect(() => {
+    YEARS.forEach((_, j) => {
+      const g = years.current[j];
+      if (g) pins[j] = g;
+    });
+    set(k, (r, p) => {
+      const out = YEARS.map((_, j) => inOut(seg(r, 0.08 + j * 0.1, 0.5 + j * 0.1)));
+      const close = smooth(seg(r, 0.45, 0.85));
+      const base = -1.85;
+      if (tower.current) tower.current.rotation.set(0.02 * Math.sin(p * 37) * (1 - close), p * 0.6, 0.025 * Math.sin(p * 29) * (1 - close));
+      let removed = 0;
+      for (let i = 0; i < TOWER; i++) {
+        const y = YEARS.findIndex((Y) => Y.i === i);
+        if (y >= 0) {
+          removed++;
+          continue;
+        }
+        const m = stack.current[i];
+        if (!m) continue;
+        m.position.y = base + (i - removed * close) * TH + TH / 2;
+      }
+      YEARS.forEach((Y, j) => {
+        const g = years.current[j];
+        if (!g) return;
+        const o = out[j];
+        const sy = base + Y.i * TH + TH / 2;
+        // Out of the stack toward the path, then up into a row facing it.
+        g.position.set(Y.x * o, sy + (Y.y - sy) * smooth(seg(o, 0.25, 1)), 1.45 * smooth(seg(o, 0, 0.5)));
+        g.rotation.set((Math.PI / 2) * smooth(seg(o, 0.2, 0.85)), 0, 0.15 * Math.sin(Math.PI * o));
+        g.scale.setScalar(1 + 0.25 * o);
+      });
+      if (glow.current) (glow.current.material as THREE.SpriteMaterial).opacity = 0.45 * smooth(seg(r, 0.3, 0.8));
+    });
+  }, [k, set]);
+  return (
+    <Anchored k={k}>
+      <group position={[0, -0.6, -0.8]}>
+        <Glow color="#ff9900" size={6} refObj={glow} />
+      </group>
+      <group ref={tower}>
+        {Array.from({ length: TOWER }, (_, i) =>
+          YEARS.some((Y) => Y.i === i) ? null : (
+            <mesh
+              key={i}
+              ref={(m) => {
+                stack.current[i] = m;
+              }}
+              geometry={geo}
+              material={i % 2 ? mats.amber : mats.ink}
+              rotation={[0, i * 0.9, 0]}
+            />
+          )
+        )}
+      </group>
+      {YEARS.map((_, j) => (
+        <group
+          key={j}
+          ref={(g) => {
+            years.current[j] = g;
+          }}
+        >
+          <mesh geometry={geo} material={yearMats[j]} />
+        </group>
+      ))}
+    </Anchored>
+  );
+}
+
+// ── the tables ─────────────────────────────────────────────────────────────
+function stadium(a: number, b: number, path: THREE.Path = new THREE.Shape()) {
+  path.moveTo(-a, -b);
+  path.lineTo(a, -b);
+  path.absarc(a, 0, b, -Math.PI / 2, Math.PI / 2, false);
+  path.lineTo(-a, b);
+  path.absarc(-a, 0, b, Math.PI / 2, (Math.PI * 3) / 2, false);
+  return path;
+}
+
+function Table({ a, b }: { a: number; b: number }) {
+  const feltTex = useMemo(() => {
+    const t = felt(a, b);
+    t.repeat.set(1 / (2 * (a + b)), 1 / (2 * b));
+    t.offset.set(0.5, 0.5);
+    return t;
+  }, [a, b]);
+  const top = useMemo(() => new THREE.ShapeGeometry(stadium(a, b) as THREE.Shape, 64), [a, b]);
+  const rail = useMemo(() => {
+    const outer = stadium(a, b + 0.32) as THREE.Shape;
+    outer.holes.push(stadium(a, b, new THREE.Path()));
+    return new THREE.ExtrudeGeometry(outer, { depth: 0.04, bevelEnabled: true, bevelThickness: 0.09, bevelSize: 0.11, bevelSegments: 5, curveSegments: 64 });
+  }, [a, b]);
+  const skirt = useMemo(() => new THREE.ExtrudeGeometry(stadium(a, b + 0.42) as THREE.Shape, { depth: 0.6, bevelEnabled: false, curveSegments: 48 }), [a, b]);
+  useEffect(
+    () => () => {
+      feltTex.dispose();
+      top.dispose();
+      rail.dispose();
+      skirt.dispose();
+    },
+    [feltTex, top, rail, skirt]
+  );
+  return (
+    <group>
+      <mesh geometry={top} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <meshStandardMaterial map={feltTex} roughness={1} />
+      </mesh>
+      <mesh geometry={rail} rotation={[-Math.PI / 2, 0, 0]} castShadow receiveShadow>
+        <meshStandardMaterial color="#1c1714" roughness={0.45} />
+      </mesh>
+      <mesh geometry={skirt} rotation={[Math.PI / 2, 0, 0]} position={[0, -0.05, 0]}>
+        <meshStandardMaterial color="#0f0d0c" roughness={0.8} />
+      </mesh>
+    </group>
+  );
+}
+
+const BOARD = ["A", "K", "Q", "J", "10"];
+const SMALL_R = 0.14;
+const SMALL_H = 0.034;
+
+function useSmallChips() {
+  const geo = useMemo(() => new THREE.CylinderGeometry(SMALL_R, SMALL_R, SMALL_H, 32), []);
+  const mats = useMemo(
+    () =>
+      [
+        ["#151515", "#efe9dc"],
+        ["#efe9dc", "#1a1a1a"],
+        ["#b8955a", "#f3efe6"],
+        ["#7a1e1e", "#efe9dc"],
+      ].map(([a, b]) => {
+        const t = chip(a, b);
+        const rim = new THREE.MeshStandardMaterial({ map: t.rim, roughness: 0.4 });
+        const face = new THREE.MeshStandardMaterial({ map: t.face, roughness: 0.4 });
+        return [rim, face, face];
+      }),
+    []
+  );
+  useEffect(
+    () => () => {
+      geo.dispose();
+      mats.forEach((m) => {
+        m[0].map?.dispose();
+        m[1].map?.dispose();
+        m[0].dispose();
+        m[1].dispose();
+      });
+    },
+    [geo, mats]
+  );
+  return { geo, mats };
+}
+
+// ── Poker ──────────────────────────────────────────────────────────────────
+const STACKS = [
+  { x: -1.55, z: 0.55, n: 9 },
+  { x: 1.55, z: 0.55, n: 8 },
+  { x: -1.2, z: -0.75, n: 7 },
+  { x: 1.2, z: -0.75, n: 10 },
+];
+
+export function PokerPiece({ k, set }: PieceProps) {
+  const back = useMemo(() => cardBack(), []);
+  const faces = useMemo(() => BOARD.map((r) => spadeFace(r)), []);
+  const backMat = useMemo(() => new THREE.MeshStandardMaterial({ map: back, roughness: 0.6, side: THREE.FrontSide }), [back]);
+  const faceMats = useMemo(() => faces.map((t) => new THREE.MeshStandardMaterial({ map: t, roughness: 0.6, alphaTest: 0.5 })), [faces]);
+  const small = useSmallChips();
+  useEffect(
+    () => () => {
+      back.dispose();
+      backMat.dispose();
+      faces.forEach((t) => t.dispose());
+      faceMats.forEach((m) => m.dispose());
+    },
+    [back, backMat, faces, faceMats]
+  );
+  const board = useRef<(THREE.Group | null)[]>([]);
+  const hole = useRef<(THREE.Group | null)[]>([]);
+  const chips = useRef<(THREE.Mesh | null)[][]>(STACKS.map(() => []));
+  useEffect(() => {
+    set(k, (r, p) => {
+      // Flop together, then turn, then river.
+      const at = [0.1, 0.15, 0.2, 0.36, 0.5];
+      board.current.forEach((g, i) => {
+        if (!g) return;
+        const f = inOut(seg(r, at[i], at[i] + 0.14));
+        g.rotation.set(-Math.PI / 2, 0, 0);
+        g.children[0].rotation.y = Math.PI * (1 - f);
+        g.position.y = 0.012 + Math.sin(Math.PI * f) * 0.22;
+      });
+      // The hole cards lift a corner: a peek.
+      const peek = smooth(seg(r, 0.6, 0.75)) * (1 - smooth(seg(r, 0.9, 1)));
+      hole.current.forEach((g, i) => {
+        if (g) g.rotation.set(-Math.PI / 2 + peek * 0.35, 0, (i ? -0.12 : 0.1) + Math.sin(p * 20) * 0.002);
+      });
+      // All in: every stack slides to the pot, in slow motion.
+      const push = smooth(seg(r, 0.62, 1));
+      STACKS.forEach((st, si) => {
+        chips.current[si].forEach((m, i) => {
+          if (!m) return;
+          const q = clamp01(push * 1.25 - si * 0.08 - i * 0.012);
+          const e = outBack(q);
+          const tx = st.x * (1 - 0.82 * e) + Math.sin(i * 1.7 + si) * 0.05 * e;
+          const tz = st.z * (1 - 0.82 * e) - 0.05 * e + Math.cos(i * 2.3) * 0.05 * e;
+          m.position.set(tx, SMALL_H / 2 + 0.01 + i * SMALL_H + Math.sin(Math.PI * q) * 0.06, tz);
+        });
+      });
+    });
+  }, [k, set]);
+  return (
+    <Anchored k={k}>
+      <Table a={1.9} b={1.25} />
+      {BOARD.map((_, i) => (
+        <group
+          key={i}
+          position={[-0.98 + i * 0.49, 0.012, -0.12]}
+          ref={(g) => {
+            board.current[i] = g;
+          }}
+        >
+          <group>
+            <mesh material={faceMats[i]}>
+              <planeGeometry args={[0.42, 0.59]} />
+            </mesh>
+            <mesh material={backMat} rotation={[0, Math.PI, 0]} position={[0, 0, -0.002]}>
+              <planeGeometry args={[0.42, 0.59]} />
+            </mesh>
+          </group>
+        </group>
+      ))}
+      {[0, 1].map((i) => (
+        <group
+          key={i}
+          position={[-0.2 + i * 0.36, 0.014, 0.95]}
+          ref={(g) => {
+            hole.current[i] = g;
+          }}
+        >
+          <mesh material={backMat} rotation={[0, Math.PI, 0]}>
+            <planeGeometry args={[0.42, 0.59]} />
+          </mesh>
+        </group>
+      ))}
+      {STACKS.map((st, si) =>
+        Array.from({ length: st.n }, (_, i) => (
+          <mesh
+            key={`${si}-${i}`}
+            ref={(m) => {
+              chips.current[si][i] = m;
+            }}
+            geometry={small.geo}
+            material={small.mats[si]}
+            rotation={[0, i * 0.8, 0]}
+            castShadow
+          />
+        ))
+      )}
+    </Anchored>
+  );
+}
+
+// ── Off the clock ──────────────────────────────────────────────────────────
+const CONE_VERT = /* glsl */ `
+varying vec3 vN;
+varying vec3 vV;
+varying float vY;
+void main() {
+  vY = uv.y;
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  vN = normalize(normalMatrix * normal);
+  vV = normalize(-mv.xyz);
+  gl_Position = projectionMatrix * mv;
+}`;
+const CONE_FRAG = /* glsl */ `
+uniform vec3 uColor;
+uniform float uAmount;
+varying vec3 vN;
+varying vec3 vV;
+varying float vY;
+void main() {
+  float f = pow(abs(dot(vN, vV)), 2.2);
+  float a = f * mix(0.45, 1.0, pow(vY, 1.4)) * uAmount;
+  gl_FragColor = vec4(uColor * a, a);
+}`;
+
+/** A beam of light: an open cone, brighter on its axis and toward its source. */
+export function Beam({ r, h, color, amount }: { r: number; h: number; color: string; amount: { value: number } }) {
+  const uniforms = useMemo(() => ({ uColor: { value: new THREE.Color(color) }, uAmount: amount }), [color, amount]);
+  return (
+    <mesh position={[0, h / 2, 0]}>
+      <coneGeometry args={[r, h, 64, 1, true]} />
+      <shaderMaterial vertexShader={CONE_VERT} fragmentShader={CONE_FRAG} uniforms={uniforms} transparent depthWrite={false} blending={THREE.AdditiveBlending} fog={false} />
+    </mesh>
+  );
+}
+
+export function OffClockPiece({ k, set }: PieceProps) {
+  const back = useMemo(() => cardBack(), []);
+  const sing = useMemo(() => photoCard(`${BASE}about/acapella.jpg`, "A cappella", 0.4), []);
+  const dunk = useMemo(() => photoCard(`${BASE}about/dunking.jpg`, "Dunk", 0.3), []);
+  const a = useCardMats(sing, back, 0.12);
+  const b = useCardMats(dunk, back, 0.12);
+  const small = useSmallChips();
+  const beam = useMemo(() => ({ value: 0 }), []);
+  const cards = useRef<(THREE.Group | null)[]>([]);
+  const flyer = useRef<THREE.Mesh>(null);
+  const net = useRef<THREE.LineSegments>(null);
+  const netGeo = useMemo(() => {
+    const pts: number[] = [];
+    const n = 12;
+    for (let i = 0; i < n; i++) {
+      const t0 = (i / n) * Math.PI * 2;
+      const t1 = ((i + 1.5) / n) * Math.PI * 2;
+      pts.push(Math.cos(t0) * 0.32, 0, Math.sin(t0) * 0.32, Math.cos(t1) * 0.2, -0.42, Math.sin(t1) * 0.2);
+      pts.push(Math.cos(t0) * 0.32, 0, Math.sin(t0) * 0.32, Math.cos(t0 - 0.8) * 0.2, -0.42, Math.sin(t0 - 0.8) * 0.2);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
+    return g;
+  }, []);
+  useEffect(
+    () => () => {
+      [back, sing, dunk].forEach((t) => t.dispose());
+      netGeo.dispose();
+    },
+    [back, sing, dunk, netGeo]
+  );
+  useEffect(() => {
+    set(k, (r, p) => {
+      beam.value = 0.75 * smooth(seg(r, 0.05, 0.4));
+      // The two cards: face down together, then fanned open and turned up.
+      const f = inOut(seg(r, 0.15, 0.6));
+      cards.current.forEach((g, i) => {
+        if (!g) return;
+        const s = i ? 1 : -1;
+        g.position.set(s * 0.62 * f, -0.35 + 0.08 * Math.sin(Math.PI * f), 0.02 * i);
+        g.rotation.set(0, Math.PI * (1 - f), -s * 0.18 * f + Math.sin(p * 24 + i) * 0.01);
+      });
+      // A chip off the stage, up, and down through the hoop.
+      const c = seg(r, 0.4, 0.85);
+      if (flyer.current) {
+        const x = 0.9 + 1.55 * c;
+        const y = -0.5 + 2.6 * c - 2.25 * c * c;
+        flyer.current.position.set(x, y + 0.3, 0.25 - 0.25 * c);
+        flyer.current.rotation.set(c * 14, c * 3, 0.4);
+        flyer.current.visible = c > 0.001;
+      }
+      // The net gives as the chip goes through.
+      if (net.current) {
+        const sw = Math.sin(Math.PI * seg(r, 0.78, 0.98));
+        net.current.scale.set(1 - 0.12 * sw, 1 + 0.35 * sw, 1 - 0.12 * sw);
+      }
+    });
+  }, [k, set, beam]);
+  return (
+    <Anchored k={k}>
+      <group position={[0, -1.45, 0]}>
+        <mesh receiveShadow>
+          <cylinderGeometry args={[1.7, 1.8, 0.16, 64]} />
+          <meshStandardMaterial color="#20160f" roughness={0.55} />
+        </mesh>
+        <group position={[0, 0.08, 0]}>
+          <Beam r={1.35} h={4.6} color="#ffd9a6" amount={beam} />
+        </group>
+      </group>
+      {[a, b].map((m, i) => (
+        <group
+          key={i}
+          ref={(g) => {
+            cards.current[i] = g;
+          }}
+        >
+          <Card w={1.1} h={1.54} face={m.face} back={m.back} />
+        </group>
+      ))}
+      {/* The hoop, off to one side of the stage. */}
+      <group position={[2.45, 0, -0.1]}>
+        <mesh position={[0.42, -0.25, -0.2]}>
+          <cylinderGeometry args={[0.03, 0.03, 2.6, 12]} />
+          <meshStandardMaterial color="#2a2a2a" roughness={0.5} metalness={0.4} />
+        </mesh>
+        <mesh position={[0.1, 1.45, -0.35]}>
+          <boxGeometry args={[1.0, 0.62, 0.03]} />
+          <meshStandardMaterial color="#d9e6ee" transparent opacity={0.28} roughness={0.1} />
+        </mesh>
+        <group position={[0, 1.08, 0]}>
+          <mesh rotation={[Math.PI / 2, 0, 0]}>
+            <torusGeometry args={[0.32, 0.022, 10, 40]} />
+            <meshStandardMaterial color="#e2742c" roughness={0.35} metalness={0.3} emissive="#a2400c" emissiveIntensity={0.4} />
+          </mesh>
+          <lineSegments ref={net} geometry={netGeo}>
+            <lineBasicMaterial color="#f2efe6" transparent opacity={0.8} />
+          </lineSegments>
+        </group>
+      </group>
+      <mesh ref={flyer} geometry={small.geo} material={small.mats[2]} scale={1.6} visible={false} />
+    </Anchored>
+  );
+}
+
+// ── Earlier: AtaxiaV ───────────────────────────────────────────────────────
+/** A hand, palm out: the wrist, a palm, and five fingers of three bones. */
+const FINGERS = [
+  { x: -0.34, y: -0.05, a: 0.75, len: [0.16, 0.12, 0.1] }, // thumb
+  { x: -0.17, y: 0.18, a: 0.12, len: [0.22, 0.15, 0.11] },
+  { x: 0, y: 0.21, a: 0, len: [0.24, 0.16, 0.12] },
+  { x: 0.16, y: 0.19, a: -0.1, len: [0.22, 0.15, 0.11] },
+  { x: 0.3, y: 0.12, a: -0.22, len: [0.17, 0.12, 0.09] },
+];
+const JOINTS = 2 + FINGERS.length * 4;
+
+export function EarlierPiece({ k, set }: PieceProps) {
+  const face = useMemo(() => ataxiaFace(EARLIER.work.name, EARLIER.span), []);
+  const back = useMemo(() => cardBack(), []);
+  const mats = useCardMats(face, back, 0.35);
+  const lineGeo = useMemo(() => {
+    const g = new THREE.BufferGeometry();
+    // Wrist to each finger base, base to tips, and across the knuckles.
+    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array((FINGERS.length * 4 + 4) * 2 * 3), 3));
+    return g;
+  }, []);
+  const ptGeo = useMemo(() => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(JOINTS * 3), 3));
+    return g;
+  }, []);
+  const glowTex = useMemo(() => glowTexture(), []);
+  useEffect(
+    () => () => {
+      [face, back, glowTex].forEach((t) => t.dispose());
+      lineGeo.dispose();
+      ptGeo.dispose();
+    },
+    [face, back, glowTex, lineGeo, ptGeo]
+  );
+  const hand = useRef<THREE.Group>(null);
+  const lineMat = useRef<THREE.LineBasicMaterial>(null);
+  const ptMat = useRef<THREE.PointsMaterial>(null);
+  const scan = useRef<THREE.Mesh>(null);
+  const card = useRef<THREE.Group>(null);
+  useEffect(() => {
+    if (hand.current) pins[3] = hand.current;
+    set(k, (r, p) => {
+      const on = smooth(seg(r, 0.15, 0.55));
+      if (lineMat.current) lineMat.current.opacity = 0.9 * on;
+      if (ptMat.current) ptMat.current.opacity = on;
+      if (card.current) card.current.rotation.set(0, Math.PI * (1 - inOut(seg(r, 0, 0.4))) * 0.5 - 0.15, 0);
+      if (hand.current) {
+        hand.current.rotation.set(-0.1, -0.5 + p * 4, 0);
+        hand.current.position.y = 1.55 + Math.sin(p * 30) * 0.04;
+        hand.current.scale.setScalar(0.6 + 0.4 * on);
+      }
+      // The exercise: the fingers close and open, a slow wave across the hand.
+      const P = ptGeo.attributes.position as THREE.BufferAttribute;
+      const Lp = lineGeo.attributes.position as THREE.BufferAttribute;
+      let j = 0;
+      let l = 0;
+      const pt = (x: number, y: number, z: number) => {
+        P.setXYZ(j++, x, y, z);
+        return [x, y, z] as const;
+      };
+      const ln = (a: readonly number[], b: readonly number[]) => {
+        Lp.setXYZ(l++, a[0], a[1], a[2]);
+        Lp.setXYZ(l++, b[0], b[1], b[2]);
+      };
+      const wrist = pt(0, -0.42, 0);
+      const palm = pt(0, -0.12, 0.02);
+      ln(wrist, palm);
+      const bases: (readonly number[])[] = [];
+      FINGERS.forEach((F, i) => {
+        const curl = (0.45 + 0.45 * Math.sin(p * 90 - i * 0.7)) * on;
+        let x = F.x;
+        let y = F.y - 0.08;
+        let z = 0;
+        let ang = F.a;
+        let bend = 0;
+        const base = pt(x, y, z);
+        bases.push(base);
+        ln(wrist, base);
+        let prev = base;
+        for (let s = 0; s < 3; s++) {
+          bend += curl * (s === 0 ? 0.5 : 0.75);
+          x += Math.sin(ang) * F.len[s] * -1 * Math.cos(bend);
+          y += Math.cos(ang) * F.len[s] * Math.cos(bend);
+          z += F.len[s] * Math.sin(bend);
+          ang *= 1.1;
+          const q = pt(x, y, z);
+          ln(prev, q);
+          prev = q;
+        }
+      });
+      for (let i = 0; i < bases.length - 1; i++) ln(bases[i], bases[i + 1]);
+      ln(bases[1], palm);
+      ln(bases[4], palm);
+      ln(bases[0], palm);
+      P.needsUpdate = true;
+      Lp.needsUpdate = true;
+      if (scan.current) {
+        scan.current.position.y = 1.0 + ((p * 18) % 1) * 1.3;
+        (scan.current.material as THREE.MeshBasicMaterial).opacity = 0.18 * on;
+      }
+    });
+  }, [k, set, lineGeo, ptGeo]);
+  return (
+    <Anchored k={k}>
+      <group ref={card} position={[0, -0.3, 0]}>
+        <Card w={1.54} h={2.16} face={mats.face} back={mats.back} />
+      </group>
+      <mesh position={[0, 0.85, 0.15]} rotation={[Math.PI / 2, 0, 0]}>
+        <torusGeometry args={[0.42, 0.012, 8, 48]} />
+        <meshBasicMaterial color="#7fe9dd" transparent opacity={0.6} toneMapped={false} />
+      </mesh>
+      <group ref={hand} position={[0, 1.55, 0.2]}>
+        <lineSegments geometry={lineGeo}>
+          <lineBasicMaterial ref={lineMat} color={new THREE.Color("#8ff3e6").multiplyScalar(2.2)} transparent opacity={0} toneMapped={false} />
+        </lineSegments>
+        <points geometry={ptGeo}>
+          <pointsMaterial ref={ptMat} map={glowTex} color="#d6fff8" size={0.11} sizeAttenuation transparent opacity={0} depthWrite={false} blending={THREE.AdditiveBlending} />
+        </points>
+      </group>
+      <mesh ref={scan} position={[0, 1.4, 0.2]}>
+        <planeGeometry args={[1.3, 0.025]} />
+        <meshBasicMaterial color="#9ff6ea" transparent opacity={0} toneMapped={false} blending={THREE.AdditiveBlending} depthWrite={false} />
+      </mesh>
+    </Anchored>
+  );
+}
+
+// ── This site ──────────────────────────────────────────────────────────────
+const ORBIT = 8;
+
+export function SitePiece({ k, set }: PieceProps) {
+  const face = useMemo(() => cardFace(`${BASE}about/portrait.jpg`), []);
+  const back = useMemo(() => cardBack(), []);
+  const mats = useCardMats(face, back, 0.2);
+  const small = useMemo(() => new THREE.MeshStandardMaterial({ map: back, roughness: 0.55, metalness: 0.15, side: THREE.DoubleSide }), [back]);
+  useEffect(
+    () => () => {
+      [face, back].forEach((t) => t.dispose());
+      small.dispose();
+    },
+    [face, back, small]
+  );
+  const card = useRef<THREE.Group>(null);
+  const deck = useRef<(THREE.Mesh | null)[]>([]);
+  const glow = useRef<THREE.Sprite>(null);
+  useEffect(() => {
+    set(k, (r, p) => {
+      const f = inOut(seg(r, 0.1, 0.7));
+      if (card.current) {
+        card.current.rotation.set(0.05 * Math.sin(p * 26), (Math.PI / 2) * (1 - f) + Math.sin(p * 22) * 0.05, 0);
+        card.current.position.y = Math.sin(p * 33) * 0.06;
+      }
+      const spread = 0.6 + 0.4 * smooth(seg(r, 0, 0.6));
+      deck.current.forEach((m, i) => {
+        if (!m) return;
+        const a = (i / ORBIT) * Math.PI * 2 + p * 9;
+        m.position.set(Math.cos(a) * 2.3 * spread, Math.sin(a * 2 + i) * 0.35, Math.sin(a) * 1.1 * spread - 0.4);
+        m.rotation.set(0.3 * Math.sin(a), -a + Math.PI / 2, 0.2);
+      });
+      if (glow.current) (glow.current.material as THREE.SpriteMaterial).opacity = 0.5 * smooth(seg(r, 0.4, 0.9));
+    });
+  }, [k, set]);
+  return (
+    <Anchored k={k}>
+      <group position={[0, 0, -0.4]}>
+        <Glow color="#ffd9a0" size={5} refObj={glow} />
+      </group>
+      <group ref={card}>
+        <Card w={2.5} h={3.5} face={mats.face} back={mats.back} />
+      </group>
+      {Array.from({ length: ORBIT }, (_, i) => (
+        <mesh
+          key={i}
+          ref={(m) => {
+            deck.current[i] = m;
+          }}
+          material={small}
+        >
+          <planeGeometry args={[0.45, 0.63]} />
+        </mesh>
+      ))}
+    </Anchored>
+  );
+}
+
+// ── Contact: the final table ───────────────────────────────────────────────
+const LAMPS = [
+  [-2.6, 4.4, -1.4],
+  [0, 4.8, -1.8],
+  [2.6, 4.4, -1.4],
+  [-1.8, 4.6, 1.6],
+  [1.8, 4.6, 1.6],
+] as const;
+
+export function EndPiece({ k, set }: PieceProps) {
+  const small = useSmallChips();
+  const beam = useMemo(() => ({ value: 0 }), []);
+  const lamps = useRef<(THREE.Sprite | null)[]>([]);
+  const bulbs = useRef<(THREE.MeshBasicMaterial | null)[]>([]);
+  useEffect(() => {
+    set(k, (r) => {
+      const up = smooth(seg(r, 0.55, 1));
+      beam.value = 0.25 + 0.45 * up;
+      lamps.current.forEach((s, i) => {
+        const o = smooth(seg(r, 0.55 + i * 0.06, 0.8 + i * 0.05));
+        if (s) (s.material as THREE.SpriteMaterial).opacity = 0.75 * o;
+        const b = bulbs.current[i];
+        if (b) b.color.setRGB(2.4 * o + 0.05, 1.7 * o + 0.04, 0.9 * o + 0.03);
+      });
+    });
+  }, [k, set, beam]);
+  const a = ANCHORS[k];
+  return (
+    <group position={a.at}>
+      <Table a={3} b={2.5} />
+      <Beam r={3.0} h={7.4} color="#ffd9a0" amount={beam} />
+      {[
+        [-2.2, 0.8, 0],
+        [2.3, -0.9, 1],
+        [-0.9, 1.6, 2],
+      ].map(([x, z, m], si) =>
+        Array.from({ length: 6 + si * 2 }, (_, i) => (
+          <mesh key={`${si}-${i}`} geometry={small.geo} material={small.mats[m]} position={[x, SMALL_H / 2 + i * SMALL_H, z]} rotation={[0, i, 0]} castShadow />
+        ))
+      )}
+      {LAMPS.map((L, i) => (
+        <group key={i} position={L as unknown as [number, number, number]}>
+          <mesh>
+            <sphereGeometry args={[0.09, 16, 12]} />
+            <meshBasicMaterial
+              ref={(m) => {
+                bulbs.current[i] = m;
+              }}
+              color="#110c08"
+              toneMapped={false}
+            />
+          </mesh>
+          <mesh position={[0, 0.9, 0]}>
+            <cylinderGeometry args={[0.006, 0.006, 1.7, 6]} />
+            <meshBasicMaterial color="#1a1612" />
+          </mesh>
+          <Glow
+            color="#ffc77a"
+            size={1.8}
+            refObj={(sp) => {
+              lamps.current[i] = sp;
+            }}
+          />
+        </group>
+      ))}
+    </group>
+  );
+}

@@ -1,4 +1,7 @@
-import { CHECKPOINTS, jr, N, panelOpacity, where } from "./journey";
+import { CHECKPOINTS, holdProgress, jr, N, panelOpacity, where } from "./journey";
+
+/** On phones the Amazon cards are a swiped row: the scroll pages it along, once per card. */
+let paged = -1;
 
 /**
  * The overlays a given scroll position implies, without the scene: panels
@@ -13,6 +16,19 @@ export function paint(p: number) {
     el.style.setProperty("--o", o.toFixed(3));
     el.style.pointerEvents = o > 0.5 ? "auto" : "none";
     el.classList.toggle("is-up", o > 0.5);
+    if (CHECKPOINTS[k].id === "work") {
+      const seq = holdProgress(k, p);
+      el.style.setProperty("--seq", seq.toFixed(3));
+      const row = el.querySelector<HTMLElement>(".m-amz");
+      if (row && row.scrollWidth > row.clientWidth + 4 && o > 0.5) {
+        const idx = Math.min(2, Math.floor(seq * 3.4));
+        if (idx !== paged) {
+          paged = idx;
+          const card = row.children[idx] as HTMLElement | undefined;
+          if (card) row.scrollTo({ left: card.offsetLeft - row.offsetLeft, behavior: "smooth" });
+        }
+      } else if (o <= 0.5) paged = -1;
+    }
   });
   const cur = Math.max(0, w.i);
   jr.dots.forEach((el, k) => {

@@ -30,13 +30,14 @@ function runs(para: Run[]) {
   });
 }
 
-function Entry({ w }: { w: Work }) {
+function Entry({ w, when }: { w: Work; when?: string }) {
   return (
     <>
       <p className="m-sub">
         <span>{w.name}</span>
         {w.team && <span className="m-team">{w.team}</span>}
       </p>
+      {when && <p className="m-mono m-period">{when}</p>}
       <p className="m-what">{w.what}</p>
       <ul className="m-did">
         {w.did.map((d) => (
@@ -55,8 +56,6 @@ function Photo({ name, focus = "50% 35%" }: { name: keyof typeof PHOTO_ALT; focu
     </figure>
   );
 }
-
-const byId = (id: string) => AMAZON.work.find((w) => w.id === id)!;
 
 function panelBody(id: string, onPoker: () => void, copy: () => void, copied: boolean): { title: string; when?: string; body: ReactNode } {
   switch (id) {
@@ -81,27 +80,29 @@ function panelBody(id: string, onPoker: () => void, copy: () => void, copied: bo
         ),
       };
     case "work": {
-      const w = byId("gateway");
+      // All three summers, oldest first, as three cards that come up one after another.
+      const years = [...AMAZON.work].sort((x, y) => Number(x.year) - Number(y.year));
       return {
-        title: "Amazon",
-        when: w.period,
+        title: AMAZON.employer,
+        when: AMAZON.span,
         body: (
           <>
             <p className="m-role">
-              {AMAZON.role}, {AMAZON.place}. <span className="m-mono">{AMAZON.span}</span>
+              {AMAZON.role}, {AMAZON.place}.
             </p>
-            <Entry w={w} />
+            <ol className="m-amz">
+              {years.map((w, i) => (
+                <li key={w.id} id={w.id} className="m-amz-card" style={{ ["--i" as string]: i }}>
+                  <p className="m-amz-year" aria-hidden>
+                    {w.year}
+                  </p>
+                  <Entry w={w} when={w.period} />
+                </li>
+              ))}
+            </ol>
           </>
         ),
       };
-    }
-    case "nhs": {
-      const w = byId("nhs");
-      return { title: "Amazon", when: w.period, body: <Entry w={w} /> };
-    }
-    case "entryid": {
-      const w = byId("entryid");
-      return { title: "Amazon", when: w.period, body: <Entry w={w} /> };
     }
     case "poker": {
       const table = PROJECTS.find((p) => p.id === "hemosoo")!.notes[1];

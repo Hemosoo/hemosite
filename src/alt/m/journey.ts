@@ -13,7 +13,10 @@
  * The last checkpoint (Contact) has no object: the trail comes to rest.
  */
 
-export type Kind = "stele" | "tower" | "mic" | "card" | "end";
+export type Kind = "arch" | "boxes" | "tower" | "stage" | "hand" | "card" | "end";
+
+/** Whose colours the sword's fire takes as it closes on a checkpoint (see three/palette.ts). */
+export type Fire = "blue" | "penn" | "amazon" | "poker" | "stage" | "teal" | "gold";
 
 export interface Checkpoint {
   /** Also the panel's id, so links like #work land here. */
@@ -22,22 +25,22 @@ export interface Checkpoint {
   label: string;
   /** What stands on the path to be cut. */
   kind: Kind;
-  /** Cut into a stele's face: a short true label (a year, a name). */
-  engrave?: string;
+  fire: Fire;
   /** The cut's angle around the path, from vertical, in radians. */
   theta: number;
+  /** How much of the scroll this stop gets, relative to the others. */
+  weight: number;
 }
 
 export const CHECKPOINTS: Checkpoint[] = [
-  { id: "about", label: "Penn", kind: "stele", engrave: "PENN", theta: 0.62 },
-  { id: "work", label: "Amazon · 2024", kind: "stele", engrave: "2024", theta: -0.7 },
-  { id: "nhs", label: "Amazon · 2025", kind: "stele", engrave: "2025", theta: 1.05 },
-  { id: "entryid", label: "Amazon · 2026", kind: "stele", engrave: "2026", theta: -0.42 },
-  { id: "poker", label: "Poker", kind: "tower", theta: 1.4 },
-  { id: "offclock", label: "Off the clock", kind: "mic", theta: -0.95 },
-  { id: "earlier", label: "Earlier · AtaxiaV", kind: "stele", engrave: "2022", theta: 0.3 },
-  { id: "projects", label: "This site", kind: "card", theta: -1.25 },
-  { id: "contact", label: "Contact", kind: "end", theta: 0 },
+  { id: "about", label: "Penn", kind: "arch", fire: "penn", theta: 0.62, weight: 1 },
+  { id: "earlier", label: "Earlier · AtaxiaV", kind: "hand", fire: "teal", theta: 0.3, weight: 1 },
+  // All three summers: one stop, and the longest, so its three cards have time.
+  { id: "work", label: "Amazon", kind: "boxes", fire: "amazon", theta: -0.7, weight: 1.75 },
+  { id: "poker", label: "Poker", kind: "tower", fire: "poker", theta: 1.4, weight: 1 },
+  { id: "offclock", label: "Off the clock", kind: "stage", fire: "stage", theta: -0.95, weight: 1 },
+  { id: "projects", label: "This site", kind: "card", fire: "gold", theta: -1.25, weight: 1 },
+  { id: "contact", label: "Contact", kind: "end", fire: "blue", theta: 0, weight: 1 },
 ];
 
 export const N = CHECKPOINTS.length;
@@ -49,10 +52,16 @@ export const INTRO = 0.04;
 /** Each stretch's parts, as fractions of the stretch. */
 export const PART = { travel: 0.38, strike: 0.72 } as const;
 
-export const span = (i: number) => {
-  const w = (1 - INTRO) / N;
-  return [INTRO + i * w, INTRO + (i + 1) * w] as const;
-};
+const WEIGHT = CHECKPOINTS.reduce((a, c) => a + c.weight, 0);
+/** Where each stop's stretch starts, as scroll progress. */
+const STARTS = CHECKPOINTS.reduce<number[]>((acc, _c, i) => {
+  acc.push(i === 0 ? INTRO : acc[i - 1] + ((1 - INTRO) * CHECKPOINTS[i - 1].weight) / WEIGHT);
+  return acc;
+}, []);
+/** The whole journey in units of an ordinary stop: the section's height is set from it. */
+export const TOTAL_WEIGHT = WEIGHT;
+
+export const span = (i: number) => [STARTS[i], STARTS[i] + ((1 - INTRO) * CHECKPOINTS[i].weight) / WEIGHT] as const;
 
 export interface Where {
   /** The checkpoint whose stretch this is (-1 during the opening). */
@@ -66,9 +75,10 @@ export interface Where {
 
 export function where(p: number): Where {
   if (p < INTRO) return { i: -1, t: p / INTRO, phase: "intro", s: p / INTRO };
-  const w = (1 - INTRO) / N;
-  const i = Math.min(N - 1, Math.floor((p - INTRO) / w));
-  const t = clamp01((p - INTRO - i * w) / w);
+  let i = N - 1;
+  while (i > 0 && p < STARTS[i]) i--;
+  const [a, b] = span(i);
+  const t = clamp01((p - a) / (b - a));
   if (t < PART.travel) return { i, t, phase: "travel", s: t / PART.travel };
   if (t < PART.strike) return { i, t, phase: "strike", s: (t - PART.travel) / (PART.strike - PART.travel) };
   return { i, t, phase: "hold", s: (t - PART.strike) / (1 - PART.strike) };
@@ -82,8 +92,17 @@ export function panelOpacity(k: number, p: number) {
   const w = b - a;
   const inT = clamp01((p - (a + w * 0.64)) / (w * 0.1));
   if (k === N - 1) return smooth(inT);
-  const outT = clamp01((p - b) / (w * 0.16));
+  // The fade-out runs into the next stretch, scaled to that one's length.
+  const [c, d] = span(k + 1);
+  const outT = clamp01((p - b) / ((d - c) * 0.16));
   return smooth(inT) * (1 - smooth(outT));
+}
+
+/** How far through checkpoint k's hold the scroll is (0 at the cut's panel arriving, 1 at the stretch's end). */
+export function holdProgress(k: number, p: number) {
+  const [a, b] = span(k);
+  const w = b - a;
+  return clamp01((p - (a + w * 0.66)) / (w * 0.3));
 }
 
 /** Where to scroll to show checkpoint k with its panel up. */

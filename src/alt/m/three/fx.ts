@@ -9,6 +9,7 @@
  * a still page draws nothing and scrolling back plays it all in reverse.
  */
 import * as THREE from "three";
+import { INK } from "./palette";
 
 // ── shared GLSL ────────────────────────────────────────────────────────────
 const NOISE = `
@@ -31,12 +32,16 @@ float fbm(vec2 p) {
  * hard line.
  */
 const INKS = `
+uniform vec3 uInk0;
+uniform vec3 uInk1;
+uniform vec3 uInk2;
+uniform vec3 uInk3;
 vec3 fireInk(float d) {
-  // d: 0 at the hottest edge, 1 at the coolest.
-  if (d < 0.2) return vec3(2.7, 3.1, 3.4);
-  if (d < 0.42) return vec3(0.5, 2.25, 3.2);
-  if (d < 0.7) return vec3(0.12, 0.62, 2.7);
-  return vec3(0.1, 0.05, 0.95);
+  // d: 0 at the hottest edge, 1 at the coolest. The inks follow the sword (see palette.ts).
+  if (d < 0.2) return uInk0;
+  if (d < 0.42) return uInk1;
+  if (d < 0.7) return uInk2;
+  return uInk3;
 }`;
 export { NOISE, INKS };
 
@@ -88,7 +93,7 @@ export function arcMaterial() {
   return new THREE.ShaderMaterial({
     vertexShader: ARC_VERT,
     fragmentShader: ARC_FRAG,
-    uniforms: { uHead: { value: 0 }, uTail: { value: 0 }, uFade: { value: 1 }, uTime: { value: 0 } },
+    uniforms: { uHead: { value: 0 }, uTail: { value: 0 }, uFade: { value: 1 }, uTime: { value: 0 }, ...INK },
     side: THREE.DoubleSide,
     depthWrite: false,
     transparent: true,
@@ -129,7 +134,7 @@ export function streakMaterial() {
   return new THREE.ShaderMaterial({
     vertexShader: ARC_VERT,
     fragmentShader: STREAK_FRAG,
-    uniforms: { uHead: { value: 0 }, uFade: { value: 1 }, uTime: { value: 0 } },
+    uniforms: { uHead: { value: 0 }, uFade: { value: 1 }, uTime: { value: 0 }, ...INK },
     side: THREE.DoubleSide,
     depthWrite: false,
     transparent: true,
@@ -179,13 +184,14 @@ const SKY_FRAG = `
 uniform float uNight;
 uniform float uHeat;
 uniform vec3 uPaper;
+uniform vec3 uBand;
 varying vec3 vDir;
 ${NOISE}
 void main() {
   float y = vDir.y;
   vec3 top = vec3(0.003, 0.005, 0.022);
   vec3 mid = vec3(0.01, 0.022, 0.065);
-  vec3 low = vec3(0.03, 0.14, 0.32);
+  vec3 low = uBand;
   vec3 col = mix(mid, top, smoothstep(0.05, 0.75, y));
   // The ember horizon.
   float band = exp(-pow((y + 0.2) / 0.15, 2.0));
@@ -195,7 +201,7 @@ void main() {
   float c = fbm(uv * 1.4 + vec2(0.0, 2.0));
   float tone = step(0.52, c) * 0.5 + step(0.62, c) * 0.5;
   vec3 cloud = mix(vec3(0.025, 0.035, 0.08), vec3(0.06, 0.075, 0.14), tone);
-  cloud = mix(cloud, vec3(0.1, 0.3, 0.55), band * 0.6 * (0.5 + uHeat));
+  cloud = mix(cloud, uBand * 1.8, band * 0.6 * (0.5 + uHeat));
   float line = smoothstep(0.012, 0.0, abs(c - 0.52)) * 0.6;
   col = mix(col, cloud, step(0.52, c) * smoothstep(-0.35, 0.1, y) * (1.0 - smoothstep(0.55, 0.95, y)));
   col = mix(col, vec3(0.01, 0.01, 0.03), line * smoothstep(-0.3, 0.2, y));
@@ -206,7 +212,7 @@ export function skyMaterial(paper: THREE.Color) {
   return new THREE.ShaderMaterial({
     vertexShader: SKY_VERT,
     fragmentShader: SKY_FRAG,
-    uniforms: { uNight: { value: 0 }, uHeat: { value: 0 }, uPaper: { value: paper.clone() } },
+    uniforms: { uNight: { value: 0 }, uHeat: { value: 0 }, uPaper: { value: paper.clone() }, uBand: { value: new THREE.Color(0.03, 0.14, 0.32) } },
     side: THREE.BackSide,
     depthWrite: false,
   });
@@ -305,7 +311,7 @@ export function blastMaterial() {
   return new THREE.ShaderMaterial({
     vertexShader: BLAST_VERT,
     fragmentShader: BLAST_FRAG,
-    uniforms: { uTime: { value: 0 }, uFade: { value: 1 } },
+    uniforms: { uTime: { value: 0 }, uFade: { value: 1 }, ...INK },
     side: THREE.DoubleSide,
     depthWrite: false,
     transparent: true,
@@ -317,6 +323,8 @@ export function blastMaterial() {
 const RING_FRAG = `
 uniform float uFade;
 uniform float uTime;
+uniform vec3 uInk0;
+uniform vec3 uInk1;
 varying vec2 vUv;
 ${NOISE}
 void main() {
@@ -328,7 +336,7 @@ void main() {
   if (r > 1.0 || r < inner - (1.0 - uFade) * 0.0) discard;
   float k = (r - inner) / (1.0 - inner);
   if (k > uFade) discard;
-  vec3 col = k < 0.35 ? vec3(2.6, 3.0, 3.3) : vec3(0.2, 0.9, 2.8);
+  vec3 col = k < 0.35 ? uInk0 : uInk1;
   gl_FragColor = vec4(col, 1.0);
 }`;
 
@@ -336,7 +344,7 @@ export function ringMaterial() {
   return new THREE.ShaderMaterial({
     vertexShader: LINES_VERT,
     fragmentShader: RING_FRAG,
-    uniforms: { uFade: { value: 1 }, uTime: { value: 0 } },
+    uniforms: { uFade: { value: 1 }, uTime: { value: 0 }, uInk0: INK.uInk0, uInk1: INK.uInk1 },
     side: THREE.DoubleSide,
     depthWrite: false,
     transparent: true,
@@ -477,7 +485,7 @@ export function sweepMaterial() {
   return new THREE.ShaderMaterial({
     vertexShader: ARC_VERT,
     fragmentShader: SWEEP_FRAG,
-    uniforms: { uHead: { value: 0 }, uFade: { value: 1 }, uTime: { value: 0 } },
+    uniforms: { uHead: { value: 0 }, uFade: { value: 1 }, uTime: { value: 0 }, ...INK },
     side: THREE.DoubleSide,
     depthWrite: false,
     transparent: true,
@@ -504,6 +512,7 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * wp;
 }`;
 const TRAIL_FRAG = `
+uniform sampler2D uStrip;
 uniform float uHead;
 uniform float uTime;
 uniform float uHalo;
@@ -521,19 +530,23 @@ void main() {
   float near = exp(-age * 60.0);
   if (uHalo > 0.5) {
     float a = pow(facing, 2.0) * (0.16 + 0.5 * near) * (0.6 + 0.4 * flow);
-    gl_FragColor = vec4(vec3(0.15, 0.55, 1.6) * a * (1.0 + uBoost), a);
+    vec3 haloCol = texture2D(uStrip, vec2(u, 0.625)).rgb * 4.0 * 0.6;
+    gl_FragColor = vec4(haloCol * a * (1.0 + uBoost), a);
     return;
   }
-  vec3 core = mix(vec3(0.25, 0.9, 2.4), vec3(2.4, 2.9, 3.3), pow(facing, 3.0));
+  // The colour the sword's fire had when it flew this stretch.
+  vec3 hot = texture2D(uStrip, vec2(u, 0.125)).rgb * 4.0;
+  vec3 body = mix(texture2D(uStrip, vec2(u, 0.375)).rgb, texture2D(uStrip, vec2(u, 0.625)).rgb, 0.55) * 4.0;
+  vec3 core = mix(body, hot * 0.9, pow(facing, 3.0));
   core *= (0.55 + 0.45 * flow) * (0.55 + 1.6 * near) * (1.0 + uBoost);
   gl_FragColor = vec4(core, 1.0);
 }`;
 
-export function trailMaterial(halo: boolean) {
+export function trailMaterial(halo: boolean, strip: THREE.Texture) {
   return new THREE.ShaderMaterial({
     vertexShader: TRAIL_VERT,
     fragmentShader: TRAIL_FRAG,
-    uniforms: { uHead: { value: 0 }, uTime: { value: 0 }, uHalo: { value: halo ? 1 : 0 }, uBoost: { value: 0 } },
+    uniforms: { uHead: { value: 0 }, uTime: { value: 0 }, uHalo: { value: halo ? 1 : 0 }, uBoost: { value: 0 }, uStrip: { value: strip } },
     transparent: halo,
     depthWrite: !halo,
     blending: halo ? THREE.AdditiveBlending : THREE.NormalBlending,

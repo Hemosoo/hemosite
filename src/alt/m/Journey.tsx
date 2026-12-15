@@ -9,7 +9,7 @@
  * reduced motion, the section is simply the panels, one after another.
  */
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { CHECKPOINTS, holdAt, jr, loadJourney, N } from "./journey";
+import { CHECKPOINTS, holdAt, jr, loadJourney, TOTAL_WEIGHT } from "./journey";
 import { paint } from "./paint";
 import Panel from "./Panels";
 import { reducedMotion, theme, webglOK } from "../g/store";
@@ -110,7 +110,7 @@ export default function Journey({ onPoker }: { onPoker: () => void }) {
   }
 
   return (
-    <main ref={section} className="m-journey" style={{ ["--n" as string]: N }} aria-label="Checkpoints">
+    <main ref={section} className="m-journey" style={{ ["--n" as string]: TOTAL_WEIGHT }} aria-label="Checkpoints">
       <div className="m-stage">
         <div className="m-canvas" aria-hidden>
           {near && (

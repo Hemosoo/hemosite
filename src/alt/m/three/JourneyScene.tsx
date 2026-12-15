@@ -47,6 +47,7 @@ import {
   trailMaterial,
 } from "./fx";
 import { buildObject, CUTFRAMES, frameAt, GAP_IN, GAP_OUT, LENGTH, mkFrame, PATH, shared, START_U, syncPlanes, U, type Obj } from "./world";
+import { INK, inksAt, inkStrip } from "./palette";
 
 // ── timing ─────────────────────────────────────────────────────────────────
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
@@ -81,10 +82,11 @@ const cutAt = (k: number) => {
   const [a, b] = span(k);
   return a + (b - a) * (PART.travel + (PART.strike - PART.travel) * S.split);
 };
-const strikeLen = (() => {
-  const [a, b] = span(0);
+/** How long checkpoint k's strike phase is, in scroll progress (stops differ in length). */
+const strikeLen = (k: number) => {
+  const [a, b] = span(k);
   return (b - a) * (PART.strike - PART.travel);
-})();
+};
 
 // ── the sword's flight ─────────────────────────────────────────────────────
 interface Sword {
@@ -150,6 +152,7 @@ function Director({ theme, phone }: { theme: Theme; phone: boolean }) {
 
   const ramp = useMemo(() => toonRamp(), []);
   const sh = useMemo(() => shared(ramp, `${import.meta.env.BASE_URL}about/portrait.jpg`), [ramp]);
+  const strip = useMemo(() => inkStrip(), []);
   const objs = useMemo(() => CHECKPOINTS.map((_, k) => buildObject(k, sh)), [sh]);
   const katana = useMemo(() => makeKatana(), []);
   const glintTex = useMemo(() => glintTexture(), []);
@@ -166,9 +169,9 @@ function Director({ theme, phone }: { theme: Theme; phone: boolean }) {
       trailGeoCore,
       trailGeoHalo,
       endGeo,
-      core: trailMaterial(false),
-      halo: trailMaterial(true),
-      endMat: trailMaterial(false),
+      core: trailMaterial(false, strip),
+      halo: trailMaterial(true, strip),
+      endMat: trailMaterial(false, strip),
       sweepMat: sweepMaterial(),
       streakMat: streakMaterial(),
       ringMat: ringMaterial(),
@@ -180,7 +183,7 @@ function Director({ theme, phone }: { theme: Theme; phone: boolean }) {
       smokeTex: smokeTexture(),
       dotTex: dotTexture(),
     };
-  }, [ground]);
+  }, [ground, strip]);
 
   // Embers: a cloud that rises around wherever the story is.
   const EMBERS = phone ? 140 : 320;
@@ -232,6 +235,38 @@ function Director({ theme, phone }: { theme: Theme; phone: boolean }) {
 
   const SMOKE = phone ? 4 : 6;
 
+  // A glow along the blade, in the fire's colour: two crossed planes, bright at the edge, fading out.
+  const sheath = useMemo(() => {
+    const c = document.createElement("canvas");
+    c.width = 4;
+    c.height = 64;
+    const x = c.getContext("2d")!;
+    const g = x.createLinearGradient(0, 0, 0, 64);
+    g.addColorStop(0, "rgba(255,255,255,0)");
+    g.addColorStop(0.42, "rgba(255,255,255,0.55)");
+    g.addColorStop(0.5, "rgba(255,255,255,1)");
+    g.addColorStop(0.58, "rgba(255,255,255,0.55)");
+    g.addColorStop(1, "rgba(255,255,255,0)");
+    x.fillStyle = g;
+    x.fillRect(0, 0, 4, 64);
+    const t = new THREE.CanvasTexture(c);
+    const mat = new THREE.MeshBasicMaterial({
+      map: t,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      color: new THREE.Color(),
+    });
+    const geo = new THREE.PlaneGeometry(BLADE * 1.02, 0.42);
+    const dispose = mat.dispose.bind(mat);
+    mat.dispose = () => {
+      t.dispose();
+      dispose();
+    };
+    return { geo, mat };
+  }, []);
+
   useLayoutEffect(() => {
     gl.localClippingEnabled = true;
     scene.fog = new THREE.Fog(NIGHT.clone(), 16, 70);
@@ -271,15 +306,12 @@ function Director({ theme, phone }: { theme: Theme; phone: boolean }) {
       shards.geo.dispose();
       shards.mat.dispose();
       ramp.dispose();
-      sh.engrave.forEach((t) => t.dispose());
-      sh.face.dispose();
-      sh.back.dispose();
-      sh.chips.forEach((c) => {
-        c.rim.dispose();
-        c.face.dispose();
-      });
+      sh.dispose();
+      strip.dispose();
+      sheath.geo.dispose();
+      sheath.mat.dispose();
     },
-    [katana, glintTex, m, embers, rocks, shards, ramp, sh]
+    [katana, glintTex, m, embers, rocks, shards, ramp, sh, strip, sheath]
   );
 
   useEffect(() => {
@@ -315,6 +347,9 @@ function Director({ theme, phone }: { theme: Theme; phone: boolean }) {
       up: new THREE.Vector3(0, 1, 0),
       night: new THREE.Color(),
       zero: new THREE.Vector2(0, 0),
+      inks: [INK.uInk0.value, INK.uInk1.value, INK.uInk2.value, INK.uInk3.value],
+      glowInks: [new THREE.Color(), new THREE.Color(), new THREE.Color(), new THREE.Color()],
+      tint: new THREE.Color(),
     }),
     []
   );
@@ -374,7 +409,12 @@ function Director({ theme, phone }: { theme: Theme; phone: boolean }) {
       sg.position.copy(st.sw).sub(st.v);
       katana.setOpacity(sd.show);
     }
+    // The fire takes the colours of what the sword is closing on.
+    inksAt(sd.u, st.inks);
+    st.tint.copy(st.inks[1]).multiplyScalar(1 / Math.max(1, st.inks[1].r, st.inks[1].g, st.inks[1].b));
+    sheath.mat.color.copy(st.inks[1]).multiplyScalar(0.55 * sd.show);
     if (swordLight.current) {
+      swordLight.current.color.copy(st.tint);
       swordLight.current.position.copy(st.sw);
       const hit = striking ? Math.exp(-Math.pow((s - S.split) / 0.04, 2)) : 0;
       swordLight.current.intensity = (6 + 50 * hit) * sd.show;
@@ -394,19 +434,37 @@ function Director({ theme, phone }: { theme: Theme; phone: boolean }) {
       const near = j >= k - 1 && j <= k + 1;
       o.root.visible = near && !(j === k - 1 && w.phase === "travel" && w.s > 0.6);
       if (!o.root.visible) return;
+      const sl = strikeLen(j);
       const age = p - cutAt(j);
-      const open = age > 0 ? outCubic(clamp01(age / (strikeLen * 0.28))) : 0;
+      const open = age > 0 ? outCubic(clamp01(age / (sl * 0.28))) : 0;
       const drift = Math.max(0, age) * 9;
       o.halves.forEach((h, hi) => {
         const sg2 = hi === 0 ? 1 : -1;
         const sep = 2.7 * open + drift;
         h.group.position.copy(o.nLocal).multiplyScalar(sg2 * sep).addScaledVector(o.bLocal, sg2 * (0.45 * open + drift * 0.3));
         h.group.quaternion.setFromAxisAngle(o.tLocal, sg2 * (0.16 * open + drift * 0.08));
+        // Parts that break away: parcels burst, cards scatter, the ball pops loose.
+        for (const pr of h.parts) {
+          if (pr.fly <= 0 || age <= 0) {
+            pr.pg.position.copy(pr.rest);
+            pr.pg.quaternion.identity();
+            continue;
+          }
+          const d = pr.fly * (1.5 * open + 2.2 * drift);
+          pr.pg.position.copy(pr.rest).addScaledVector(pr.dir, d).addScaledVector(o.down, pr.fly * 2.4 * drift * drift);
+          pr.pg.quaternion.setFromAxisAngle(pr.spin, pr.fly * (2.4 * open + 3.4 * drift));
+        }
       });
       syncPlanes(o);
-      // The inside glows white-blue as it's cut, and cools.
-      const heat = age > 0 ? Math.exp(-age / (strikeLen * 0.5)) : 0;
-      o.glow.value.setRGB(0.05 + 1.6 * heat, 0.22 + 2.4 * heat, 0.6 + 2.6 * heat);
+      // The inside glows as it's cut, in this stop's fire, and cools.
+      const heat = age > 0 ? Math.exp(-age / (sl * 0.5)) : 0;
+      inksAt(U[j], st.glowInks);
+      o.glow.value.copy(st.glowInks[3]).multiplyScalar(0.25).lerp(st.glowInks[1], heat);
+      // A hologram glitches as it's cut, then fades.
+      if (o.holo.length) {
+        const flick = age > 0 ? (hash(Math.floor(p * 4000) + j) > 0.45 ? 1 : 0.25) * (1 - smooth(clamp01(age / (sl * 0.9)))) : 1;
+        o.holo.forEach((hm) => (hm.m.opacity = hm.base * flick));
+      }
     });
 
     // ── the camera ─────────────────────────────────────────────────────
@@ -481,6 +539,7 @@ function Director({ theme, phone }: { theme: Theme; phone: boolean }) {
     const skyM = m.skyMat;
     skyM.uniforms.uNight.value = night;
     skyM.uniforms.uHeat.value = 0.25 + boost * 0.4;
+    (skyM.uniforms.uBand.value as THREE.Color).copy(st.inks[2]).multiplyScalar(0.1);
     if (sky.current) sky.current.position.copy(camera.position);
     st.night.copy(ground).lerp(NIGHT, night);
     if (scene.fog) (scene.fog as THREE.Fog).color.copy(st.night);
@@ -542,7 +601,8 @@ function Director({ theme, phone }: { theme: Theme; phone: boolean }) {
         m.ringMat.uniforms.uTime.value = time;
       }
     }
-    // Smoke.
+    // Smoke, faintly lit by the fire.
+    smokeMats.forEach((sm) => sm.color.setRGB(0.62, 0.7, 0.86).lerp(st.tint, 0.18));
     smokeRefs.current.forEach((sp, i) => {
       if (!sp) return;
       const t = striking ? seg(s, S.split + i * 0.008, 0.98) : w.phase === "hold" && k !== END ? 1 : 0;
@@ -650,6 +710,7 @@ function Director({ theme, phone }: { theme: Theme; phone: boolean }) {
       }
       pos.needsUpdate = true;
       embers.mat.opacity = night * 0.9;
+      embers.mat.color.copy(st.inks[1]).multiplyScalar(0.8);
     }
     rocks.data.forEach((r, i) => {
       st.dummy.position.copy(r.pos);
@@ -728,9 +789,11 @@ function Director({ theme, phone }: { theme: Theme; phone: boolean }) {
 
       <group ref={swordG}>
         <primitive object={katana.group} />
+        <mesh geometry={sheath.geo} material={sheath.mat} position={[BLADE_MID, 0, 0]} renderOrder={5} />
+        <mesh geometry={sheath.geo} material={sheath.mat} position={[BLADE_MID, 0, 0]} rotation={[Math.PI / 2, 0, 0]} renderOrder={5} />
       </group>
       <sprite ref={glint} visible={false}>
-        <spriteMaterial map={glintTex} transparent blending={THREE.AdditiveBlending} depthWrite={false} color={new THREE.Color(2.2, 2.6, 3)} />
+        <spriteMaterial map={glintTex} transparent blending={THREE.AdditiveBlending} depthWrite={false} color={INK.uInk0.value} />
       </sprite>
 
       <mesh ref={trailCore} geometry={m.trailGeoCore} material={m.core} frustumCulled={false} />
