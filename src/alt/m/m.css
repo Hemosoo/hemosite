@@ -1,35 +1,78 @@
-/* ── Alternative M: three cuts ───────────────────────────────────────────────
-   The figures stand in the gaps the cuts open. Each gets a pool of ink
-   behind it, so it reads even where a piece of the card drifts under it,
-   and a short gold stroke above the number: the cut it came out of. */
+/* ── Alternative M: three cuts, as a fight scene ─────────────────────────────
+   A longer section, so each strike gets room in the scroll. Letterbox bars
+   and the impact frames sit over the scene (under the figures). The figures
+   arrive like title cards: white type with an ink edge on a torn brush
+   stroke of fire. */
 
-html[data-scene="m"] .g-dive:not(.is-still) .g-figures li { isolation: isolate; }
-html[data-scene="m"] .g-dive:not(.is-still) .g-figures li::before {
-  content: "";
+html[data-scene="m"] .g-dive:not(.is-still) { height: 760vh; }
+
+/* Over the canvas: letterbox bars, the one inverted frame, the flash. */
+.m-bar {
   position: absolute;
-  inset: -34% -22%;
-  z-index: -1;
-  background: radial-gradient(closest-side, rgba(13, 12, 11, 0.82), rgba(13, 12, 11, 0.55) 55%, rgba(13, 12, 11, 0));
+  left: 0;
+  right: 0;
+  height: 0;
+  background: #030305;
   pointer-events: none;
+  z-index: 5;
 }
-html[data-scene="m"] .g-fig-n { position: relative; }
+.m-bar.is-top { top: 0; }
+.m-bar.is-bot { bottom: 0; }
+.m-invert {
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  mix-blend-mode: difference;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 3;
+}
+.m-flash {
+  position: absolute;
+  inset: 0;
+  background: #ffe9a8;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 4;
+}
+
+/* ── the title cards ────────────────────────────────────────────────────── */
+html[data-scene="m"] .g-dive:not(.is-still) .g-figures li { isolation: isolate; transform-origin: 50% 50%; }
+html[data-scene="m"] .g-figures button { gap: 8px; }
+html[data-scene="m"] .g-fig-n {
+  position: relative;
+  color: #fffaf0;
+  padding: 0.06em 0.28em 0.1em;
+  -webkit-text-stroke: 0.035em #120a08;
+  paint-order: stroke fill;
+  text-shadow: 0.05em 0.06em 0 #120a08, 0 0 0.5em rgba(255, 120, 40, 0.45);
+}
+/* The brush stroke behind the number: hot at its leading edge, torn at both ends. */
 html[data-scene="m"] .g-fig-n::before {
   content: "";
   position: absolute;
-  left: 50%;
-  top: -0.32em;
-  width: 1.4em;
-  height: 2px;
-  background: linear-gradient(90deg, rgba(214, 180, 119, 0), #d6b477 30%, #f3e2bd 60%, rgba(214, 180, 119, 0));
-  transform: translateX(-50%) rotate(-8deg);
+  inset: 0.12em -0.25em 0.08em -0.2em;
+  z-index: -1;
+  background:
+    linear-gradient(100deg, transparent 0 3%, #b3170c 6%, #e2470f 30%, #f7962a 62%, #ffe08a 86%, transparent 97%);
+  clip-path: polygon(2% 30%, 9% 8%, 30% 14%, 55% 2%, 78% 10%, 99% 0%, 94% 46%, 100% 82%, 72% 92%, 44% 86%, 20% 100%, 4% 84%, 0% 58%);
+  transform: skewX(-12deg) rotate(-2deg);
 }
+html[data-scene="m"] .g-fig-l {
+  color: #f6eee2;
+  max-width: 22ch;
+  text-shadow: 0 1px 2px #000, 0 0 14px rgba(0, 0, 0, 0.85);
+}
+@media (min-width: 760px) {
+  html[data-scene="m"] .g-fig-n { font-size: clamp(36px, 4vw, 64px); }
+  html[data-scene="m"] .g-dive:not(.is-still) .g-figures li { width: min(300px, 26vw); }
+}
+/* Phones: the figures sit in the bottom bar, like subtitles. */
 @media (max-width: 759px) {
-  html[data-scene="m"] .g-dive:not(.is-still) .g-figures li::before { inset: -18% -8%; }
-  html[data-scene="m"] .g-fig-n::before { left: 0; transform: rotate(-8deg); top: -0.2em; width: 1.1em; }
+  html[data-scene="m"] .g-dive:not(.is-still) .g-figures { bottom: 14px; gap: 12px; z-index: 5; }
+  html[data-scene="m"] .g-fig-n { font-size: 26px; min-width: 7.2ch; }
+  html[data-scene="m"] .g-fig-n::before { inset: 0.1em -0.15em 0.06em -0.1em; }
 }
 
-/* The numbers sit in narrow gaps: a size smaller than the card table's. */
-@media (min-width: 760px) {
-  html[data-scene="m"] .g-fig-n { font-size: clamp(30px, 3.3vw, 50px); }
-  html[data-scene="m"] .g-dive:not(.is-still) .g-figures li { width: min(230px, 24vw); }
-}
+/* Keep the overlays inside the scene's own layer, under the figures. */
+html[data-scene="m"] .g-dive-canvas { isolation: isolate; }
