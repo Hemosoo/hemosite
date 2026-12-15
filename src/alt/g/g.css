@@ -55,7 +55,8 @@ body {
 }
 html[data-look="dark"] .g-site::before { filter: invert(1); }
 .g-site { position: relative; overflow-x: clip; }
-.g-site > * { position: relative; }
+/* Lift the page over the grain; never the poker table, whose Tailwind `fixed` sits in a layer this unlayered rule would beat. */
+.g-site > :not(.fixed) { position: relative; }
 ::selection { background: color-mix(in oklab, var(--accent) 30%, transparent); }
 .g-site :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 2px; }
 .g-site a { color: inherit; }

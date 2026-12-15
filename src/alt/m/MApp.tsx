@@ -46,11 +46,15 @@ export default function MApp() {
         <HeroJ entered={entered} />
         <Journey onPoker={() => setPoker(true)} />
       </div>
-      {poker && (
-        <Suspense fallback={null}>
-          <PokerTable onClose={() => setPoker(false)} />
-        </Suspense>
-      )}
+      {/* Wrapped: g.css makes .g-site's direct children position: relative,
+          which would beat the table's own (layered) fixed positioning. */}
+      <div className="m-poker">
+        {poker && (
+          <Suspense fallback={null}>
+            <PokerTable onClose={() => setPoker(false)} />
+          </Suspense>
+        )}
+      </div>
     </div>
   );
 }
