@@ -307,31 +307,32 @@ function parts(kind: Kind): Part[] {
     case "stage": {
       // A vocal microphone on its stand, front and centre; a hoop behind it; a ball at its foot.
       const out: Part[] = [];
-      // Stand.
+      // Stand: short, so the microphone sits at the sword's height, where the camera looks.
       out.push({ geo: new THREE.CylinderGeometry(0.62, 0.7, 0.1, 40), mat: "black", pos: [-0.45, -2.0, 0.2], ink: true });
-      out.push({ geo: new THREE.CylinderGeometry(0.045, 0.045, 3.2, 14), mat: "chrome", pos: [-0.45, -0.4, 0.2] });
-      out.push({ geo: new THREE.CylinderGeometry(0.08, 0.08, 0.22, 16), mat: "black", pos: [-0.45, 1.22, 0.2] });
+      out.push({ geo: new THREE.CylinderGeometry(0.045, 0.045, 1.66, 14), mat: "chrome", pos: [-0.45, -1.15, 0.2] });
+      out.push({ geo: new THREE.CylinderGeometry(0.085, 0.085, 0.22, 16), mat: "black", pos: [-0.45, -0.3, 0.2] });
       // The microphone: a black handle, a gold band, a big silver grille, tilted toward you.
       const tilt = 0.42;
       const dz = Math.sin(tilt);
       const dy = Math.cos(tilt);
-      out.push({ geo: new THREE.CylinderGeometry(0.15, 0.1, 0.86, 28), mat: "black", pos: [-0.45, 1.5, 0.2 + dz * 0.32], rot: [tilt, 0, 0], ink: true });
-      out.push({ geo: new THREE.TorusGeometry(0.2, 0.04, 10, 36), mat: "goldBand", pos: [-0.45, 1.5 + dy * 0.47, 0.2 + dz * 0.5], rot: [Math.PI / 2 + tilt, 0, 0] });
-      out.push({ geo: new THREE.SphereGeometry(0.3, 32, 20), mat: "grille", pos: [-0.45, 1.5 + dy * 0.68, 0.2 + dz * 0.62], ink: true });
+      const hy = -0.02;
+      out.push({ geo: new THREE.CylinderGeometry(0.18, 0.115, 0.98, 28), mat: "black", pos: [-0.45, hy, 0.2 + dz * 0.36], rot: [tilt, 0, 0], ink: true });
+      out.push({ geo: new THREE.TorusGeometry(0.24, 0.045, 10, 36), mat: "goldBand", pos: [-0.45, hy + dy * 0.53, 0.2 + dz * 0.57], rot: [Math.PI / 2 + tilt, 0, 0] });
+      out.push({ geo: new THREE.SphereGeometry(0.37, 32, 20), mat: "grille", pos: [-0.45, hy + dy * 0.8, 0.2 + dz * 0.72], ink: true });
       // Its cable, looping down the stand.
       const cable = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(-0.45, 1.12, 0.12),
-        new THREE.Vector3(-0.3, 0.6, 0.0),
-        new THREE.Vector3(-0.56, -0.4, 0.05),
-        new THREE.Vector3(-0.3, -1.4, 0.3),
+        new THREE.Vector3(-0.45, -0.42, 0.14),
+        new THREE.Vector3(-0.28, -0.8, 0.02),
+        new THREE.Vector3(-0.56, -1.3, 0.05),
+        new THREE.Vector3(-0.3, -1.7, 0.3),
         new THREE.Vector3(0.1, -1.94, 0.55),
       ]);
       out.push({ geo: new THREE.TubeGeometry(cable, 60, 0.025, 6, false), mat: "black", pos: [0, 0, 0] });
-      // The hoop: pole, backboard, rim and net.
-      out.push({ geo: new THREE.CylinderGeometry(0.08, 0.1, 4.0, 14), mat: "pole", pos: [1.25, -0.05, -1.0], ink: true });
-      out.push({ geo: new THREE.BoxGeometry(1.7, 1.12, 0.06), mat: ["boardEdge", "boardEdge", "boardEdge", "boardEdge", "board", "boardEdge"], pos: [1.0, 2.1, -0.78], ink: true, fly: 0.15 });
-      out.push({ geo: new THREE.TorusGeometry(0.32, 0.032, 10, 40), mat: "rim", pos: [1.0, 1.66, -0.38], rot: [Math.PI / 2, 0, 0], fly: 0.25 });
-      out.push({ geo: new THREE.CylinderGeometry(0.32, 0.2, 0.5, 24, 1, true), mat: "net", pos: [1.0, 1.4, -0.38], fly: 0.35 });
+      // The hoop: pole, backboard, rim and net, behind it.
+      out.push({ geo: new THREE.CylinderGeometry(0.08, 0.1, 3.3, 14), mat: "pole", pos: [1.25, -0.4, -1.0], ink: true });
+      out.push({ geo: new THREE.BoxGeometry(1.7, 1.12, 0.06), mat: ["boardEdge", "boardEdge", "boardEdge", "boardEdge", "board", "boardEdge"], pos: [1.0, 1.42, -0.78], ink: true, fly: 0.15 });
+      out.push({ geo: new THREE.TorusGeometry(0.32, 0.032, 10, 40), mat: "rim", pos: [1.0, 0.98, -0.38], rot: [Math.PI / 2, 0, 0], fly: 0.25 });
+      out.push({ geo: new THREE.CylinderGeometry(0.32, 0.2, 0.5, 24, 1, true), mat: "net", pos: [1.0, 0.72, -0.38], fly: 0.35 });
       // The ball: it pops loose.
       out.push({ geo: new THREE.SphereGeometry(0.34, 32, 20), mat: "ball", pos: [0.38, -1.62, 0.62], rot: [0.4, 0.6, 0], ink: true, fly: 1.6 });
       return out;

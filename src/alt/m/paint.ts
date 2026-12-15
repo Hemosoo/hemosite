@@ -25,7 +25,7 @@ export function paint(p: number) {
         if (idx !== paged) {
           paged = idx;
           const card = row.children[idx] as HTMLElement | undefined;
-          if (card) row.scrollTo({ left: card.offsetLeft - row.offsetLeft, behavior: "smooth" });
+          if (card) row.scrollTo({ left: idx * row.clientWidth, behavior: "smooth" });
         }
       } else if (o <= 0.5) paged = -1;
     }

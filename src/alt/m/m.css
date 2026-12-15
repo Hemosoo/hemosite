@@ -174,10 +174,11 @@
   font-size: 14px;
   opacity: clamp(0, calc(var(--seq, 1) * 5 + 1 - var(--i)), 1);
   transform: translateY(calc((1 - clamp(0, calc(var(--seq, 1) * 5 + 1 - var(--i)), 1)) * 18px));
-  scroll-margin: 96px;
+  scroll-margin-block: 96px;
 }
 .m-amz-card .m-sub { margin-top: 2px; }
 .m-amz-card .m-did { padding-left: 16px; }
+.m-amz-dots { display: none; }
 .m-amz-year {
   margin: 0 !important;
   font: 900 30px / 1 var(--wide);
@@ -202,9 +203,13 @@
   .m-title { font-size: 26px; }
   .m-panel.is-work { width: auto; max-height: 56svh; }
   /* The three summers become a row you swipe; the scroll pages it along. */
-  .m-amz { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 10px; margin-right: -18px; padding-right: 18px; scrollbar-width: none; }
+  .m-amz { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 0; scrollbar-width: none; }
   .m-amz::-webkit-scrollbar { display: none; }
-  .m-amz-card { flex: 0 0 86%; scroll-snap-align: start; opacity: 1; transform: none; }
+  .m-amz-card { flex: 0 0 100%; scroll-snap-align: start; opacity: 1; transform: none; }
+  .m-amz-dots { display: flex; gap: 14px; justify-content: center; margin: 10px 0 0 !important; font-family: var(--mono); font-size: 11px; color: rgba(255, 210, 150, 0.45); }
+  .m-panel.is-work:has(.m-amz[data-page="0"]) .m-amz-dots span:nth-child(1),
+  .m-panel.is-work:has(.m-amz[data-page="1"]) .m-amz-dots span:nth-child(2),
+  .m-panel.is-work:has(.m-amz[data-page="2"]) .m-amz-dots span:nth-child(3) { color: #ff9900; text-shadow: 0 0 8px rgba(255, 153, 0, 0.6); }
   .m-photo { aspect-ratio: 21 / 9; }
   .m-pair .m-photo { aspect-ratio: 4 / 3; }
   .m-rail { top: calc(3.5svh + 10px); right: 12px; left: 12px; transform: none; }
@@ -222,10 +227,12 @@
 /* ── still: no WebGL, or reduced motion. The checkpoints, one after another. */
 .m-journey.is-still { height: auto; background: #05091a; padding: 112px 16px 96px; }
 .m-still-list { max-width: 720px; margin: 0 auto; display: grid; gap: 28px; }
-.m-journey.is-still .m-amz { grid-template-columns: minmax(0, 1fr); }
+.m-journey.is-still .m-amz { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; overflow: visible; }
+.m-journey.is-still .m-amz-dots { display: none; }
 .m-journey.is-still .m-panel {
   position: relative;
   left: auto;
+  right: auto;
   bottom: auto;
   width: auto;
   max-height: none;

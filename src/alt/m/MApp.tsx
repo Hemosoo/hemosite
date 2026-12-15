@@ -1,9 +1,11 @@
 /**
  * Alternative M's page: the loading screen, J's first screen, then the
- * journey, which carries everything else the site says: a blue-fire trail
+ * journey, which carries everything else the site says: a trail of fire
  * through the night, a sword that cuts what stands on it, and at each cut a
- * checkpoint (Penn, three summers at Amazon, poker in the middle, off the
- * clock, earlier work, this site) until the trail comes to rest at Contact.
+ * checkpoint, each with its own object and the fire in its own colours (Penn's
+ * gate, AtaxiaV's hologram hand, Amazon's parcel tower with all three summers,
+ * poker in the middle, off the clock, this site), until the trail comes to
+ * rest at Contact.
  */
 import { lazy, Suspense, useEffect, useState } from "react";
 import Loader from "../g/Loader";

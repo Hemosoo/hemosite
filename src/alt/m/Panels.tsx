@@ -90,7 +90,14 @@ function panelBody(id: string, onPoker: () => void, copy: () => void, copied: bo
             <p className="m-role">
               {AMAZON.role}, {AMAZON.place}.
             </p>
-            <ol className="m-amz">
+            <ol
+              className="m-amz"
+              data-page="0"
+              onScroll={(e) => {
+                const el = e.currentTarget;
+                el.dataset.page = String(Math.round(el.scrollLeft / Math.max(1, el.clientWidth)));
+              }}
+            >
               {years.map((w, i) => (
                 <li key={w.id} id={w.id} className="m-amz-card" style={{ ["--i" as string]: i }}>
                   <p className="m-amz-year" aria-hidden>
@@ -100,6 +107,11 @@ function panelBody(id: string, onPoker: () => void, copy: () => void, copied: bo
                 </li>
               ))}
             </ol>
+            <p className="m-amz-dots" aria-hidden>
+              {years.map((w) => (
+                <span key={w.id}>{w.year}</span>
+              ))}
+            </p>
           </>
         ),
       };
