@@ -20,7 +20,7 @@ import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { cardBack, cardFace, chip, felt } from "../../g/three/textures";
 import { ataxiaFace, glowTexture, pennFace, photoCard, spadeFace, yearChip } from "./art";
-import { ANCHORS, seg } from "./world";
+import { ANCHORS, pins, seg } from "./world";
 import { AMAZON, EARLIER } from "../../../content/copy";
 
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
@@ -36,8 +36,6 @@ export interface PieceProps {
   k: number;
   set: (k: number, fn: Update) => void;
 }
-/** World positions the director pins captions to: three year chips, then the hand. */
-export const pins: THREE.Object3D[] = [];
 
 const BASE = import.meta.env.BASE_URL;
 
@@ -143,9 +141,9 @@ const TR = 0.52;
 const TH = 0.12;
 /** The three summers' chips, by place in the stack, and where each ends up. */
 const YEARS = [
-  { i: 8, x: -1.3, y: 0.15 },
-  { i: 15, x: 0, y: 0.55 },
-  { i: 22, x: 1.3, y: 0.15 },
+  { i: 8, x: -1.25, y: 0.05 },
+  { i: 15, x: 0, y: 0.45 },
+  { i: 22, x: 1.25, y: 0.05 },
 ];
 
 export function AmazonPiece({ k, set }: PieceProps) {
@@ -217,9 +215,9 @@ export function AmazonPiece({ k, set }: PieceProps) {
         const o = out[j];
         const sy = base + Y.i * TH + TH / 2;
         // Out of the stack toward the path, then up into a row facing it.
-        g.position.set(Y.x * o, sy + (Y.y - sy) * smooth(seg(o, 0.25, 1)), 1.45 * smooth(seg(o, 0, 0.5)));
+        g.position.set(Y.x * o, sy + (Y.y - sy) * smooth(seg(o, 0.25, 1)), 1.9 * smooth(seg(o, 0, 0.5)));
         g.rotation.set((Math.PI / 2) * smooth(seg(o, 0.2, 0.85)), 0, 0.15 * Math.sin(Math.PI * o));
-        g.scale.setScalar(1 + 0.25 * o);
+        g.scale.setScalar(1 - 0.12 * o);
       });
       if (glow.current) (glow.current.material as THREE.SpriteMaterial).opacity = 0.45 * smooth(seg(r, 0.3, 0.8));
     });
@@ -251,7 +249,7 @@ export function AmazonPiece({ k, set }: PieceProps) {
             years.current[j] = g;
           }}
         >
-          <mesh geometry={geo} material={yearMats[j]} />
+          <mesh geometry={geo} material={yearMats[j]} rotation={[0, Math.PI / 2, 0]} />
         </group>
       ))}
     </Anchored>
@@ -530,9 +528,9 @@ export function OffClockPiece({ k, set }: PieceProps) {
       // A chip off the stage, up, and down through the hoop.
       const c = seg(r, 0.4, 0.85);
       if (flyer.current) {
-        const x = 0.9 + 1.55 * c;
-        const y = -0.5 + 2.6 * c - 2.25 * c * c;
-        flyer.current.position.set(x, y + 0.3, 0.25 - 0.25 * c);
+        const x = 0.75 + 1.2 * c;
+        const y = -0.55 + 2.4 * c - 2.2 * c * c;
+        flyer.current.position.set(x, y + 0.25, 0.25 - 0.25 * c);
         flyer.current.rotation.set(c * 14, c * 3, 0.4);
         flyer.current.visible = c > 0.001;
       }
@@ -565,7 +563,7 @@ export function OffClockPiece({ k, set }: PieceProps) {
         </group>
       ))}
       {/* The hoop, off to one side of the stage. */}
-      <group position={[2.45, 0, -0.1]}>
+      <group position={[1.95, -0.45, -0.1]}>
         <mesh position={[0.42, -0.25, -0.2]}>
           <cylinderGeometry args={[0.03, 0.03, 2.6, 12]} />
           <meshStandardMaterial color="#2a2a2a" roughness={0.5} metalness={0.4} />
@@ -638,8 +636,8 @@ export function EarlierPiece({ k, set }: PieceProps) {
       if (card.current) card.current.rotation.set(0, Math.PI * (1 - inOut(seg(r, 0, 0.4))) * 0.5 - 0.15, 0);
       if (hand.current) {
         hand.current.rotation.set(-0.1, -0.5 + p * 4, 0);
-        hand.current.position.y = 1.55 + Math.sin(p * 30) * 0.04;
-        hand.current.scale.setScalar(0.6 + 0.4 * on);
+        hand.current.position.y = 0.95 + Math.sin(p * 30) * 0.04;
+        hand.current.scale.setScalar(1.1 + 0.6 * on);
       }
       // The exercise: the fingers close and open, a slow wave across the hand.
       const P = ptGeo.attributes.position as THREE.BufferAttribute;
@@ -687,17 +685,17 @@ export function EarlierPiece({ k, set }: PieceProps) {
       P.needsUpdate = true;
       Lp.needsUpdate = true;
       if (scan.current) {
-        scan.current.position.y = 1.0 + ((p * 18) % 1) * 1.3;
+        scan.current.position.y = 0.5 + ((p * 18) % 1) * 1.3;
         (scan.current.material as THREE.MeshBasicMaterial).opacity = 0.18 * on;
       }
     });
   }, [k, set, lineGeo, ptGeo]);
   return (
     <Anchored k={k}>
-      <group ref={card} position={[0, -0.3, 0]}>
+      <group ref={card} position={[0, -0.6, 0]}>
         <Card w={1.54} h={2.16} face={mats.face} back={mats.back} />
       </group>
-      <mesh position={[0, 0.85, 0.15]} rotation={[Math.PI / 2, 0, 0]}>
+      <mesh position={[0, 0.55, 0.15]} rotation={[Math.PI / 2, 0, 0]}>
         <torusGeometry args={[0.42, 0.012, 8, 48]} />
         <meshBasicMaterial color="#7fe9dd" transparent opacity={0.6} toneMapped={false} />
       </mesh>

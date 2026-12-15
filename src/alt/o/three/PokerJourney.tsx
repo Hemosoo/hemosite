@@ -28,10 +28,9 @@ import { childOffset, creases, halfRegions, polygonGeometry, type Crease } from 
 import { dive, GROUND, type Theme } from "../../g/store";
 import { CHECKPOINTS, INTRO, jr, N, where } from "../journey";
 import { paint } from "../paint";
-import { ANCHORS, buildField, PATH, planeU, seg, START } from "./world";
-import { AmazonPiece, EarlierPiece, EndPiece, OffClockPiece, PennPiece, pins, PokerPiece, react, SitePiece, type Update } from "./pieces";
+import { ANCHORS, buildField, PATH, pins, planeU, react, seg, START } from "./world";
+import { AmazonPiece, EarlierPiece, EndPiece, OffClockPiece, PennPiece, PokerPiece, SitePiece, type Update } from "./pieces";
 
-const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 const smooth = (t: number) => t * t * (3 - 2 * t);
 const inOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
@@ -596,7 +595,7 @@ function Director({ theme, isLite }: { theme: Theme; isLite: boolean }) {
     if (dof.current) {
       s.focus.copy(s.pos).lerp(A.at, hw);
       dof.current.target?.copy(s.focus);
-      dof.current.bokehScale = 1.2 + 5.5 * night;
+      dof.current.bokehScale = 1.2 + 5.5 * night - 1.8 * hw;
     }
 
     // ── the trail, as far as the plane has flown ──

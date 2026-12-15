@@ -125,10 +125,10 @@ export interface Anchor {
 /** Per piece: which side, how far off the path, how high; and the camera's offsets. */
 const LAYOUT: Record<string, { side: number; off: number; dy: number; d: number; f: number; h: number; ly: number }> = {
   penn: { side: 1, off: 3.3, dy: 0.4, d: 2.6, f: 3.2, h: 0.5, ly: 0.2 },
-  amazon: { side: -1, off: 3.1, dy: -0.1, d: 2.8, f: 3.4, h: 0.7, ly: 0.1 },
-  poker: { side: 1, off: 0.6, dy: -1.35, d: 2.2, f: 3.6, h: 2.0, ly: 0 },
+  amazon: { side: -1, off: 3.1, dy: -0.1, d: 3.6, f: 4.0, h: 0.8, ly: 0.1 },
+  poker: { side: 1, off: 0.6, dy: -1.35, d: 2.6, f: 3.4, h: 3.0, ly: 0 },
   offclock: { side: 1, off: 3.3, dy: -0.5, d: 2.6, f: 3.4, h: 0.8, ly: 0.2 },
-  earlier: { side: -1, off: 2.9, dy: 0.1, d: 2.4, f: 3.0, h: 0.5, ly: 0.35 },
+  earlier: { side: -1, off: 2.9, dy: 0.1, d: 2.6, f: 3.2, h: 0.5, ly: 0.45 },
   site: { side: 1, off: 2.8, dy: 0.2, d: 2.4, f: 3.0, h: 0.3, ly: 0 },
 };
 
@@ -149,8 +149,8 @@ export const ANCHORS: Anchor[] = CHECKPOINTS.map((c, k) => {
       side: right,
       at,
       yaw: 0,
-      cam: land.clone().addScaledVector(flat, -3.4).add(new THREE.Vector3(0.9, 2.3, 0)),
-      look: land.clone().addScaledVector(flat, 0.5).setY(0.25),
+      cam: land.clone().addScaledVector(flat, -4.6).add(new THREE.Vector3(1.1, 3.0, 0)),
+      look: land.clone().addScaledVector(flat, 0.9).setY(0.5),
     };
   }
   const L = LAYOUT[c.piece];
@@ -201,7 +201,23 @@ export function buildField(opts: { cards: number; chips: number; dust: number })
     up.crossVectors(side, tan).normalize();
     return p.addScaledVector(side, Math.cos(angle) * radius).addScaledVector(up, Math.sin(angle) * radius);
   };
-  const clearOfPieces = (v: THREE.Vector3) => ANCHORS.every((a, k) => k === N - 1 || a.at.distanceTo(v) > 3.6);
+  const line = new THREE.Line3();
+  const near = new THREE.Vector3();
+  const moved = new THREE.Vector3();
+  /** Where each piece is held: the scroll at which a drifting floater must be out of the way. */
+  const holdP = ANCHORS.map((_, k) => {
+    const [a, b] = span(k);
+    return a + (b - a) * 0.8;
+  });
+  const clearOfPieces = (f: Floater) =>
+    ANCHORS.every((a, k) => {
+      moved.copy(f.pos).addScaledVector(f.drift, holdP[k]);
+      if (k !== N - 1 && a.at.distanceTo(moved) < 3.6) return false;
+      // Nothing between a settled camera and its piece.
+      line.set(a.cam, a.at);
+      line.closestPointToPoint(moved, true, near);
+      return near.distanceTo(moved) > 1.9 && a.cam.distanceTo(moved) > 2.4;
+    });
   const floater = (pos: THREE.Vector3, scale: number): Floater => ({
     pos,
     axis: new THREE.Vector3(r() - 0.5, r() - 0.5, r() - 0.5).normalize(),
@@ -217,8 +233,9 @@ export function buildField(opts: { cards: number; chips: number; dust: number })
     while (out.length < n && guard++ < n * 20) {
       const u = 0.03 + r() * 0.9;
       const v = around(u, radius(), r() * Math.PI * 2);
-      if (v.y < 1.0 || !clearOfPieces(v)) continue;
-      out.push(floater(v, 0.8 + r() * 0.6));
+      if (v.y < 1.0) continue;
+      const f = floater(v, 0.8 + r() * 0.6);
+      if (clearOfPieces(f)) out.push(f);
     }
     return out;
   };
@@ -235,3 +252,6 @@ export function buildField(opts: { cards: number; chips: number; dust: number })
   }
   return { cards, chips, dust };
 }
+
+/** Things in the film the captions pin to: the three year chips, then the hand. Set by the pieces. */
+export const pins: THREE.Object3D[] = [];
