@@ -141,13 +141,20 @@ export default function SwordLoader({
     const timers: number[] = [];
     let shown = 0;
     let raf = 0;
+    let last = performance.now();
     const tick = () => {
       if (stop) return;
-      const t = performance.now() - t0;
+      const now = performance.now();
+      const t = now - t0;
+      // Eased by time, not by frame: a slow device (few frames while the
+      // scene compiles) still reaches 100 on schedule instead of crawling.
+      const dt = Math.min(250, now - last);
+      last = now;
       const ceiling = done >= total ? 1 : 0.12 + 0.8 * (done / total);
       const goal = Math.min(t / MIN, ceiling);
-      shown += (goal - shown) * (quick ? 0.35 : 0.14);
-      if (goal >= 1 && shown > 0.995) shown = 1;
+      const k = quick ? 0.35 : 0.14;
+      shown += (goal - shown) * (1 - Math.pow(1 - k, dt / 16.7));
+      if (goal >= 1 && shown > 0.97) shown = 1;
       setV(Math.floor(shown * 100));
       if (shown < 1) {
         raf = requestAnimationFrame(tick);
