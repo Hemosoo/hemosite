@@ -280,6 +280,33 @@ const NIGHT = new THREE.Color("#04120c");
 const ROOM = new THREE.Color("#0c0805");
 const GOLD = new THREE.Color("#ffbf6b");
 
+// ── the "hero" opening (N) ─────────────────────────────────────────────────
+/** The entrance: a plane glides in out of the paper and opens into the card. */
+const ENTER_S = 2.7;
+const ENTER_FROM = new THREE.Vector3(-3.2, 6.2, -7.5);
+const ENTER_VIA = new THREE.Vector3(1.6, 5.4, 0.6);
+/** Face on, a breath of angle: how the card rests as the first screen. */
+const Q_HERO = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.03, 0.06, 0));
+/** How much of the window the resting card fills, by height and by width. */
+const HERO_FILL_H = 0.7;
+const HERO_FILL_W = 0.74;
+const _b0 = new THREE.Vector3();
+const _b1 = new THREE.Vector3();
+/** The entrance curve (quadratic Bezier, ending on the card's spot) and its direction. */
+function enterAt(t: number, pos: THREE.Vector3, dir: THREE.Vector3) {
+  _b0.copy(ENTER_FROM).lerp(ENTER_VIA, t);
+  _b1.copy(ENTER_VIA).lerp(START, t);
+  pos.copy(_b0).lerp(_b1, t);
+  dir.copy(_b1).sub(_b0).normalize();
+}
+/** The fold, from a single 0..1: what the scroll plays forward and the entrance plays back. */
+const foldsAt = (f: number): Folds => ({
+  sr: 0.12 * Math.sin(Math.PI * seg(f, 0, 0.22)),
+  nose1: FLAT * inOut(seg(f, 0.12, 0.42)),
+  half: HALF_CLOSE * inOut(seg(f, 0.5, 0.92)),
+  wing: WING_BACK * inOut(seg(f, 0.56, 1)),
+});
+
 /** Phases, as fractions of the section's scroll. */
 const PH = {
   fold: [0.03, 0.24],
@@ -383,7 +410,18 @@ function Director({ theme, isLite }: { theme: Theme; isLite: boolean }) {
   const tagTex = useMemo(() => tagFace(), []);
   const dustTex = useMemo(() => dustTexture(), []);
   const faceMat = useMemo(
-    () => new THREE.MeshStandardMaterial({ map: faceTex, roughness: 0.9, side: THREE.FrontSide, alphaTest: 0.5 }),
+    () =>
+      new THREE.MeshStandardMaterial({
+        map: faceTex,
+        roughness: 0.9,
+        side: THREE.FrontSide,
+        alphaTest: 0.5,
+        // Lit from within only in the "hero" opening, where the card is the first
+        // screen and has to read as printed stock on the paper (0 otherwise).
+        emissive: new THREE.Color(0xffffff),
+        emissiveMap: faceTex,
+        emissiveIntensity: 0,
+      }),
     [faceTex]
   );
   const backMat = useMemo(() => new THREE.MeshStandardMaterial({ map: backTex, roughness: 0.92, side: THREE.BackSide }), [backTex]);
@@ -393,6 +431,41 @@ function Director({ theme, isLite }: { theme: Theme; isLite: boolean }) {
   );
   const tagMat = useMemo(() => new THREE.MeshStandardMaterial({ map: tagTex, roughness: 0.6, side: THREE.DoubleSide }), [tagTex]);
   const chipMats = useChipMaterials();
+  // The whole card as one piece, a hair behind the folding ones: while it lies
+  // flat it closes the hairline cracks along the creases, which show as
+  // sparkle once the card is as large as the "hero" opening draws it.
+  const backing = useRef<THREE.Mesh>(null);
+  const backingGeo = useMemo(
+    () =>
+      polygonGeometry(
+        [
+          [-1.25, -1.75],
+          [1.25, -1.75],
+          [1.25, 1.75],
+          [-1.25, 1.75],
+        ],
+        -0.003
+      ),
+    []
+  );
+  useEffect(() => () => backingGeo.dispose(), [backingGeo]);
+  // The resting card's shadow on the paper behind it ("hero" opening only).
+  const shadow = useRef<THREE.Mesh>(null);
+  const shadowTex = useMemo(() => {
+    const c = document.createElement("canvas");
+    c.width = 256;
+    c.height = 320;
+    const x = c.getContext("2d")!;
+    x.filter = "blur(22px)";
+    x.fillStyle = "#000";
+    x.beginPath();
+    x.roundRect(52, 52, 152, 216, 14);
+    x.fill();
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  }, []);
+  useEffect(() => () => shadowTex.dispose(), [shadowTex]);
   const chipGeo = useMemo(() => new THREE.CylinderGeometry(CHIP_R, CHIP_R, CHIP_H, 40), []);
   const cardGeo = useMemo(() => new THREE.PlaneGeometry(1.25 * 0.5, 1.75 * 0.5), []);
   const field: Field = useMemo(
@@ -484,6 +557,49 @@ function Director({ theme, isLite }: { theme: Theme; isLite: boolean }) {
   );
   useMemo(() => orient(s.qC, PATH.getTangentAt(0), 0), [s]);
 
+  // The "hero" opening: the entrance clock and the pointer the card leans to.
+  const hero = useMemo(() => dive.opening === "hero", []);
+  const h = useMemo(
+    () => ({
+      t0: 0,
+      e: 0,
+      last: 0,
+      tx: 0,
+      ty: 0,
+      px: 0,
+      py: 0,
+      t: 0,
+      pos: new THREE.Vector3(),
+      dir: new THREE.Vector3(),
+      qFly: new THREE.Quaternion(),
+      tilt: new THREE.Quaternion(),
+      eul: new THREE.Euler(),
+    }),
+    []
+  );
+  useEffect(() => {
+    if (!hero) return;
+    const move = (e: PointerEvent) => {
+      if (e.pointerType === "touch") return;
+      h.tx = (e.clientX / window.innerWidth) * 2 - 1;
+      h.ty = (e.clientY / window.innerHeight) * 2 - 1;
+      h.last = performance.now();
+      invalidate();
+    };
+    const leave = () => {
+      h.tx = 0;
+      h.ty = 0;
+      h.last = performance.now();
+      invalidate();
+    };
+    window.addEventListener("pointermove", move, { passive: true });
+    document.documentElement.addEventListener("pointerleave", leave);
+    return () => {
+      window.removeEventListener("pointermove", move);
+      document.documentElement.removeEventListener("pointerleave", leave);
+    };
+  }, [hero, h, invalidate]);
+
   /** The camera behind the plane at u: close, swinging from side to side. */
   const chase = (u: number, bank: number, cam: THREE.Vector3, look: THREE.Vector3) => {
     PATH.getPointAt(u, s.v);
@@ -530,24 +646,69 @@ function Director({ theme, isLite }: { theme: Theme; isLite: boolean }) {
     else invalidate();
     const p = s.p;
 
+    // ── the "hero" opening: the entrance clock, the pointer ──
+    const now = performance.now();
+    let e = 1;
+    let rest = 0;
+    if (hero) {
+      if (!dive.entered) {
+        e = 0;
+      } else {
+        if (!h.t0) h.t0 = now;
+        // On the wall clock, so a slow device drops frames rather than slowing
+        // down; scrolling during the entrance hurries it along.
+        h.e = Math.max(h.e, (now - h.t0) / 1000 / ENTER_S);
+        if (p > 0.004) h.e += (Math.min(delta, 0.1) / ENTER_S) * 2.5;
+        h.e = Math.min(1, h.e);
+        e = h.e;
+        if (e < 1) invalidate();
+      }
+      h.px += (h.tx - h.px) * 0.07;
+      h.py += (h.ty - h.py) * 0.07;
+      const settling = Math.abs(h.tx - h.px) > 0.0005 || Math.abs(h.ty - h.py) > 0.0005;
+      // A breath of float for a few seconds after the entrance or the pointer moving.
+      const awake = e < 1 || now - h.last < 4000 || now - h.t0 < ENTER_S * 1000 + 4000;
+      if (settling || (awake && dive.entered)) invalidate();
+      if (dive.entered) h.t += Math.min(delta, 0.1) * (awake ? 1 : 0);
+      // The card leans and floats only while it's the first screen.
+      rest = (1 - smooth(seg(p, 0, 0.05))) * smooth(seg(e, 0.86, 1));
+    }
+
     // ── the fold ──
     const f = seg(p, PH.fold[0], PH.fold[1]);
-    applyFolds({
-      sr: 0.12 * Math.sin(Math.PI * seg(f, 0, 0.22)),
-      nose1: FLAT * inOut(seg(f, 0.12, 0.42)),
-      half: HALF_CLOSE * inOut(seg(f, 0.5, 0.92)),
-      wing: WING_BACK * inOut(seg(f, 0.56, 1)),
-    });
+    const fEnter = hero ? 1 - inOut(seg(e, 0.42, 0.9)) : 0;
+    const fAll = Math.max(f, fEnter);
+    applyFolds(foldsAt(fAll));
+    if (backing.current) backing.current.visible = hero && fAll < 0.0005;
 
     // ── the plane ──
     const fs = seg(p, PH.fly[0], PH.fly[1]);
     const u = flyU(fs);
     let bank = 0;
     if (fs <= 0) {
-      s.q.copy(s.qA).slerp(s.qB, inOut(seg(p, 0.03, 0.16)));
+      if (hero) s.q.copy(Q_HERO).slerp(s.qA, smooth(seg(p, 0, 0.04)));
+      else s.q.copy(s.qA);
+      s.q.slerp(s.qB, inOut(seg(p, 0.03, 0.16)));
       s.q.slerp(s.qC, inOut(seg(p, PH.turn[0], PH.turn[1])));
       s.pos.copy(START);
       s.pos.y += Math.sin(p * 24) * 0.015 * (1 - f);
+      if (hero) {
+        // The entrance: along the curve out of the paper, flaring up as it opens.
+        if (e < 1) {
+          const k = 1 - Math.pow(1 - seg(e, 0, 0.82), 3);
+          enterAt(k, h.pos, h.dir);
+          orient(h.qFly, h.dir, 0.35 * Math.sin(Math.PI * k));
+          s.q.slerp(h.qFly, 1 - inOut(seg(e, 0.5, 0.96)));
+          s.pos.lerp(h.pos, 1 - smooth(seg(e, 0.8, 1)));
+        }
+        // Resting: lean toward the pointer, and float.
+        if (rest > 0) {
+          h.eul.set(h.py * 0.16 * rest, h.px * 0.24 * rest, 0);
+          h.tilt.setFromEuler(h.eul);
+          s.q.multiply(h.tilt);
+          s.pos.y += Math.sin(h.t * 1.15) * 0.035 * rest;
+        }
+      }
     } else {
       PATH.getPointAt(u, s.pos);
       PATH.getTangentAt(u, s.tan);
@@ -559,23 +720,18 @@ function Director({ theme, isLite }: { theme: Theme; isLite: boolean }) {
     }
     g.position.copy(s.pos);
     g.quaternion.copy(s.q);
+    g.visible = !hero || dive.entered;
+    if (hero) faceMat.emissiveIntensity = 0.32 * (1 - smooth(seg(p, 0.02, 0.2)));
+    if (shadow.current) {
+      const show = hero ? (1 - smooth(seg(p, 0, 0.05))) * smooth(seg(e, 0.8, 1)) : 0;
+      shadow.current.visible = show > 0.001;
+      (shadow.current.material as THREE.MeshBasicMaterial).opacity = 0.2 * show;
+      shadow.current.position.set(s.pos.x + 0.06, s.pos.y - 0.11, s.pos.z - 0.32);
+    }
     s.planeUp.set(0, 0, -1).applyQuaternion(s.q);
 
     // ── the camera ──
     // Around the card while it folds; behind the plane in flight; the seat.
-    const orbit = inOut(seg(p, 0.02, 0.24));
-    const a = -0.6 * orbit;
-    const dist = 5.0 - 1.5 * orbit;
-    const camIn = inOut(seg(p, PH.camIn[0], PH.camIn[1]));
-    const seat = inOut(seg(p, PH.seat[0], PH.seat[1]));
-    s.cam.set(START.x + Math.sin(a) * dist, START.y + 0.3 + 0.25 * orbit, START.z + Math.cos(a) * dist);
-    s.look.copy(START);
-    chase(u, bank, s.cA, s.lA);
-    s.cam.lerp(s.cA, camIn);
-    s.look.lerp(s.lA, camIn);
-    s.cam.lerp(SEAT, seat);
-    s.look.lerp(SEAT_LOOK, seat);
-    camera.position.copy(s.cam);
     // A tall screen sees less across: open the lens so the shot holds.
     const persp = camera as THREE.PerspectiveCamera;
     const fov = persp.aspect < 1 ? 40 + 26 * Math.min(1, (1 - persp.aspect) / 0.55) : 40;
@@ -583,6 +739,32 @@ function Director({ theme, isLite }: { theme: Theme; isLite: boolean }) {
       persp.fov = fov;
       persp.updateProjectionMatrix();
     }
+    const orbit = inOut(seg(p, 0.02, 0.24));
+    const a = -0.6 * orbit;
+    let dist = 5.0 - 1.5 * orbit;
+    let lift = 0.3 + 0.25 * orbit;
+    let lookY = 0;
+    if (hero) {
+      // As close as fills the window: the card is the first screen.
+      const span = 2 * Math.tan(THREE.MathUtils.degToRad(fov) / 2);
+      const dHero = Math.max((1.75 * SCALE * 2) / (HERO_FILL_H * span), (1.25 * SCALE * 2) / (HERO_FILL_W * span * persp.aspect));
+      dist = THREE.MathUtils.lerp(dHero, 3.5, orbit);
+      lift = 0.55 * orbit;
+      // On a tall screen the card sits a little high, clear of the words under it.
+      const high = persp.aspect < 1 ? 0.07 * span * dHero : 0.015 * span * dHero;
+      lookY = -high * (1 - smooth(seg(p, 0, 0.16)));
+    }
+    const camIn = inOut(seg(p, PH.camIn[0], PH.camIn[1]));
+    const seat = inOut(seg(p, PH.seat[0], PH.seat[1]));
+    s.cam.set(START.x + Math.sin(a) * dist, START.y + lift + lookY, START.z + Math.cos(a) * dist);
+    s.look.copy(START);
+    s.look.y += lookY;
+    chase(u, bank, s.cA, s.lA);
+    s.cam.lerp(s.cA, camIn);
+    s.look.lerp(s.lA, camIn);
+    s.cam.lerp(SEAT, seat);
+    s.look.lerp(SEAT_LOOK, seat);
+    camera.position.copy(s.cam);
     // Lean with the plane in flight, level again at the seat.
     const lean = 0.35 * camIn * (1 - seat) * (fs > 0 ? 1 : 0);
     s.up.copy(UP).lerp(s.planeUp, lean).normalize();
@@ -760,10 +942,15 @@ function Director({ theme, isLite }: { theme: Theme; isLite: boolean }) {
       />
       <group ref={plane}>
         <group scale={SCALE}>
+          <mesh ref={backing} geometry={backingGeo} material={faceMat} visible={false} />
           <Half sign={-1} refs={L} face={faceMat} back={backMat} />
           <Half sign={1} refs={R} face={faceMat} back={backMat} />
         </group>
       </group>
+      <mesh ref={shadow} visible={false} renderOrder={-1}>
+        <planeGeometry args={[1.25 * 1.68, 1.75 * 1.6]} />
+        <meshBasicMaterial map={shadowTex} color="#3b2f22" transparent opacity={0} depthWrite={false} toneMapped={false} fog={false} />
+      </mesh>
       <mesh ref={trail} geometry={trailGeo} material={trailMat} visible={false} frustumCulled={false} />
       <mesh ref={halo} geometry={haloGeo} material={haloMat} visible={false} frustumCulled={false} />
       <instancedMesh ref={cardsRef} args={[cardGeo, floatMat, field.cards.length]} visible={false} frustumCulled={false} />

@@ -33,6 +33,14 @@ export const dive = {
   wake: null as null | (() => void),
   /** The stat labels, positioned by the scene under their chip stacks. */
   labels: [] as (HTMLElement | null)[],
+  /**
+   * Where the dive begins. "page": below a hero, the card small on the paper
+   * (G to M). "hero": the dive is the first screen, opening on the card large
+   * (N); the card arrives once `entered` is set, then follows the pointer.
+   */
+  opening: "page" as "page" | "hero",
+  /** Set when the loading screen leaves; the "hero" opening waits for it. */
+  entered: false,
 };
 
 /** A dive scene: a canvas that reads `dive.p` and places `dive.labels`. */

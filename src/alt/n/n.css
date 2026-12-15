@@ -1,0 +1,97 @@
+/* ── Alternative N: Card first ───────────────────────────────────────────────
+   No hero: the dive's own card is the first screen. All this styles is what
+   lies over it, fixed, and gone once the scroll begins (--gone, 0 → 1). */
+
+.n-over {
+  position: fixed !important;
+  inset: 0;
+  z-index: 8;
+  pointer-events: none;
+  --gone: 0;
+  opacity: calc(1 - var(--gone));
+  transform: translateY(calc(var(--gone) * -14px));
+}
+.n-over[data-gone="1"] { visibility: hidden; }
+.n-over a, .n-over button { pointer-events: auto; }
+
+.n-over .n-nav, .n-over .n-foot, .n-over .n-cue { opacity: 0; transition: opacity 0.9s ease; }
+.n-over.is-in .n-nav { opacity: 1; transition-delay: 1.9s; }
+.n-over.is-in .n-foot { opacity: 1; transition-delay: 2.3s; }
+.n-over.is-in .n-cue { opacity: 1; transition-delay: 3s; }
+
+/* The name is on the card; the heading is for the outline and assistive tech. */
+.n-h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; margin: 0; }
+
+.n-foot {
+  position: absolute;
+  left: var(--gut);
+  right: var(--gut);
+  bottom: 26px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 24px;
+}
+.n-intro { margin: 0; max-width: 23ch; font-size: 17px; line-height: 1.45; color: var(--soft); text-wrap: balance; }
+.n-links { margin: 0; display: flex; gap: 22px; font-size: 14.5px; }
+.n-links a { color: var(--soft); text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 4px; }
+.n-links a:hover { color: var(--ink); text-decoration-color: currentColor; }
+
+/* A scroll cue: a word and a line that runs down. */
+.n-cue {
+  position: absolute;
+  left: 50%;
+  bottom: 22px;
+  margin: 0;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+}
+.n-cue i { display: block; width: 1px; height: 28px; background: linear-gradient(var(--muted), transparent); transform-origin: top; animation: n-cue 2.2s ease-in-out infinite; }
+@keyframes n-cue { 0% { transform: scaleY(0); opacity: 1; } 60% { transform: scaleY(1); opacity: 1; } 100% { transform: scaleY(1); opacity: 0; } }
+
+@media (max-width: 759px) {
+  .n-foot { flex-direction: column; align-items: center; text-align: center; gap: 14px; bottom: 22px; }
+  .n-intro { max-width: 30ch; font-size: 16px; color: var(--ink); }
+  .n-cue { display: none; }
+}
+
+/* ── still: no WebGL, or reduced motion ────────────────────────────────── */
+.n-still {
+  position: relative;
+  min-height: 100svh;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  justify-items: center;
+  padding-bottom: 32px;
+}
+.n-still .n-nav { position: relative; width: 100%; box-sizing: border-box; }
+.n-still-card {
+  align-self: center;
+  width: min(420px, 74vw, 52svh);
+  aspect-ratio: 5 / 7;
+  box-sizing: border-box;
+  background: #f3efe6;
+  border-radius: 5.4%/3.9%;
+  box-shadow: inset 0 0 0 1px rgba(20, 20, 20, 0.12), 0 24px 60px rgba(40, 30, 20, 0.18), 0 2px 6px rgba(40, 30, 20, 0.12);
+  color: #151412;
+  font-family: var(--sans);
+  container-type: inline-size;
+}
+.n-still-inner { padding: 7cqw 7cqw 0; }
+.n-still-photo { aspect-ratio: 860 / 1010; border-radius: 2.2cqw; overflow: hidden; background: #2a2723; }
+.n-still-photo img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; display: block; }
+.n-still-name { margin: 6cqw 0 0; font-size: 7.8cqw; font-weight: 650; letter-spacing: -0.01em; line-height: 1; }
+.n-still-meta { margin: 2.4cqw 0 0; font-size: 4.6cqw; color: #5f5c56; }
+.n-foot.is-static { position: static; width: 100%; box-sizing: border-box; padding: 0 var(--gut); }
+@media (max-width: 759px) { .n-foot.is-static { flex-direction: column; align-items: center; text-align: center; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .n-over .n-nav, .n-over .n-foot, .n-over .n-cue { transition: none; }
+  .n-cue i { animation: none; }
+}
