@@ -21,7 +21,8 @@ const JourneyScene = lazy(loadJourney);
  * Small labels the scene pins to things in the film: the three chips that
  * leave the Amazon tower (their years), and the hand over the AtaxiaV card.
  */
-const CAPTIONS = [...AMAZON.work.map((w) => `${w.year} · ${w.name}`), EARLIER.work.name];
+// The chips leave the tower oldest first, left to right.
+const CAPTIONS = [...AMAZON.work.slice().reverse().map((w) => `${w.year} · ${w.name}`), EARLIER.work.name];
 
 export default function Journey({ onPoker }: { onPoker: () => void }) {
   const [scene] = useState(webglOK);

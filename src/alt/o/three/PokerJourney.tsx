@@ -580,9 +580,9 @@ function Director({ theme, isLite }: { theme: Theme; isLite: boolean }) {
     }
     if (pieceLight.current) {
       const Ak = ANCHORS[lightK];
-      pieceLight.current.position.copy(Ak.at).addScaledVector(Ak.side, -1.6).add(s.v.set(0, 2.2, 0));
+      pieceLight.current.position.copy(Ak.at).lerp(Ak.cam, 0.55).add(s.v.set(0, 1.6, 0));
       pieceLight.current.color.set(MOOD[lightK].light);
-      pieceLight.current.intensity = 26 * lightW * night;
+      pieceLight.current.intensity = 16 * lightW * night;
     }
     if (spot.current) spot.current.intensity = 4.2 * smooth(react(endK, p, 0.2, 0.7));
     if (bloom.current) bloom.current.intensity = 0.04 + 1.2 * night;
@@ -593,7 +593,7 @@ function Director({ theme, isLite }: { theme: Theme; isLite: boolean }) {
     if (vignette.current) vignette.current.darkness = 0.15 + 0.55 * night - 0.15 * endUp;
     if (noise.current) noise.current.blendMode.opacity.value = 0.05 + 0.2 * night;
     if (dof.current) {
-      s.focus.copy(s.pos).lerp(A.at, hw);
+      s.focus.copy(s.pos).lerp(A.focus, hw);
       dof.current.target?.copy(s.focus);
       dof.current.bokehScale = 1.2 + 5.5 * night - 1.8 * hw;
     }
@@ -647,13 +647,19 @@ function Director({ theme, isLite }: { theme: Theme; isLite: boolean }) {
       if (o > 0.01 && obj) {
         obj.getWorldPosition(s.v);
         const scr = toScreen(s.v);
-        const r = i < 3 ? 34 : 70;
-        const right = i === 1 ? false : scr.x < W * 0.75;
-        el.dataset.dir = right ? "r" : "l";
-        el.style.transform = right
-          ? `translate(${(scr.x + r).toFixed(1)}px, ${(scr.y - 8).toFixed(1)}px)`
-          : `translate(${(scr.x - r).toFixed(1)}px, ${(scr.y - 8).toFixed(1)}px) translateX(-100%)`;
-        if (i === 1) el.style.transform = `translate(${scr.x.toFixed(1)}px, ${(scr.y - 64).toFixed(1)}px) translateX(-50%)`;
+        if (i < 3) {
+          // Under its chip, centred: the chip's radius on screen, then a gap.
+          s.w.copy(s.v).add(s.one.set(0, 0.6, 0)).project(camera);
+          const rpx = Math.abs((-s.w.y * 0.5 + 0.5) * H - scr.y);
+          el.dataset.dir = "c";
+          el.style.transform = `translate(${scr.x.toFixed(1)}px, ${(scr.y + rpx + 12).toFixed(1)}px) translateX(-50%)`;
+        } else {
+          const right = scr.x < W * 0.72;
+          el.dataset.dir = right ? "r" : "l";
+          el.style.transform = right
+            ? `translate(${(scr.x + 60).toFixed(1)}px, ${(scr.y - 8).toFixed(1)}px)`
+            : `translate(${(scr.x - 60).toFixed(1)}px, ${(scr.y - 8).toFixed(1)}px) translateX(-100%)`;
+        }
       }
     });
   });

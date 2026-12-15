@@ -117,15 +117,16 @@ export interface Anchor {
   at: THREE.Vector3;
   /** Its yaw, so its front faces the path. */
   yaw: number;
-  /** The camera's settled view of it. */
+  /** The camera's settled view of it, and where the lens focuses then. */
   cam: THREE.Vector3;
   look: THREE.Vector3;
+  focus: THREE.Vector3;
 }
 
 /** Per piece: which side, how far off the path, how high; and the camera's offsets. */
 const LAYOUT: Record<string, { side: number; off: number; dy: number; d: number; f: number; h: number; ly: number }> = {
   penn: { side: 1, off: 3.3, dy: 0.4, d: 2.6, f: 3.2, h: 0.5, ly: 0.2 },
-  amazon: { side: -1, off: 3.1, dy: -0.1, d: 3.6, f: 4.0, h: 0.8, ly: 0.1 },
+  amazon: { side: -1, off: 3.1, dy: -0.1, d: 3.6, f: 4.0, h: 1.1, ly: 0.45 },
   poker: { side: 1, off: 0.6, dy: -1.35, d: 2.6, f: 3.4, h: 3.0, ly: 0 },
   offclock: { side: 1, off: 3.3, dy: -0.5, d: 2.6, f: 3.4, h: 0.8, ly: 0.2 },
   earlier: { side: -1, off: 2.9, dy: 0.1, d: 2.6, f: 3.2, h: 0.5, ly: 0.45 },
@@ -151,6 +152,7 @@ export const ANCHORS: Anchor[] = CHECKPOINTS.map((c, k) => {
       yaw: 0,
       cam: land.clone().addScaledVector(flat, -4.6).add(new THREE.Vector3(1.1, 3.0, 0)),
       look: land.clone().addScaledVector(flat, 0.9).setY(0.5),
+      focus: land.clone(),
     };
   }
   const L = LAYOUT[c.piece];
@@ -160,7 +162,9 @@ export const ANCHORS: Anchor[] = CHECKPOINTS.map((c, k) => {
   const yaw = Math.atan2(toPath.x, toPath.z);
   const cam = pass.clone().addScaledVector(side, -L.d).addScaledVector(flat, L.f).add(new THREE.Vector3(0, L.h, 0));
   const look = at.clone().add(new THREE.Vector3(0, L.ly, 0)).lerp(pass, 0.18);
-  return { pass, tan: flat, side, at, yaw, cam, look };
+  // Amazon's chips come out toward the camera: focus on them, not the tower.
+  const focus = c.piece === "amazon" ? at.clone().add(cam.clone().sub(at).setY(0).normalize().multiplyScalar(1.9)).add(new THREE.Vector3(0, 0.9, 0)) : at.clone();
+  return { pass, tan: flat, side, at, yaw, cam, look, focus };
 });
 
 /** How far through checkpoint k's reaction the scroll is: 0 before, 1 after. */

@@ -203,6 +203,8 @@
 }
 .o-caption i { width: 28px; height: 1px; background: linear-gradient(90deg, rgba(230, 196, 134, 0.9), rgba(230, 196, 134, 0.2)); }
 .o-caption[data-dir="l"] { flex-direction: row-reverse; transform-origin: 100% 50%; }
+.o-caption[data-dir="c"] i { display: none; }
+.o-caption[data-dir="c"] { padding: 4px 8px; border-radius: 5px; background: rgba(6, 12, 8, 0.55); }
 
 /* ── Amazon: three summers in one panel ─────────────────────────────────── */
 .o-summer { margin-top: 16px; padding-top: 12px; border-top: 1px solid rgba(214, 180, 119, 0.16); }

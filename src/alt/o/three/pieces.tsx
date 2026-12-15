@@ -141,9 +141,9 @@ const TR = 0.52;
 const TH = 0.12;
 /** The three summers' chips, by place in the stack, and where each ends up. */
 const YEARS = [
-  { i: 8, x: -1.25, y: 0.05 },
-  { i: 15, x: 0, y: 0.45 },
-  { i: 22, x: 1.25, y: 0.05 },
+  { i: 8, x: -1.08, y: 0.75 },
+  { i: 15, x: 0, y: 1.15 },
+  { i: 22, x: 1.08, y: 0.75 },
 ];
 
 export function AmazonPiece({ k, set }: PieceProps) {
@@ -170,7 +170,7 @@ export function AmazonPiece({ k, set }: PieceProps) {
     () =>
       yearFaces.map((t, j) => {
         const rim = j === 1 ? mats.ink[0] : mats.amber[0];
-        const face = new THREE.MeshStandardMaterial({ map: t, roughness: 0.35, metalness: 0.05, emissive: new THREE.Color(0xffffff), emissiveMap: t, emissiveIntensity: 0.12 });
+        const face = new THREE.MeshStandardMaterial({ map: t, roughness: 0.35, metalness: 0.05, emissive: new THREE.Color(0xffffff), emissiveMap: t, emissiveIntensity: 0.05 });
         return [rim, face, face];
       }),
     [yearFaces, mats]
@@ -184,6 +184,12 @@ export function AmazonPiece({ k, set }: PieceProps) {
     },
     [geo, ink, amber, yearFaces, mats, yearMats]
   );
+  /** The settled camera's direction, in the piece's own frame: the year chips line up facing it. */
+  const toCam = useMemo(() => {
+    const A = ANCHORS[k];
+    const d = A.cam.clone().sub(A.at).applyAxisAngle(new THREE.Vector3(0, 1, 0), -A.yaw).setY(0).normalize();
+    return { dx: d.x, dz: d.z, rx: d.z, rz: -d.x, yaw: Math.atan2(d.x, d.z) };
+  }, [k]);
   const tower = useRef<THREE.Group>(null);
   const stack = useRef<(THREE.Mesh | null)[]>([]);
   const years = useRef<(THREE.Group | null)[]>([]);
@@ -214,14 +220,17 @@ export function AmazonPiece({ k, set }: PieceProps) {
         if (!g) return;
         const o = out[j];
         const sy = base + Y.i * TH + TH / 2;
-        // Out of the stack toward the path, then up into a row facing it.
-        g.position.set(Y.x * o, sy + (Y.y - sy) * smooth(seg(o, 0.25, 1)), 1.9 * smooth(seg(o, 0, 0.5)));
-        g.rotation.set((Math.PI / 2) * smooth(seg(o, 0.2, 0.85)), 0, 0.15 * Math.sin(Math.PI * o));
+        // Out of the stack toward the settled camera, into a row facing it.
+        const lift = smooth(seg(o, 0.25, 1));
+        const fw = 1.9 * smooth(seg(o, 0, 0.5));
+        g.position.set(toCam.rx * Y.x * o + toCam.dx * fw, sy + (Y.y - sy) * lift, toCam.rz * Y.x * o + toCam.dz * fw);
+        g.rotation.order = "YXZ";
+        g.rotation.set((Math.PI / 2) * smooth(seg(o, 0.2, 0.85)), toCam.yaw * smooth(seg(o, 0.1, 0.7)), 0.15 * Math.sin(Math.PI * o));
         g.scale.setScalar(1 - 0.12 * o);
       });
       if (glow.current) (glow.current.material as THREE.SpriteMaterial).opacity = 0.45 * smooth(seg(r, 0.3, 0.8));
     });
-  }, [k, set]);
+  }, [k, set, toCam]);
   return (
     <Anchored k={k}>
       <group position={[0, -0.6, -0.8]}>
