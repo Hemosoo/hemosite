@@ -1,8 +1,8 @@
 /**
  * What's printed over the film, in the site's own type: the wordmark and the
  * card's "Penn ’27" top-left, mail and résumé top-right; while the page
- * opens, the intro under the card; a title card that lands with every cut,
- * set in the site's wide display face with a rule in the stop's colour; and
+ * opens, the intro under the card; (the stops' names are
+ * in the film itself, as 3D letters); and
  * along the bottom, the chapter strip: every stop, numbered, filling in its
  * own colour as it plays. The scene drives all of it (pj), so nothing here
  * re-renders per frame.
@@ -42,12 +42,6 @@ export default function Hud({ go, entered }: { go: (k: number) => void; entered:
         <p className="p-cue" aria-hidden>
           <i /> Scroll
         </p>
-      </div>
-
-      <div className="p-title" ref={(el) => void (pj.title = el)} aria-hidden>
-        <span className="p-title-n" ref={(el) => void (pj.titleIndex = el)} />
-        <span className="p-title-t" ref={(el) => void (pj.titleText = el)} />
-        <i />
       </div>
 
       <nav className="p-strip" aria-label="Stops">

@@ -105,7 +105,8 @@ export function arch(): Piece {
     b.add(front, back);
     return b;
   };
-  const b1 = makeBanner("PENN", "#990000", 0.35);
+  // The name itself is in the scene as 3D letters; the banners carry the degree and the year.
+  const b1 = makeBanner("BSE", "#990000", 0.35);
   b1.name = "b1";
   b1.position.set(0.72, 1.96, -0.44);
   const b2 = makeBanner("’27", "#011F5B", 0.45);

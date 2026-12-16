@@ -8,8 +8,8 @@ import "../../index.css";
 import "./p.css";
 import PApp from "./PApp";
 
-/** Alternative Q: P's cinematic sword journey, with an anime strike at every stop. */
-document.documentElement.dataset.scene = "q";
+/** Alternative R: Q, with its names as 3D letters, embers between stops, set pieces that build themselves, and a bamboo grove. */
+document.documentElement.dataset.scene = "r";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

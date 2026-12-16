@@ -1,5 +1,11 @@
 /**
- * Alternative Q's film: P's cinematic sword journey, with an anime strike at
+ * Alternative R's film: Q, deepened. The stops' names are solid 3D letters
+ * woven through each set piece (the cut splits them too); they burn into
+ * embers that ride behind the sword and gather into the next name. Set
+ * pieces build themselves as the sword nears. The world is a moonlit bamboo
+ * grove in a travelling wind, and stalks on the line are severed as it passes.
+ *
+ * Q's notes follow. Alternative Q's film: P's cinematic sword journey, with an anime strike at
  * every stop. Between stops it is P, shot for real; at each cut the film
  * closes in (letterbox, a harder grade), cuts hard to the blade and the dash,
  * throws one inverted frame and a flash, and the piece falls open in cel fire
@@ -26,13 +32,17 @@ import { BlendFunction, ToneMappingMode } from "postprocessing";
 import type { BloomEffect, ChromaticAberrationEffect, DepthOfFieldEffect } from "postprocessing";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { GradeEffect } from "../../g/three/grade";
-import { BEAT, holdT, N, OPENING_GRADE, OPENING_SWORD, pj, shown, smooth, span, STOPS, where, type Grade } from "../script";
+import { BEAT, holdT, N, OPENING_GRADE, OPENING_SWORD, pj, shown, smooth, span, STOPS, where, type Grade, type Where } from "../script";
 import { arcMaterial, ribbonGeometry, ringMaterial, rockGeometry, smokeTexture, streakMaterial, toonRamp } from "./fx";
 import { setInk } from "./palette";
 import { CARD, glowTexture, GROUND_Y, LENGTH, makeEmbers, makeGround, makeMist, makeMotes, makeRidges, makeShafts, PATH, STATION_U, STATIONS } from "./world";
 import { arch, card, hand, hoop, makeCut, mic, parcels, sparks, table, type Cut, type Piece } from "./pieces";
 import { makeKatana, TIP } from "./katana";
 import { makeTrail } from "./trail";
+import { dissolve, makeTitle, titleUniforms, type TitleSpec } from "./titles";
+import { layout } from "./letters";
+import { makeGrove, makeLeafFall } from "./bamboo";
+import { makeDust } from "./dust";
 import { photo } from "../../../content/profile";
 
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
@@ -125,6 +135,71 @@ const FRAME = [
 ];
 
 const colours = STOPS.map((s) => [new THREE.Color(s.sword[0]), new THREE.Color(s.sword[1])] as const);
+
+// ── the names, woven through each piece ─────────────────────────────────────
+const alt = (front: number, back: number, base = 0) => (i: number) => base + (i % 2 === 0 ? -front : back);
+/** Each stop's title, fitted to its piece's size (b: the piece's bounds in its own frame). */
+function titleSpec(k: number, b: THREE.Box3): TitleSpec {
+  const w = b.max.x - b.min.x;
+  const h = b.max.y - b.min.y;
+  const capFor = (lines: string[], width: number) => width / Math.max(...lines.map((l) => layout(l).width));
+  switch (k) {
+    case 0: {
+      // PENN, threaded through the gate: P before the left pillar, E behind the
+      // opening, the first N before the banner, the last behind the right pillar.
+      const lines = ["PENN"];
+      const z = [-0.66, 0.52, -0.3, 0.66];
+      return { lines, cap: capFor(lines, w * 1.32), y: b.min.y + h * 0.5, z: (i) => z[i] ?? 0, turn: 0.09 };
+    }
+    case 1: {
+      // AMAZON, in among the parcels: letters alternate before and behind the stack.
+      const lines = ["AMAZON"];
+      return { lines, cap: capFor(lines, 5.0), y: 0.15, z: alt(1.05, 0.85), turn: 0.12 };
+    }
+    case 2: {
+      // Behind the glass hand, its fingers before the first line.
+      const lines = ["VOICE OF", "CALLING"];
+      return { lines, cap: capFor(lines, 2.9), y: 0.78, z: alt(0.1, 0.28, 0.3), turn: 0.08 };
+    }
+    case 3: {
+      // Behind the microphone, the stand crossing the word.
+      const lines = ["A CAPPELLA"];
+      return { lines, cap: capFor(lines, 3.2), y: -0.32, z: alt(0.1, 0.3, 0.32), turn: 0.08 };
+    }
+    case 4: {
+      // Under the rim, through the stand.
+      const lines = ["BASKETBALL"];
+      return { lines, cap: capFor(lines, 3.4), y: -1.02, z: alt(0.22, 0.4, 0.15), turn: 0.08 };
+    }
+    default: {
+      // POKER, standing on the felt among the chips and cards.
+      const lines = ["POKER"];
+      const cap = capFor(lines, 2.6);
+      return { lines, cap, y: -0.47 + cap * 0.5, z: alt(0.5, 0.45), turn: 0.14 };
+    }
+  }
+}
+/** A piece's bounds from its solid parts only (no light cones or glass). */
+function solidBounds(g: THREE.Object3D) {
+  const b = new THREE.Box3();
+  const tmp = new THREE.Box3();
+  g.updateMatrixWorld(true);
+  g.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    const mats = Array.isArray(m.material) ? m.material : [m.material];
+    if (mats.some((x) => (x as THREE.ShaderMaterial).isShaderMaterial || x.transparent || x.blending === THREE.AdditiveBlending)) return;
+    m.geometry.computeBoundingBox();
+    tmp.copy(m.geometry.boundingBox!).applyMatrix4(m.matrixWorld);
+    b.union(tmp);
+  });
+  return b;
+}
+/** How each piece builds itself as the sword nears. */
+const BUILD: ("rise" | "drop" | "grow" | "fly")[] = ["rise", "drop", "grow", "grow", "fly", "drop"];
+/** Embers per title. */
+const DUST = (lite: boolean) => (lite ? 1400 : 3200);
+
 const openingColours = [new THREE.Color(OPENING_SWORD[0]), new THREE.Color(OPENING_SWORD[1])] as const;
 
 function exitU(k: number) {
@@ -237,6 +312,78 @@ function Director({ isLite }: { isLite: boolean }) {
   const theCard = useMemo(() => card(photo("portrait")), []);
   const katana = useMemo(() => makeKatana(), []);
   const trail = useMemo(() => makeTrail(isLite ? 40 : 56), [isLite]);
+  // ── R: the grove, drifting leaves, the moon, the last name, the embers ──
+  const grove = useMemo(() => {
+    const clearings = STATIONS.map((at, k) => ({ at, r: k < FRAME.length ? FRAME[k].d + 2.6 : 7.5 }));
+    const cuts: { u: number; side: number; colour: THREE.Color }[] = [];
+    const per = isLite ? 2 : 4;
+    const a = new THREE.Color();
+    const b = new THREE.Color();
+    for (let j = 0; j < N; j++) {
+      const from = j === 0 ? 0.03 : exitU(j - 1) + du(4);
+      const to = j === N - 1 ? STATION_U[j] - du(8) : STATION_U[j] - du(APPROACH + 3);
+      for (let i = 0; i < per; i++) {
+        const uu = from + ((to - from) * (i + 0.5 + (hash(i * 3.1 + j) - 0.5) * 0.5)) / per;
+        colourAt(uu, a, b);
+        cuts.push({ u: uu, side: j % 2 === 0 ? -1 : 1, colour: a.clone() });
+      }
+    }
+    return makeGrove({ lite: isLite, clearings, fromU: 0.016, cuts });
+  }, [isLite]);
+  const leafFall = useMemo(() => makeLeafFall(isLite), [isLite]);
+  const moon = useMemo(() => {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: new THREE.Color(1.15, 1.25, 1.5), fog: false, depthWrite: false, transparent: true, toneMapped: false }));
+    sp.renderOrder = -1;
+    return sp;
+  }, [glow]);
+  const finale = useMemo(() => {
+    const dustN = DUST(isLite);
+    const C = STATIONS[N - 1];
+    const lines = ["CONTACT"];
+    const cap = 0.42;
+    const title = makeTitle({ lines, cap, y: cap * 0.5 + 0.05, z: alt(0.32, 0.32), turn: 0.12 }, colours[N - 1][0], dustN, 200);
+    // It faces the finale's camera (+z); the sword plants between T and A.
+    title.root.rotation.y = Math.PI;
+    title.root.position.set(C.x, GROUND_Y, C.z);
+    title.root.updateMatrixWorld(true);
+    const U = titleUniforms(colours[N - 1][0]);
+    const samples = new Float32Array(title.local.length);
+    const v = new THREE.Vector3();
+    for (let i = 0; i < dustN; i++) v.fromArray(title.local, i * 3).applyMatrix4(title.root.matrixWorld).toArray(samples, i * 3);
+    const st0 = title.start.clone().applyMatrix4(title.root.matrixWorld);
+    const en0 = title.end.clone().applyMatrix4(title.root.matrixWorld);
+    U.uStart.value.copy(st0);
+    U.uDir.value.copy(en0).sub(st0);
+    U.uLen.value = Math.max(0.01, U.uDir.value.length());
+    U.uDir.value.normalize();
+    const seen = new Set<THREE.Material>();
+    title.root.traverse((o) => {
+      if (o.name !== "title") return;
+      const mm = (o as THREE.Mesh).material as THREE.Material;
+      if (seen.has(mm)) return;
+      seen.add(mm);
+      dissolve(mm, U);
+    });
+    return { root: title.root, U, samples, order: title.order };
+  }, [isLite]);
+  const dust = useMemo(() => {
+    const d = makeDust(DUST(isLite), glow);
+    const n = d.count;
+    const seeds = new Float32Array(n * 6);
+    for (let i = 0; i < n * 6; i++) seeds[i] = hash(i * 1.37 + 0.5);
+    const dirs = new Float32Array(n * 3);
+    const card = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      const v = new THREE.Vector3(seeds[i * 6] - 0.5, seeds[i * 6 + 1] - 0.3, seeds[i * 6 + 2] - 0.5).normalize();
+      v.toArray(dirs, i * 3);
+      card[i * 3] = (seeds[i * 6 + 3] - 0.5) * 6;
+      card[i * 3 + 1] = (seeds[i * 6 + 4] - 0.5) * 4.5;
+      card[i * 3 + 2] = -0.6 - seeds[i * 6 + 5] * 2.5;
+    }
+    return { ...d, seeds, dirs, card };
+  }, [isLite, glow]);
+  useEffect(() => () => [grove, leafFall, dust].forEach((x) => x.dispose()), [grove, leafFall, dust]);
+
   const glint = useMemo(
     () => new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: new THREE.Color(1.6, 1.45, 1.25), blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })),
     [glow]
@@ -319,8 +466,14 @@ function Director({ isLite }: { isLite: boolean }) {
       () => table(STATIONS[5].y),
     ];
     const t = new THREE.Vector3();
+    const dustN = DUST(isLite);
     return builders.map((build, k) => {
       const piece = build();
+      // The name, woven through the piece, so the cut takes it too.
+      const bounds = solidBounds(piece.group);
+      if (SNAP) console.log(`bounds ${k} ${bounds.min.toArray().map((x) => x.toFixed(2))} ${bounds.max.toArray().map((x) => x.toFixed(2))}`);
+      const title = makeTitle(titleSpec(k, bounds), colours[k][0], dustN, 100 + k);
+      piece.group.add(title.root);
       const S = STATIONS[k];
       PATH.getTangentAt(STATION_U[k], t);
       const src = piece.group;
@@ -333,6 +486,46 @@ function Director({ isLite }: { isLite: boolean }) {
       basisAt(STATION_U[k], X, Y, Z);
       // The cut is the blade's own plane as it passes.
       const cut: Cut = makeCut(src, Z, S, colours[k][0]);
+      // The name's embers' targets, in the world, and which side of the cut each is on.
+      const U = titleUniforms(colours[k][0]);
+      const samples = new Float32Array(title.local.length);
+      const side = new Int8Array(dustN);
+      const v = new THREE.Vector3();
+      for (let i = 0; i < dustN; i++) {
+        v.fromArray(title.local, i * 3).applyMatrix4(src.matrixWorld);
+        v.toArray(samples, i * 3);
+        side[i] = v.clone().sub(S).dot(Z) >= 0 ? 1 : -1;
+      }
+      const st0 = title.start.clone().applyMatrix4(src.matrixWorld);
+      const en0 = title.end.clone().applyMatrix4(src.matrixWorld);
+      U.uStart.value.copy(st0);
+      U.uDir.value.copy(en0).sub(st0);
+      U.uLen.value = Math.max(0.01, U.uDir.value.length());
+      U.uDir.value.normalize();
+      cut.root.traverse((o) => {
+        if (o.name !== "title") return;
+        const mm = (o as THREE.Mesh).material;
+        (Array.isArray(mm) ? mm : [mm]).forEach((x) => dissolve(x, U));
+      });
+      // The parts it builds itself from, in both cut copies, and where each rests.
+      const parts: { o: THREE.Object3D; pos: THREE.Vector3; scl: THREE.Vector3; key: number; dir: THREE.Vector3 }[] = [];
+      cut.halves.forEach((h) => {
+        const copy = h.group.children[0];
+        const kids = copy.children.filter((o) => o.name !== "titleRoot");
+        const ys = kids.map((o) => o.position.y);
+        const lo = Math.min(...ys);
+        const hi = Math.max(...ys);
+        kids.forEach((o, i) => {
+          const rr = hash(i * 7.7 + k);
+          parts.push({
+            o,
+            pos: o.position.clone(),
+            scl: o.scale.clone(),
+            key: BUILD[k] === "fly" ? rr : (o.position.y - lo) / Math.max(0.001, hi - lo),
+            dir: new THREE.Vector3(hash(i + 1.1 + k) - 0.5, 0.4 + hash(i + 2.2), hash(i + 3.3) - 0.5).normalize(),
+          });
+        });
+      });
       piece.lights.forEach((l) => {
         l.position.applyMatrix4(src.matrixWorld);
         if ((l as THREE.SpotLight).isSpotLight) {
@@ -347,9 +540,24 @@ function Director({ isLite }: { isLite: boolean }) {
       cut.root.traverse((o) => {
         if (o.name) names.set(o.name, [...(names.get(o.name) ?? []), o]);
       });
-      return { piece, cut, spark, T: t.clone().normalize(), find: (name: string) => names.get(name) ?? [] };
+      const lightBase = piece.lights.map((l) => l.intensity);
+      return {
+        piece,
+        cut,
+        spark,
+        T: t.clone().normalize(),
+        Z: Z.clone(),
+        find: (name: string) => names.get(name) ?? [],
+        U,
+        samples,
+        order: title.order,
+        side,
+        parts,
+        lightBase,
+        built: -1,
+      };
     });
-  }, [glow]);
+  }, [glow, isLite]);
 
   useEffect(() => {
     gl.localClippingEnabled = true;
@@ -417,6 +625,12 @@ function Director({ isLite }: { isLite: boolean }) {
       sy: new THREE.Vector3(),
       sz: new THREE.Vector3(),
       tint: new THREE.Color(),
+      open: new Float32Array(N),
+      uNow: 0,
+      dv: new THREE.Vector3(),
+      dw: new THREE.Vector3(),
+      dc: new THREE.Color(),
+      dd: new THREE.Color(),
     }),
     []
   );
@@ -461,6 +675,122 @@ function Director({ isLite }: { isLite: boolean }) {
     look.copy(C).add(s.v.set(0, 1.25, 0));
   };
 
+  /** Where the embers that carry the names are: off one title, behind the sword, into the next. */
+  const AHEAD = 48;
+  const dustScratch = useMemo(() => ({ cl: new THREE.Vector3(), tg: new THREE.Vector3(), c0: new THREE.Color(), c1: new THREE.Color(), ahead: Array.from({ length: 48 }, () => new THREE.Vector3()) }), []);
+  const updateDust = (w: Where, time: number) => {
+    const { pos, col, alpha, seeds, dirs, card } = dust;
+    dust.setScale(size.height, (camera as THREE.PerspectiveCamera).fov);
+    const n = dust.count;
+    const k = w.i;
+    const v = s.dv;
+    const q = s.dw;
+    const { cl, tg, c0, c1 } = dustScratch;
+    const SPLIT = 0.7;
+    const targetOf = (j: number) => (j < N - 1 ? stage[j].samples : finale.samples);
+    const orderOf = (j: number) => (j < N - 1 ? stage[j].order : finale.order);
+    /** Burnt off title j at burn D (0..1), drifting on the wind; returns how far it has gone. */
+    const drift = (j: number, i: number, D: number, open: number) => {
+      const S = targetOf(j);
+      q.set(S[i * 3], S[i * 3 + 1], S[i * 3 + 2]);
+      const h1 = seeds[i * 6];
+      const h2 = seeds[i * 6 + 1];
+      const h3 = seeds[i * 6 + 2];
+      const h4 = seeds[i * 6 + 3];
+      const e = h3 * 0.72;
+      const a = clamp01((D - e) / (1 - e));
+      if (j < N - 1) {
+        const st = stage[j];
+        q.addScaledVector(st.Z, st.side[i] * open);
+        q.addScaledVector(st.T, a * a * 2.6 * (0.5 + h1));
+        q.addScaledVector(st.Z, a * (h4 - 0.5) * 1.6);
+      }
+      q.addScaledVector(UP, a * (0.9 + 1.4 * h2));
+      q.x += Math.sin(time * 0.9 + h1 * 20) * 0.2 * a;
+      q.y += Math.cos(time * 0.7 + h2 * 20) * 0.15 * a;
+      q.z += Math.sin(time * 0.8 + h3 * 20) * 0.2 * a;
+      return a;
+    };
+    // A stream of embers running on ahead of the blade along its line, the way the wind blows.
+    for (let q2 = 0; q2 < AHEAD; q2++) PATH.getPointAt(Math.min(1, w.i >= 0 ? s.uNow + du((q2 / (AHEAD - 1)) * 11) : 0), dustScratch.ahead[q2]);
+    const cloudAt = (i: number) => {
+      const h1 = seeds[i * 6];
+      const h2 = seeds[i * 6 + 1];
+      const h4 = seeds[i * 6 + 3];
+      const h5 = seeds[i * 6 + 4];
+      const f = (0.03 + 0.97 * h1) * (AHEAD - 1);
+      const f0 = Math.floor(f);
+      cl.lerpVectors(dustScratch.ahead[f0], dustScratch.ahead[Math.min(AHEAD - 1, f0 + 1)], f - f0);
+      const rr = (0.08 + 0.55 * h2) * (0.5 + h1);
+      const ang = h5 * 6.283 + time * (1.2 + h4 * 1.8) - h1 * 9;
+      cl.addScaledVector(s.Y, Math.cos(ang) * rr).addScaledVector(s.Z, Math.sin(ang) * rr);
+    };
+    const cs = w.phase === "cut" ? w.s : 0;
+    for (let i = 0; i < n; i++) {
+      const h1 = seeds[i * 6];
+      const h2 = seeds[i * 6 + 1];
+      const h5 = seeds[i * 6 + 4];
+      let A = 0;
+      if (k < 0) {
+        v.fromArray(card, i * 3);
+        v.x += Math.sin(time * 0.3 + h1 * 30) * 0.15;
+        v.y += Math.sin(time * 0.25 + h2 * 30) * 0.2;
+        A = 0.16 * (0.6 + 0.4 * Math.sin(time * 1.7 + h5 * 30));
+        c0.copy(openingColours[0]).lerp(openingColours[1], h5);
+      } else if (w.phase === "travel") {
+        const j = k;
+        if (j === 0) v.fromArray(card, i * 3);
+        else {
+          drift(j - 1, i, 1, SPLIT);
+          v.copy(q);
+        }
+        const carry = smooth(seg(w.s, 0, 0.3));
+        cloudAt(i);
+        v.lerp(cl, carry);
+        const ord = orderOf(j)[i];
+        const conv = smooth(seg(w.s, 0.3 + 0.28 * ord, 0.5 + 0.28 * ord));
+        tg.fromArray(targetOf(j), i * 3);
+        v.lerp(tg, conv);
+        // Still blowing about until it lands.
+        const loose = 1 - conv;
+        v.x += Math.sin(time * 1.3 + h1 * 40) * 0.08 * loose;
+        v.y += Math.cos(time * 1.1 + h2 * 40) * 0.08 * loose;
+        A = (j === 0 ? 0.16 + 0.74 * carry : 0.9) * (1 - seg(conv, 0.85, 1));
+        const prev = j === 0 ? openingColours : colours[j - 1];
+        c0.copy(prev[0]).lerp(prev[1], h5);
+        c1.copy(colours[j][0]).lerp(colours[j][1], h5);
+        c0.lerp(c1, carry);
+      } else if (w.phase === "cut") {
+        c0.copy(colours[k][0]).lerp(colours[k][1], h5);
+        if (k < N - 1 && i % 3 === 0 && cs > BEAT.flash) {
+          const t = seg(cs, BEAT.flash, 1);
+          const st = stage[k];
+          v.fromArray(st.samples, i * 3).addScaledVector(st.Z, st.side[i] * s.open[k]);
+          v.x += dirs[i * 3] * outCubic(t) * (0.8 + 2.2 * h1);
+          v.y += dirs[i * 3 + 1] * outCubic(t) * (0.8 + 2.2 * h1) - 1.2 * t * t;
+          v.z += dirs[i * 3 + 2] * outCubic(t) * (0.8 + 2.2 * h1);
+          A = (1 - t) * 0.95;
+        }
+      } else {
+        c0.copy(colours[k][0]).lerp(colours[k][1], h5);
+        if (k < N - 1) {
+          const a = drift(k, i, seg(w.s, 0.22, 0.8), s.open[k]);
+          v.copy(q);
+          // Half of them burn visibly; the rest wait to be swept up.
+          A = a > 0 && i % 2 === 0 ? (0.8 - 0.4 * a) * Math.min(1, a * 10) : 0;
+        }
+      }
+      pos[i * 3] = v.x;
+      pos[i * 3 + 1] = v.y;
+      pos[i * 3 + 2] = v.z;
+      alpha[i] = A;
+      col[i * 3] = c0.r * 2.2;
+      col[i * 3 + 1] = c0.g * 2.2;
+      col[i * 3 + 2] = c0.b * 2.2;
+    }
+    dust.commit();
+  };
+
   useFrame((_state, delta) => {
     const target = pj.p;
     if (s.p < 0) s.p = target;
@@ -484,6 +814,7 @@ function Director({ isLite }: { isLite: boolean }) {
 
     // ── the sword ─────────────────────────────────────────────────────────
     const u = tipAt(p);
+    s.uNow = u;
     PATH.getPointAt(u, s.tip);
     basisAt(u, s.X, s.Y, s.Z);
     // Each cut is a slash in the blade's own plane, pivoting about the grip.
@@ -553,7 +884,64 @@ function Director({ isLite }: { isLite: boolean }) {
       st.cut.set(open, hot);
       st.spark.set(spark);
       st.piece.tick?.(time, st.find);
+      s.open[j] = open;
+
+      // It builds itself as the sword nears, done before the strike begins.
+      const a = clamp01((u - (U - du(34))) / du(34 - APPROACH - 2));
+      if (a < 1 || st.built !== 1) {
+        const mode = BUILD[j];
+        for (const pt of st.parts) {
+          const e = smooth(seg(a, pt.key * 0.55, pt.key * 0.55 + 0.45));
+          const o = pt.o;
+          o.visible = e > 0.001;
+          if (mode === "rise") {
+            o.position.copy(pt.pos).addScaledVector(UP, -3.4 * (1 - outBack(e)));
+            o.scale.copy(pt.scl);
+          } else if (mode === "drop") {
+            const f = 1 - e;
+            o.position.copy(pt.pos).addScaledVector(UP, 5.5 * f * f + Math.sin(Math.PI * e) * 0.15);
+            o.scale.copy(pt.scl);
+          } else if (mode === "grow") {
+            o.position.copy(pt.pos);
+            o.scale.copy(pt.scl).multiplyScalar(Math.max(0.001, outBack(e)));
+          } else {
+            o.position.copy(pt.pos).addScaledVector(pt.dir, 4.5 * (1 - e) * (1 - e));
+            o.scale.copy(pt.scl).multiplyScalar(Math.max(0.001, 0.25 + 0.75 * e));
+          }
+        }
+        st.built = a >= 1 ? 1 : 0;
+      }
+      st.piece.lights.forEach((l, i) => (l.intensity = st.lightBase[i] * a));
+
+      // Its name: forms from the embers in the flight in, burns away in the hold.
+      const Uj = st.U;
+      Uj.uTime.value = time;
+      Uj.uHot.value = hot;
+      if (k < j) {
+        Uj.uForm.value = 0;
+        Uj.uDis.value = 0;
+      } else if (k === j) {
+        Uj.uForm.value = w.phase === "travel" ? clamp01((w.s - 0.36) / 0.48) : 1;
+        Uj.uDis.value = w.phase === "hold" ? seg(w.s, 0.22, 0.8) : 0;
+      } else {
+        Uj.uForm.value = 1;
+        Uj.uDis.value = 1;
+      }
+      st.find("titleRoot").forEach((o) => {
+        o.position.y = Math.sin(time * 0.8 + j) * 0.035;
+        o.rotation.y = Math.sin(time * 0.45 + j) * 0.025;
+      });
     });
+    {
+      const F = finale.U;
+      F.uTime.value = time;
+      F.uForm.value = k < N - 1 ? 0 : w.phase === "travel" ? clamp01((w.s - 0.36) / 0.48) : 1;
+      F.uDis.value = 0;
+      F.uHot.value = k === N - 1 && w.phase !== "travel" ? 0.6 : 0;
+    }
+
+    // ── the embers between names ──────────────────────────────────────────
+    updateDust(w, time);
 
     // The finale's ripple.
     const fin = k === N - 1 ? (w.phase === "hold" ? w.s : w.phase === "cut" ? smooth(clamp01((w.s - 0.85) / 0.15)) * 0.05 : 0) : 0;
@@ -655,6 +1043,14 @@ function Director({ isLite }: { isLite: boolean }) {
     camera.position.copy(s.cam);
     camera.lookAt(s.look);
     if (roll) camera.rotateZ(roll);
+
+    // The grove's wind, the stalks the blade has passed, the leaves, the moon.
+    grove.set(time);
+    grove.setCuts(u, du);
+    camera.getWorldDirection(s.v);
+    leafFall.set(time, s.c.copy(camera.position).addScaledVector(s.v, 5), (scene.fog as THREE.FogExp2).color, s.cb.set("#5f7f4a").lerp(colours[Math.max(0, k)][0], 0.12));
+    moon.position.copy(camera.position).add(s.v.set(-0.42, 0.42, -1).normalize().multiplyScalar(70));
+    moon.scale.setScalar(16);
 
     // The card floats until the sword is well away.
     const cg = theCard.group;
@@ -970,6 +1366,12 @@ function Director({ isLite }: { isLite: boolean }) {
         <primitive key={i} object={st.cut.root} />
       ))}
       <primitive object={fx.group} />
+      <primitive object={grove.group} />
+      <primitive object={leafFall.mesh} />
+      <primitive object={moon} />
+      <primitive object={finale.root} />
+      <primitive object={dust.points} />
+      <directionalLight color="#9db4ff" intensity={0.55} position={[-30, 60, 40]} />
       <EffectComposer multisampling={isLite ? 0 : 4} enableNormalPass={false}>
         <Bloom ref={bloom} mipmapBlur luminanceThreshold={0.7} luminanceSmoothing={0.25} intensity={1.1} radius={0.78} />
         {isLite ? null : <DepthOfField ref={dof} target={[0, 0, 0]} worldFocusRange={2.4} focalLength={0.05} bokehScale={6} />}

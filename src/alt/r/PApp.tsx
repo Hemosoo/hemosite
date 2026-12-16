@@ -44,6 +44,8 @@ export default function PApp() {
   const tasks = useMemo(
     () => [
       () => document.fonts?.ready ?? Promise.resolve(),
+      // The titles are traced from this face, so it must be here before the scene is built.
+      () => document.fonts?.load('900 expanded 120px "Archivo Variable"') ?? Promise.resolve(),
       decode(photo("portrait")),
       () => (scene ? loadScene() : Promise.resolve()),
     ],
