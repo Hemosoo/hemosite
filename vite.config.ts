@@ -10,7 +10,7 @@ const page = (p: string) => fileURLToPath(new URL(p, import.meta.url))
 //
 // The site is at / (alternative J, "Unfolded"); the site it replaced is
 // kept at /classic/. Redesign alternatives are built alongside it at /a/
-// to /p/, each its own HTML entry (plain directories on Pages, no
+// to /q/, each its own HTML entry (plain directories on Pages, no
 // router), so they can be compared without touching the site.
 export default defineConfig({
   base: '/',
@@ -40,6 +40,7 @@ export default defineConfig({
         n: page('./n/index.html'),
         o: page('./o/index.html'),
         p: page('./p/index.html'),
+        q: page('./q/index.html'),
       },
     },
   },
