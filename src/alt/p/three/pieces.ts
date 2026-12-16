@@ -89,16 +89,20 @@ export function arch(): Piece {
   g.add(box(0.8, 0.22, 0.8, stone, 1.35, -1.8, 0));
   g.add(box(3.6, 0.46, 0.78, stone, 0, 2.2, 0));
   g.add(box(3.9, 0.12, 0.86, stone, 0, 2.48, 0));
-  const red = new THREE.MeshStandardMaterial({ map: banner("PENN", "#990000"), roughness: 0.8, side: THREE.DoubleSide });
-  const blue = new THREE.MeshStandardMaterial({ map: banner("’27", "#011F5B"), roughness: 0.8, side: THREE.DoubleSide });
-  const bannerGeo = new THREE.PlaneGeometry(0.5, 1.6, 1, 8);
-  bannerGeo.translate(0, -0.8, 0);
+  const redMap = banner("PENN", "#990000");
+  const blueMap = banner("’27", "#011F5B");
+  const red = new THREE.MeshStandardMaterial({ map: redMap, emissiveMap: redMap, emissive: new THREE.Color("#ffffff"), emissiveIntensity: 0.35, roughness: 0.8, side: THREE.DoubleSide });
+  const blue = new THREE.MeshStandardMaterial({ map: blueMap, emissiveMap: blueMap, emissive: new THREE.Color("#ffffff"), emissiveIntensity: 0.45, roughness: 0.8, side: THREE.DoubleSide });
+  const bannerGeo = new THREE.PlaneGeometry(0.62, 2.1, 1, 8);
+  bannerGeo.translate(0, -1.05, 0);
   const b1 = new THREE.Mesh(bannerGeo, red);
-  b1.position.set(-0.78, 1.96, -0.42);
+  b1.position.set(0.72, 1.96, -0.44);
+  b1.rotation.y = Math.PI;
   b1.name = "b1";
   const b2 = new THREE.Mesh(bannerGeo, blue);
   b2.name = "b2";
-  b2.position.set(0.78, 1.96, -0.42);
+  b2.position.set(-0.72, 1.96, -0.44);
+  b2.rotation.y = Math.PI;
   g.add(b1, b2);
   return {
     group: g,
@@ -292,20 +296,25 @@ export function mic(stationY: number): Piece {
   const steel = new THREE.MeshStandardMaterial({ color: "#1b1c1f", roughness: 0.35, metalness: 0.85 });
   const base = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.55, 0.06, 40), steel);
   base.position.y = ground + 0.03;
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, -ground - 0.32, 16), steel);
-  pole.position.y = ground + (-ground - 0.32) / 2;
+  const poleTop = -1.2;
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, poleTop - ground, 16), steel);
+  pole.position.y = ground + (poleTop - ground) / 2;
   g.add(base, pole);
   const head = new THREE.Group();
   const grille = new THREE.Mesh(
-    new THREE.SphereGeometry(0.17, 40, 30),
+    new THREE.SphereGeometry(0.3, 48, 36),
     new THREE.MeshStandardMaterial({ map: grilleTex(), color: "#c9ced4", roughness: 0.35, metalness: 0.9 })
   );
-  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.05, 32), new THREE.MeshStandardMaterial({ color: "#c8a35a", roughness: 0.3, metalness: 1 }));
-  band.position.y = -0.15;
-  const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.065, 0.55, 32), new THREE.MeshStandardMaterial({ color: "#121316", roughness: 0.4, metalness: 0.6 }));
-  handle.position.y = -0.45;
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.265, 0.265, 0.09, 40), new THREE.MeshStandardMaterial({ color: "#c8a35a", roughness: 0.3, metalness: 1 }));
+  band.position.y = -0.27;
+  const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.11, 0.95, 40), new THREE.MeshStandardMaterial({ color: "#121316", roughness: 0.4, metalness: 0.6 }));
+  handle.position.y = -0.78;
+  const clip = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.03, 10, 24), new THREE.MeshStandardMaterial({ color: "#2a2b2f", roughness: 0.4, metalness: 0.8 }));
+  clip.position.y = -1.05;
+  clip.rotation.x = Math.PI / 2;
+  head.add(clip);
   head.add(grille, band, handle);
-  head.rotation.x = 0.35;
+  head.rotation.x = 0.28;
   head.name = "head";
   g.add(head);
   // The spot: a light, and the beam you can see in the haze.
@@ -332,7 +341,7 @@ export function mic(stationY: number): Piece {
   g.add(beam);
   return {
     group: g,
-    anchors: [new THREE.Vector3(0.25, 0.25, 0)],
+    anchors: [new THREE.Vector3(0.4, 0.4, 0)],
     lights: [spot],
     ground,
     tick: (t, find) => {
@@ -602,7 +611,13 @@ export function makeCut(src: THREE.Group, normal: THREE.Vector3, point: THREE.Ve
       });
       m.material = Array.isArray(m.material) ? clipped : clipped[0];
       // Effects (light beams, glass, the net) get no inside.
-      const solid = (m as THREE.Mesh).isMesh && mats.every((mm) => !(mm as THREE.ShaderMaterial).isShaderMaterial && !(mm as THREE.Material).transparent);
+      // Nor do flat, two-sided things (banners): their back is their other face.
+      const solid =
+        (m as THREE.Mesh).isMesh &&
+        mats.every((mm) => {
+          const x = mm as THREE.Material;
+          return !(x as THREE.ShaderMaterial).isShaderMaterial && !x.transparent && x.side !== THREE.DoubleSide;
+        });
       if (solid) {
         const gm = new THREE.ShaderMaterial({
           vertexShader: INNER_VERT,

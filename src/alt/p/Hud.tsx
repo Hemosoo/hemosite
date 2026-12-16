@@ -42,17 +42,25 @@ export default function Hud({ go, entered }: { go: (k: number) => void; entered:
   const ring = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    // Each change cancels the one before it, so a late fade-in from a stop
+    // already left can never bring its line back.
+    let timer = 0;
+    let token = 0;
     pj.onStatement = (i) => {
+      const mine = ++token;
+      clearTimeout(timer);
       setShown(false);
       // Between stops the line simply goes; nothing comes in after it.
       if (i === -2) return;
       // Let the old line blur out before the new one comes in.
-      window.setTimeout(() => {
+      timer = window.setTimeout(() => {
+        if (mine !== token) return;
         setSt(i);
-        requestAnimationFrame(() => requestAnimationFrame(() => setShown(true)));
+        requestAnimationFrame(() => requestAnimationFrame(() => mine === token && setShown(true)));
       }, 260);
     };
     return () => {
+      clearTimeout(timer);
       pj.onStatement = null;
     };
   }, []);
