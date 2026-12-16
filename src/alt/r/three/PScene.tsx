@@ -139,10 +139,17 @@ const colours = STOPS.map((s) => [new THREE.Color(s.sword[0]), new THREE.Color(s
 // ── the names, woven through each piece ─────────────────────────────────────
 const alt = (front: number, back: number, base = 0) => (i: number) => base + (i % 2 === 0 ? -front : back);
 /** Each stop's title, fitted to its piece's size (b: the piece's bounds in its own frame). */
+/** How wide a title may be and still fit the hold's frame at this window's shape. */
+const fitWidth = (d: number) => {
+  const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+  // Only narrow windows need it; wide ones frame the piece with room to spare.
+  return aspect < 1 ? 2 * d * Math.tan(THREE.MathUtils.degToRad(18)) * aspect * 0.9 : Infinity;
+};
 function titleSpec(k: number, b: THREE.Box3): TitleSpec {
   const w = b.max.x - b.min.x;
   const h = b.max.y - b.min.y;
-  const capFor = (lines: string[], width: number) => width / Math.max(...lines.map((l) => layout(l).width));
+  const fit = fitWidth(FRAME[k].d);
+  const capFor = (lines: string[], width: number) => Math.min(width, fit) / Math.max(...lines.map((l) => layout(l).width));
   switch (k) {
     case 0: {
       // PENN, threaded through the gate: P before the left pillar, E behind the
@@ -168,7 +175,8 @@ function titleSpec(k: number, b: THREE.Box3): TitleSpec {
     }
     case 4: {
       // Under the rim, through the stand.
-      const lines = ["BASKETBALL"];
+      // Two lines on a narrow screen, so it isn't tiny.
+      const lines = fit < Infinity ? ["BASKET", "BALL"] : ["BASKETBALL"];
       return { lines, cap: capFor(lines, 3.4), y: -1.02, z: alt(0.22, 0.4, 0.15), turn: 0.08 };
     }
     default: {
@@ -340,7 +348,7 @@ function Director({ isLite }: { isLite: boolean }) {
     const dustN = DUST(isLite);
     const C = STATIONS[N - 1];
     const lines = ["CONTACT"];
-    const cap = 0.42;
+    const cap = Math.min(0.36, fitWidth(5.6) / layout("CONTACT").width);
     const title = makeTitle({ lines, cap, y: cap * 0.5 + 0.05, z: alt(0.32, 0.32), turn: 0.12 }, colours[N - 1][0], dustN, 200);
     // It faces the finale's camera (+z); the sword plants between T and A.
     title.root.rotation.y = Math.PI;
@@ -471,7 +479,6 @@ function Director({ isLite }: { isLite: boolean }) {
       const piece = build();
       // The name, woven through the piece, so the cut takes it too.
       const bounds = solidBounds(piece.group);
-      if (SNAP) console.log(`bounds ${k} ${bounds.min.toArray().map((x) => x.toFixed(2))} ${bounds.max.toArray().map((x) => x.toFixed(2))}`);
       const title = makeTitle(titleSpec(k, bounds), colours[k][0], dustN, 100 + k);
       piece.group.add(title.root);
       const S = STATIONS[k];
@@ -755,7 +762,8 @@ function Director({ isLite }: { isLite: boolean }) {
         const loose = 1 - conv;
         v.x += Math.sin(time * 1.3 + h1 * 40) * 0.08 * loose;
         v.y += Math.cos(time * 1.1 + h2 * 40) * 0.08 * loose;
-        A = (j === 0 ? 0.16 + 0.74 * carry : 0.9) * (1 - seg(conv, 0.85, 1));
+        // Out of the opening, they show only once the sword has swept them up.
+        A = (j === 0 ? 0.9 * carry * carry : 0.9) * (1 - seg(conv, 0.85, 1));
         const prev = j === 0 ? openingColours : colours[j - 1];
         c0.copy(prev[0]).lerp(prev[1], h5);
         c1.copy(colours[j][0]).lerp(colours[j][1], h5);
@@ -776,8 +784,8 @@ function Director({ isLite }: { isLite: boolean }) {
         if (k < N - 1) {
           const a = drift(k, i, seg(w.s, 0.22, 0.8), s.open[k]);
           v.copy(q);
-          // Half of them burn visibly; the rest wait to be swept up.
-          A = a > 0 && i % 2 === 0 ? (0.8 - 0.4 * a) * Math.min(1, a * 10) : 0;
+          // A third of them burn visibly; the rest wait to be swept up.
+          A = a > 0 && i % 3 === 0 ? (0.6 - 0.3 * a) * Math.min(1, a * 10) : 0;
         }
       }
       pos[i * 3] = v.x;
