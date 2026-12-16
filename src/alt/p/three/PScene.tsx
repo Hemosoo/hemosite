@@ -1,12 +1,15 @@
 /**
- * Alternative P's film. The scroll (smoothed) places everything: where the
- * line's head is, where the camera rides beside it, how far each set piece
- * has parted, which grade the world is in, what the overlays say. On top of
- * that a slow clock keeps the world alive while the visitor rests: the line
- * flows, dust drifts, rocks turn, grass moves, the camera breathes.
+ * Alternative P's film: the sword journey, shot for real. A modelled katana
+ * flies low over wet ground through mist, leaving a sheet of light in each
+ * stop's colour; at every stop it slashes through a set piece, which parts
+ * along the blade's plane with a hot edge, sparks and embers; the camera
+ * rides close to the blade, racks focus to the piece, and holds on it while
+ * the panel pages. At Contact the sword climbs, turns and plants itself in
+ * the ground under a shaft of gold.
  *
- * Post: bloom, depth of field racked to the head or the piece, a colour
- * grade per stop, chromatic fringing, vignette and grain.
+ * The scroll (smoothed) places everything; a slow clock on top keeps the
+ * world alive while the visitor rests: the blade breathes, mist drifts,
+ * embers rise, light shafts move, the camera is never quite still.
  */
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
@@ -16,43 +19,51 @@ import { BlendFunction, ToneMappingMode } from "postprocessing";
 import type { DepthOfFieldEffect } from "postprocessing";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { GradeEffect } from "../../g/three/grade";
-import { LABELS } from "../content";
-import { holdT, N, OPENING_GRADE, pj, shown, smooth, STOPS, where, type Grade } from "../script";
-import { CARD, glowTexture, LENGTH, makeDust, makeGround, makeHorizon, makeLine, makeRocks, PATH, RING_R, STATION_U, STATIONS } from "./world";
+import { holdT, N, OPENING_GRADE, OPENING_SWORD, pj, shown, smooth, span, STOPS, where, type Grade } from "../script";
+import { CARD, glowTexture, GROUND_Y, LENGTH, makeEmbers, makeGround, makeMist, makeMotes, makeRidges, makeShafts, PATH, STATION_U, STATIONS } from "./world";
 import { arch, card, hand, hoop, makeCut, mic, parcels, sparks, table, type Cut, type Piece } from "./pieces";
+import { makeKatana, TIP } from "./katana";
+import { makeTrail } from "./trail";
 import { photo } from "../../../content/profile";
 
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 const inOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const outQ = (t: number) => 1 - (1 - t) * (1 - t);
 const du = (w: number) => w / LENGTH;
-
-const LINE = new THREE.Color(1.0, 0.07, 0.05);
 const UP = new THREE.Vector3(0, 1, 0);
+const WHITE = new THREE.Color("#ffffff");
+const ZAXIS = new THREE.Vector3(0, 0, 1);
+
+/** The sword's size in this world, and where its tip is from its grip. */
+const SCALE = 0.62;
+const TIP_W = TIP * SCALE;
 /** How far before and after each piece the cut runs, and the drift after (world units). */
 const APPROACH = 7;
-const PASS = 2.6;
-const DRIFT = 1.6;
+const PASS = 2.8;
+const DRIFT = 1.4;
 const OPEN_U = du(4.5);
 
 const lite = () => window.matchMedia("(pointer: coarse)").matches || window.innerWidth < 760 || (navigator.hardwareConcurrency || 8) <= 2;
 
 /** How each stop's piece is framed while it holds: distance, height, look offset. */
 const FRAME = [
-  { d: 6.6, h: 0.9, y: 0.4 },
-  { d: 8.2, h: 1.0, y: 0.2 },
-  { d: 4.4, h: 0.5, y: 0.2 },
-  { d: 4.0, h: 0.25, y: -0.35 },
-  { d: 4.2, h: 0.5, y: -0.1 },
-  { d: 6.4, h: 2.0, y: -0.5 },
+  { d: 10, h: 0.5, y: 0.6 },
+  { d: 8.2, h: 1.3, y: 0.3 },
+  { d: 4.6, h: 0.6, y: 0.2 },
+  { d: 4.1, h: 0.3, y: -0.3 },
+  { d: 4.4, h: 0.5, y: -0.1 },
+  { d: 6.6, h: 2.1, y: -0.5 },
 ];
+
+const colours = STOPS.map((s) => [new THREE.Color(s.sword[0]), new THREE.Color(s.sword[1])] as const);
+const openingColours = [new THREE.Color(OPENING_SWORD[0]), new THREE.Color(OPENING_SWORD[1])] as const;
 
 function exitU(k: number) {
   return STATION_U[k] + du(PASS + DRIFT);
 }
 
-/** Where the line's head is, as arc-length position, for scroll p. */
-function headAt(p: number) {
+/** Where the sword's tip is, as arc-length position, for scroll p. */
+function tipAt(p: number) {
   const w = where(p);
   if (w.i < 0) return OPEN_U * inOut(clamp01((w.s - 0.25) / 0.75));
   const k = w.i;
@@ -68,29 +79,94 @@ function headAt(p: number) {
   return U + du(PASS) + du(DRIFT) * outQ(w.s);
 }
 
-function mixGrade(a: Grade, b: Grade, t: number, out: Record<string, THREE.Color | THREE.Vector3>) {
-  (out.fog as THREE.Color).set(a.fog).lerp(new THREE.Color(b.fog), t);
-  (out.key as THREE.Color).set(a.key).lerp(new THREE.Color(b.key), t);
-  (out.sky as THREE.Color).set(a.sky).lerp(new THREE.Color(b.sky), t);
-  (out.ground as THREE.Color).set(a.ground).lerp(new THREE.Color(b.ground), t);
-  (out.shadows as THREE.Vector3).fromArray(a.shadows).lerp(new THREE.Vector3().fromArray(b.shadows), t);
-  (out.highlights as THREE.Vector3).fromArray(a.highlights).lerp(new THREE.Vector3().fromArray(b.highlights), t);
+/** The roll of the blade's plane at path position u: each stop's cut angle, eased between. */
+function thetaAt(u: number) {
+  if (u <= STATION_U[0]) return STOPS[0].theta;
+  for (let k = 0; k < N - 1; k++) {
+    const a = STATION_U[k];
+    const b = STATION_U[k + 1];
+    if (u <= b) return STOPS[k].theta + (STOPS[k + 1].theta - STOPS[k].theta) * smooth(clamp01((u - a) / (b - a) * 1.6 - 0.3));
+  }
+  return 0;
+}
+
+/** Which stop's light the sword carries at u, as a blend. */
+function colourAt(u: number, a: THREE.Color, b: THREE.Color) {
+  let lo = openingColours;
+  let hi = colours[0];
+  let t = clamp01(u / STATION_U[0]);
+  for (let k = 0; k < N; k++) {
+    if (u >= STATION_U[k]) {
+      lo = colours[k];
+      hi = colours[Math.min(N - 1, k + 1)];
+      const end = k + 1 < N ? STATION_U[k + 1] : 1;
+      t = clamp01((u - STATION_U[k]) / Math.max(1e-6, end - STATION_U[k]));
+    }
+  }
+  // Hold the stop's colour through and after its cut; change late in the flight on.
+  const m = smooth(clamp01((t - 0.55) / 0.35));
+  a.copy(lo[0]).lerp(hi[0], m);
+  b.copy(lo[1]).lerp(hi[1], m);
+}
+
+const _t = new THREE.Vector3();
+const _s = new THREE.Vector3();
+const _d = new THREE.Vector3();
+/** The sword's frame at u: X along the flight, Y in the cut's plane, Z across it. */
+function basisAt(u: number, X: THREE.Vector3, Y: THREE.Vector3, Z: THREE.Vector3) {
+  PATH.getTangentAt(u, _t);
+  X.copy(_t).normalize();
+  _s.crossVectors(X, UP);
+  if (_s.lengthSq() < 1e-4) _s.set(1, 0, 0);
+  _s.normalize();
+  const th = thetaAt(u);
+  _d.copy(UP).multiplyScalar(Math.cos(th)).addScaledVector(_s, Math.sin(th));
+  Y.copy(_d).addScaledVector(X, -_d.dot(X)).normalize();
+  Z.crossVectors(X, Y).normalize();
+}
+
+function mixGrade(a: Grade, b: Grade, t: number, g: Record<string, THREE.Color | THREE.Vector3>) {
+  (g.fog as THREE.Color).set(a.fog).lerp(new THREE.Color(b.fog), t);
+  (g.key as THREE.Color).set(a.key).lerp(new THREE.Color(b.key), t);
+  (g.sky as THREE.Color).set(a.sky).lerp(new THREE.Color(b.sky), t);
+  (g.ground as THREE.Color).set(a.ground).lerp(new THREE.Color(b.ground), t);
+  (g.shadows as THREE.Vector3).fromArray(a.shadows).lerp(new THREE.Vector3().fromArray(b.shadows), t);
+  (g.highlights as THREE.Vector3).fromArray(a.highlights).lerp(new THREE.Vector3().fromArray(b.highlights), t);
 }
 
 function Director({ isLite }: { isLite: boolean }) {
   const { camera, scene, gl, invalidate, size } = useThree();
   const dof = useRef<DepthOfFieldEffect>(null);
   const grade = useMemo(() => new GradeEffect(), []);
-
   const glow = useMemo(() => glowTexture(), []);
-  const line = useMemo(() => makeLine(LINE, isLite), [isLite]);
-  const rocks = useMemo(() => makeRocks(isLite), [isLite]);
-  const dust = useMemo(() => makeDust(isLite, glow), [isLite, glow]);
   const ground = useMemo(() => makeGround(isLite), [isLite]);
-  const horizon = useMemo(() => makeHorizon(), []);
+  const mist = useMemo(() => makeMist(isLite), [isLite]);
+  const ridges = useMemo(() => makeRidges(), []);
+  const shafts = useMemo(() => makeShafts(STOPS.map((s) => new THREE.Color(s.grade.key).lerp(new THREE.Color(s.sword[0]), 0.35))), []);
+  const embers = useMemo(() => makeEmbers(isLite, glow, (u, out) => {
+    const b = new THREE.Color();
+    colourAt(u, out, b);
+    return out;
+  }), [isLite, glow]);
+  const motes = useMemo(() => makeMotes(isLite, glow), [isLite, glow]);
   const theCard = useMemo(() => card(photo("portrait")), []);
+  const katana = useMemo(() => makeKatana(), []);
+  const trail = useMemo(() => makeTrail(isLite ? 40 : 56), [isLite]);
+  const glint = useMemo(
+    () => new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: new THREE.Color(1.6, 1.45, 1.25), blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })),
+    [glow]
+  );
+  // A ripple of light on the ground where the sword plants itself.
+  const ripple = useMemo(() => {
+    const m = new THREE.Mesh(
+      new THREE.RingGeometry(0.9, 1, 96),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 1.7, 1.0), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })
+    );
+    m.rotation.x = -Math.PI / 2;
+    m.position.copy(STATIONS[6]).setY(GROUND_Y + 0.02);
+    return m;
+  }, []);
 
-  // The pieces, placed at their stations and cut along the line.
   const stage = useMemo(() => {
     const builders: (() => Piece)[] = [
       arch,
@@ -109,30 +185,27 @@ function Director({ isLite }: { isLite: boolean }) {
       src.position.copy(S);
       src.rotation.y = Math.atan2(t.x, t.z);
       src.updateMatrixWorld(true);
-      const T = t.clone().normalize();
-      const side = new THREE.Vector3().crossVectors(T, UP).normalize();
-      const th = STOPS[k].theta;
-      const D = UP.clone().multiplyScalar(Math.cos(th)).addScaledVector(side, Math.sin(th));
-      const n = new THREE.Vector3().crossVectors(T, D).normalize();
-      const cut: Cut = makeCut(src, n, S, LINE);
+      const X = new THREE.Vector3();
+      const Y = new THREE.Vector3();
+      const Z = new THREE.Vector3();
+      basisAt(STATION_U[k], X, Y, Z);
+      // The cut is the blade's own plane as it passes.
+      const cut: Cut = makeCut(src, Z, S, colours[k][0]);
       piece.lights.forEach((l) => {
         l.position.applyMatrix4(src.matrixWorld);
         if ((l as THREE.SpotLight).isSpotLight) {
-          const sl = l as THREE.SpotLight;
-          sl.target.position.copy(S);
-          cut.root.add(sl.target);
+          (l as THREE.SpotLight).target.position.copy(S);
+          cut.root.add((l as THREE.SpotLight).target);
         }
         cut.root.add(l);
       });
-      const anchors = piece.anchors.map((a) => a.clone().applyMatrix4(src.matrixWorld));
-      const spark = sparks(S, new THREE.Color(1, 0.35, 0.2), glow);
+      const spark = sparks(S, colours[k][1].clone().lerp(new THREE.Color("#ffffff"), 0.3), glow);
       cut.root.add(spark.points);
       const names = new Map<string, THREE.Object3D[]>();
       cut.root.traverse((o) => {
-        if (!o.name) return;
-        names.set(o.name, [...(names.get(o.name) ?? []), o]);
+        if (o.name) names.set(o.name, [...(names.get(o.name) ?? []), o]);
       });
-      return { piece, cut, anchors, spark, T, find: (name: string) => names.get(name) ?? [] };
+      return { piece, cut, spark, T: t.clone().normalize(), find: (name: string) => names.get(name) ?? [] };
     });
   }, [glow]);
 
@@ -141,76 +214,82 @@ function Director({ isLite }: { isLite: boolean }) {
     const pm = new THREE.PMREMGenerator(gl);
     const env = pm.fromScene(new RoomEnvironment(), 0.04).texture;
     scene.environment = env;
-    scene.environmentIntensity = 0.22;
-    scene.fog = new THREE.FogExp2("#07060a", 0.034);
-    scene.background = new THREE.Color("#07060a");
+    scene.environmentIntensity = 0.3;
+    scene.fog = new THREE.FogExp2("#0b0a09", 0.04);
+    scene.background = new THREE.Color("#0b0a09");
     pj.wake = invalidate;
     invalidate();
     return () => {
       pj.wake = null;
       env.dispose();
       pm.dispose();
-      line.dispose();
-      rocks.dispose();
-      dust.dispose();
-      ground.dispose();
-      horizon.dispose();
-      theCard.dispose();
+      [ground, mist, ridges, shafts, embers, motes, theCard, katana, trail].forEach((x) => x.dispose());
       glow.dispose();
     };
-  }, [gl, scene, invalidate, line, rocks, dust, ground, horizon, theCard, glow]);
+  }, [gl, scene, invalidate, ground, mist, ridges, shafts, embers, motes, theCard, katana, trail, glow]);
 
   const hemi = useRef<THREE.HemisphereLight>(null);
   const key = useRef<THREE.DirectionalLight>(null);
-  const headLight = useRef<THREE.PointLight>(null);
-  const headSprite = useRef<THREE.Sprite>(null);
+  const bladeLight = useRef<THREE.PointLight>(null);
+  const finaleLight = useRef<THREE.SpotLight>(null);
+  useEffect(() => {
+    const l = finaleLight.current;
+    if (!l) return;
+    l.target.position.copy(STATIONS[6]).setY(GROUND_Y + 1);
+    scene.add(l.target);
+    return () => void scene.remove(l.target);
+  }, [scene]);
 
   const s = useMemo(
     () => ({
       p: -1,
-      g: {
-        fog: new THREE.Color(),
-        key: new THREE.Color(),
-        sky: new THREE.Color(),
-        ground: new THREE.Color(),
-        shadows: new THREE.Vector3(),
-        highlights: new THREE.Vector3(),
-      },
-      head: new THREE.Vector3(),
+      g: { fog: new THREE.Color(), key: new THREE.Color(), sky: new THREE.Color(), ground: new THREE.Color(), shadows: new THREE.Vector3(), highlights: new THREE.Vector3() },
+      tip: new THREE.Vector3(),
+      X: new THREE.Vector3(),
+      Y: new THREE.Vector3(),
+      Z: new THREE.Vector3(),
       a: new THREE.Vector3(),
       b: new THREE.Vector3(),
-      t: new THREE.Vector3(),
-      n: new THREE.Vector3(),
+      c: new THREE.Vector3(),
       cam: new THREE.Vector3(),
       look: new THREE.Vector3(),
       cam2: new THREE.Vector3(),
       look2: new THREE.Vector3(),
       focus: new THREE.Vector3(),
       v: new THREE.Vector3(),
+      m: new THREE.Matrix4(),
       q: new THREE.Quaternion(),
-      // DOM caches, so the page is only touched when something changes.
-      dom: { counter: -1, toc: -1, prog: -1, panel: STOPS.map(() => -1), page: STOPS.map(() => -1), label: LABELS.map(() => "") },
+      q2: new THREE.Quaternion(),
+      ca: new THREE.Color(),
+      mistC: new THREE.Color(),
+      ta: new THREE.Vector3(),
+      tb: new THREE.Vector3(),
+      tc: new THREE.Vector3(),
+      td: new THREE.Vector3(),
+      lat: new THREE.Vector3(),
+      cb: new THREE.Color(),
+      dom: { chapter: -1, fill: STOPS.map(() => -1), panel: STOPS.map(() => -1), page: STOPS.map(() => -1), title: -9, titleO: -1, intro: -1 },
     }),
     []
   );
 
-  /** Riding beside the line, a little behind its head. */
+  /** Riding close beside the blade, a little behind its guard. */
   const chase = (u: number, side: number, cam: THREE.Vector3, look: THREE.Vector3) => {
-    const back = Math.max(0, u - du(3.3));
-    PATH.getPointAt(back, s.a);
-    PATH.getTangentAt(back, s.t);
-    s.n.crossVectors(s.t, UP).normalize();
-    cam.copy(s.a).addScaledVector(s.n, side * 0.62).addScaledVector(UP, 0.3);
-    PATH.getPointAt(Math.min(1, u + du(2.8)), look);
+    PATH.getPointAt(u, s.c);
+    basisAt(u, s.a, s.v, s.b);
+    const lat = s.lat.crossVectors(s.a, UP);
+    if (lat.lengthSq() < 1e-4) lat.set(1, 0, 0);
+    lat.normalize();
+    cam.copy(s.c).addScaledVector(s.a, -TIP_W - 1.6).addScaledVector(lat, side * 0.85).addScaledVector(UP, 0.42);
+    look.copy(s.c).addScaledVector(s.a, 2.6);
   };
   /** Holding on piece k, swung round it as the hold goes on. */
   const holdPose = (k: number, h: number, side: number, cam: THREE.Vector3, look: THREE.Vector3) => {
     const f = FRAME[k];
     const S = STATIONS[k];
-    const T = stage[k].T;
-    const a = side * (0.5 + 0.38 * h);
-    s.v.copy(T).negate().applyAxisAngle(UP, a);
-    cam.copy(S).addScaledVector(s.v, f.d * (1 - 0.06 * h)).addScaledVector(UP, f.h);
+    const a = side * (0.55 + 0.4 * h);
+    s.v.copy(stage[k].T).negate().applyAxisAngle(UP, a);
+    cam.copy(S).addScaledVector(s.v, f.d * (1 - 0.07 * h)).addScaledVector(UP, f.h);
     look.copy(S).addScaledVector(UP, f.y);
   };
   /** The card, filling the frame. */
@@ -218,15 +297,20 @@ function Director({ isLite }: { isLite: boolean }) {
     const fov = THREE.MathUtils.degToRad((camera as THREE.PerspectiveCamera).fov);
     const aspect = size.width / Math.max(1, size.height);
     const wide = aspect > 1.15;
-    const dh = (CARD.h / (wide ? 0.7 : 0.66)) / (2 * Math.tan(fov / 2));
-    const dw = (CARD.w / 0.84) / (2 * Math.tan(fov / 2) * aspect);
+    // Short windows: a smaller card, so the intro under it stays clear.
+    const frac = size.height < 760 ? 0.48 : wide ? 0.58 : 0.56;
+    const dh = CARD.h / frac / (2 * Math.tan(fov / 2));
+    const dw = CARD.w / 0.82 / (2 * Math.tan(fov / 2) * aspect);
     const d = Math.max(dh, dw);
-    // Wide: the card sits right of centre, clear of the statement bottom-left.
-    // Tall: it rises, clear of the statement under it.
-    const shiftX = wide ? -Math.min(1.6, d * Math.tan(fov / 2) * aspect * 0.32) : 0;
-    const shiftY = wide ? -0.12 : -0.62;
-    cam.set(shiftX, shiftY, d);
-    look.set(shiftX, shiftY, 0);
+    const shiftY = wide ? (size.height < 760 ? -0.75 : -0.5) : -0.85;
+    cam.set(0, shiftY, d);
+    look.set(0, shiftY, 0);
+  };
+  /** The finale: low, in front of the planted sword. */
+  const plantPose = (h: number, cam: THREE.Vector3, look: THREE.Vector3) => {
+    const C = STATIONS[6];
+    cam.copy(C).add(s.v.set(1.6 - 0.6 * h, 1.1, 5.4 - 0.8 * h));
+    look.copy(C).add(s.v.set(0, 1.25, 0));
   };
 
   useFrame((state, delta) => {
@@ -240,166 +324,215 @@ function Director({ isLite }: { isLite: boolean }) {
     const w = where(p);
     const k = w.i;
 
-    // The line.
-    const head = headAt(p);
-    line.set(head, time);
-    PATH.getPointAt(head, s.head);
-    if (headLight.current) {
-      headLight.current.position.copy(s.head);
-      headLight.current.intensity = head > 0.0005 ? 7 : 0;
+    // ── the sword ─────────────────────────────────────────────────────────
+    const u = tipAt(p);
+    PATH.getPointAt(u, s.tip);
+    basisAt(u, s.X, s.Y, s.Z);
+    // Each cut is a slash in the blade's own plane, pivoting about the grip.
+    let swing = 0;
+    if (k >= 0 && k < N - 1 && w.phase === "cut") swing = Math.sin(Math.PI * clamp01((w.s - 0.5) / 0.4)) * -0.7 + (w.s > 0.5 ? 0.25 * smooth((w.s - 0.5) / 0.5) : 0);
+    // At rest it breathes.
+    const breathe = Math.sin(time * 0.9) * 0.03;
+    s.m.makeBasis(s.X, s.Y, s.Z);
+    s.q.setFromRotationMatrix(s.m);
+    s.q2.setFromAxisAngle(ZAXIS, swing + breathe);
+    s.q.multiply(s.q2);
+    const kg = katana.group;
+    kg.quaternion.copy(s.q);
+    kg.scale.setScalar(SCALE);
+    // Placed so the tip is on the path.
+    s.a.set(TIP_W, 0, 0).applyQuaternion(s.q);
+    kg.position.copy(s.tip).sub(s.a);
+    kg.position.y += Math.sin(time * 1.1) * 0.03;
+    const show = k < 0 ? smooth(clamp01((w.s - 0.18) / 0.4)) : 1;
+    katana.setOpacity(show);
+    if (bladeLight.current) {
+      bladeLight.current.position.copy(kg.position).addScaledVector(s.a, 0.6);
+      colourAt(u, s.ca, s.cb);
+      bladeLight.current.color.copy(s.ca);
+      bladeLight.current.intensity = 5 * show;
     }
-    if (headSprite.current) {
-      headSprite.current.position.copy(s.head);
-      const pulse = 1 + Math.sin(time * 3.1) * 0.08;
-      headSprite.current.scale.setScalar(head > 0.0005 ? 0.34 * pulse : 0);
-    }
+    glint.position.copy(s.tip);
+    glint.scale.setScalar(show * (0.16 + 0.03 * Math.sin(time * 3)));
 
-    // The pieces: whole until the head passes, then parting along the line.
+    // The trail: where the blade's outer half has been.
+    colourAt(u, s.ca, s.cb);
+    const tn = trail.samples;
+    const back = du(5.5);
+    for (let i = 0; i < tn; i++) {
+      const ui = Math.max(0, u - (back * i) / (tn - 1));
+      // A ribbon in the blade's own plane, along the edge's line of flight:
+      // widest just behind the tip, narrowing as it ages.
+      PATH.getPointAt(ui, s.ta);
+      basisAt(ui, s.tb, s.tc, s.td);
+      const wv = 0.16 * (1 - (0.7 * i) / tn);
+      s.tb.copy(s.ta).addScaledVector(s.tc, -wv);
+      s.td.copy(s.ta).addScaledVector(s.tc, wv * 0.25);
+      trail.set(i, s.tb, s.td);
+    }
+    trail.commit(s.ca, s.cb, show * (u > 0.0005 ? 1 : 0));
+
+    // ── the pieces ────────────────────────────────────────────────────────
     stage.forEach((st, j) => {
       const U = STATION_U[j];
-      const past = clamp01((head - U) / du(PASS));
+      const past = clamp01((u - U) / du(PASS));
       let open = 0;
-      let glowAmt = 0;
-      if (head > U) {
+      let hot = 0;
+      if (u > U) {
         const hold = j === k && w.phase === "hold" ? w.s : j < k || (j === k && w.phase !== "cut") ? 1 : 0;
-        open = 0.32 * smooth(past) + 0.42 * outQ(hold) + (past > 0 ? Math.sin(time * 0.7 + j) * 0.025 : 0);
-        glowAmt = 2.2 * (1 - 0.65 * smooth(hold)) * smooth(past);
+        open = 0.3 * smooth(past) + 0.4 * outQ(hold) + Math.sin(time * 0.6 + j) * 0.02;
+        hot = 2.4 * (1 - 0.6 * smooth(hold)) * smooth(past);
       }
-      st.cut.set(open, glowAmt);
-      st.spark.set(head > U ? clamp01((head - U) / du(PASS * 1.4)) : 0);
+      st.cut.set(open, hot);
+      st.spark.set(u > U ? clamp01((u - U) / du(PASS * 1.5)) : 0);
       st.piece.tick?.(time, st.find);
     });
 
-    rocks.update(time);
-    (dust.mat.uniforms.uTime as { value: number }).value = time;
-    ground.time.value = time;
+    // The finale's ripple.
+    const fin = k === N - 1 ? (w.phase === "hold" ? w.s : w.phase === "cut" ? smooth(clamp01((w.s - 0.85) / 0.15)) * 0.05 : 0) : 0;
+    if (finaleLight.current) finaleLight.current.intensity = k === N - 1 ? 60 * (w.phase === "travel" ? 0 : w.phase === "cut" ? smooth(w.s) : 1) : 0;
+    const rip = (fin * 1.6 + time * 0.25) % 1;
+    ripple.scale.setScalar(0.4 + rip * 3.5);
+    (ripple.material as THREE.MeshBasicMaterial).opacity = fin > 0 ? (1 - rip) * 0.6 : 0;
 
-    // The camera.
+    // ── the world's life ──────────────────────────────────────────────────
+    (embers.mat.uniforms.uTime as { value: number }).value = time;
+    (motes.mat.uniforms.uTime as { value: number }).value = time;
+    shafts.set(time, (i) => 0.35 + 0.65 * Math.max(shown(i, p), i === 6 && k === 6 ? 1 : 0));
+
+    // ── the camera ────────────────────────────────────────────────────────
     const sideOf = (i: number) => (i % 2 === 0 ? 1 : -1);
     if (k < 0) {
       cardPose(s.cam, s.look);
-      chase(head, 1, s.cam2, s.look2);
+      chase(u, 1, s.cam2, s.look2);
       const m = inOut(clamp01((w.s - 0.3) / 0.7));
       s.cam.lerp(s.cam2, m);
       s.look.lerp(s.look2, m);
-    } else if (k === N - 1) {
-      chase(head, sideOf(k), s.cam, s.look);
-      const C = STATIONS[k];
-      s.cam2.copy(C).add(s.v.set(0, 0.4, RING_R * 3.4));
-      s.look2.copy(C);
-      if (w.phase === "travel" && k > 0) {
-        holdPose(k - 1, 1, sideOf(k - 1), s.a, s.b);
-        const m = inOut(clamp01(w.s / 0.35));
-        s.cam.lerpVectors(s.a, s.cam, m);
-        s.look.lerpVectors(s.b, s.look, m);
-      }
-      const m = w.phase === "travel" ? 0 : w.phase === "cut" ? inOut(clamp01(w.s / 0.6)) : 1;
-      s.cam.lerp(s.cam2, m);
-      s.look.lerp(s.look2, m);
-      if (w.phase === "hold") s.cam.z -= w.s * 1.2;
     } else {
-      chase(head, sideOf(k), s.cam, s.look);
-      // Leaving the previous piece: swing out of its framing.
+      chase(u, sideOf(k), s.cam, s.look);
       if (w.phase === "travel" && k > 0) {
         holdPose(k - 1, 1, sideOf(k - 1), s.a, s.b);
         const m = inOut(clamp01(w.s / 0.38));
         s.cam.lerpVectors(s.a, s.cam, m);
         s.look.lerpVectors(s.b, s.look, m);
       }
-      // Late in the approach, the eye goes to the piece.
-      if (w.phase === "travel" && w.s > 0.55) s.look.lerp(s.v.copy(STATIONS[k]).addScaledVector(UP, FRAME[k].y), 0.55 * smooth((w.s - 0.55) / 0.45));
-      if (w.phase !== "travel") {
-        if (w.phase === "cut") s.look.lerp(s.v.copy(STATIONS[k]).addScaledVector(UP, FRAME[k].y), 0.55);
-        holdPose(k, w.phase === "hold" ? w.s : 0, sideOf(k), s.cam2, s.look2);
-        const m = w.phase === "cut" ? inOut(clamp01((w.s - 0.42) / 0.58)) : 1;
+      if (k === N - 1) {
+        plantPose(w.phase === "hold" ? w.s : 0, s.cam2, s.look2);
+        const m = w.phase === "travel" ? 0 : w.phase === "cut" ? inOut(clamp01((w.s - 0.15) / 0.75)) : 1;
         s.cam.lerp(s.cam2, m);
         s.look.lerp(s.look2, m);
+      } else {
+        // A close pass: late in the approach the camera tucks in by the blade, then turns to the piece.
+        if (w.phase === "travel" && w.s > 0.55) s.look.lerp(s.v.copy(STATIONS[k]).addScaledVector(UP, FRAME[k].y), 0.5 * smooth((w.s - 0.55) / 0.45));
+        if (w.phase !== "travel") {
+          if (w.phase === "cut") s.look.lerp(s.v.copy(STATIONS[k]).addScaledVector(UP, FRAME[k].y), 0.55);
+          holdPose(k, w.phase === "hold" ? w.s : 0, sideOf(k), s.cam2, s.look2);
+          const m = w.phase === "cut" ? inOut(clamp01((w.s - 0.45) / 0.55)) : 1;
+          s.cam.lerp(s.cam2, m);
+          s.look.lerp(s.look2, m);
+        }
       }
     }
-    // Handheld: the camera is never perfectly still.
-    s.cam.x += Math.sin(time * 0.53) * 0.045 + Math.sin(time * 1.31) * 0.01;
-    s.cam.y += Math.sin(time * 0.41 + 1.3) * 0.035;
-    s.cam.z += Math.sin(time * 0.29) * 0.03;
-    s.look.x += Math.sin(time * 0.37) * 0.05;
-    s.look.y += Math.cos(time * 0.31) * 0.04;
+    // Never quite still: a weighty, handheld drift.
+    s.cam.x += Math.sin(time * 0.47) * 0.05 + Math.sin(time * 1.21) * 0.008;
+    s.cam.y += Math.sin(time * 0.39 + 1.3) * 0.04;
+    s.cam.z += Math.sin(time * 0.27) * 0.035;
+    s.look.x += Math.sin(time * 0.33) * 0.05;
+    s.look.y += Math.cos(time * 0.29) * 0.04;
+    s.cam.y = Math.max(s.cam.y, GROUND_Y + 0.35);
     camera.position.copy(s.cam);
     camera.lookAt(s.look);
 
-    // The card: floating, until the line is well under way.
+    // The card floats until the sword is well away.
     const cg = theCard.group;
-    cg.visible = p < 0.25;
-    cg.rotation.y = Math.sin(time * 0.4) * 0.12 - (k < 0 ? 0.25 * smooth(clamp01((w.s - 0.2) / 0.8)) : 0.25);
-    cg.rotation.x = Math.sin(time * 0.33) * 0.05;
+    cg.visible = p < 0.2;
+    cg.rotation.y = Math.sin(time * 0.4) * 0.1 - (k < 0 ? 0.3 * smooth(clamp01((w.s - 0.2) / 0.8)) : 0.3);
+    cg.rotation.x = Math.sin(time * 0.33) * 0.04;
     cg.position.y = Math.sin(time * 0.7) * 0.05;
 
-    // The grade: each stop's own, blended across the flight into it.
+    // ── grade: each stop's own colours, blended across the flight into it ─
     const ga = k <= 0 ? OPENING_GRADE : STOPS[k - 1].grade;
     const gb = k < 0 ? OPENING_GRADE : STOPS[k].grade;
-    const gt = k < 0 ? 0 : w.phase === "travel" ? smooth(clamp01((w.s - 0.12) / 0.7)) : 1;
+    const gt = k < 0 ? 0 : w.phase === "travel" ? smooth(clamp01((w.s - 0.15) / 0.7)) : 1;
     mixGrade(ga, gb, gt, s.g as unknown as Record<string, THREE.Color | THREE.Vector3>);
     (scene.background as THREE.Color).copy(s.g.fog);
     (scene.fog as THREE.FogExp2).color.copy(s.g.fog);
-    (scene.fog as THREE.FogExp2).density = k < 0 ? 0.02 : 0.034;
+    (scene.fog as THREE.FogExp2).density = k < 0 ? 0.025 : 0.042;
+    mist.set(time, s.mistC.copy(s.g.sky).lerp(WHITE, 0.12));
     grade.shadows.copy(s.g.shadows);
     grade.highlights.copy(s.g.highlights);
-    grade.saturation = 1.08;
-    grade.contrast = 0.22;
+    grade.saturation = 1.06;
+    grade.contrast = 0.2;
     if (hemi.current) {
       hemi.current.color.copy(s.g.sky);
       hemi.current.groundColor.copy(s.g.ground);
     }
     if (key.current) {
       key.current.color.copy(s.g.key);
-      key.current.position.copy(s.cam).add(s.v.set(-4, 6, 3));
+      key.current.position.copy(s.cam).add(s.v.set(-5, 7, 2));
       key.current.target.position.copy(s.look);
       key.current.target.updateMatrixWorld();
     }
 
-    // Focus: the card, the head, or the piece.
+    // Focus: the card, the blade, then the piece.
     if (dof.current) {
-      if (k < 0) s.focus.set(0, 0, 0).lerp(s.head, smooth(clamp01((w.s - 0.4) / 0.6)));
-      else if (k === N - 1 && w.phase !== "travel") s.focus.copy(STATIONS[k]);
-      else if (w.phase === "travel" && w.s < 0.6) s.focus.copy(s.head);
-      else s.focus.copy(STATIONS[Math.max(0, k)]).addScaledVector(UP, FRAME[Math.min(k, 5)]?.y ?? 0);
+      s.a.set(TIP_W * 0.5, 0, 0).applyQuaternion(s.q);
+      const blade = s.b.copy(kg.position).add(s.a);
+      if (k < 0) s.focus.set(0, 0, 0).lerp(blade, smooth(clamp01((w.s - 0.45) / 0.55)));
+      else if (k === N - 1) s.focus.copy(blade).lerp(s.v.copy(STATIONS[6]).setY(GROUND_Y + 1.2), w.phase === "travel" ? 0 : 1);
+      else if (w.phase === "travel") s.focus.copy(blade).lerp(STATIONS[k], smooth(clamp01((w.s - 0.62) / 0.38)));
+      else s.focus.copy(STATIONS[k]).addScaledVector(UP, FRAME[k].y);
       dof.current.target?.copy(s.focus);
     }
 
     // ── the overlays ──────────────────────────────────────────────────────
     const d = s.dom;
-    const now = k < 0 ? 0 : k + 1;
-    if (d.counter !== now && pj.counter) {
-      d.counter = now;
-      (pj.counter.firstElementChild as HTMLElement).textContent = String(now).padStart(2, "0");
-    }
-    if (d.toc !== now) {
-      d.toc = now;
-      pj.toc.forEach((el, i) => el?.classList.toggle("is-now", i === now - 1));
-    }
-    const prog = Math.round(p * 1000);
-    if (d.prog !== prog && pj.progress) {
-      d.prog = prog;
-      pj.progress.style.transform = `scaleY(${p.toFixed(3)})`;
-    }
-    // Statement: the opening's line, then each stop's, nothing in between.
-    let st = -2;
-    if (k < 0 || (k === 0 && w.phase === "travel" && w.s < 0.5)) st = -1;
-    else {
-      let best = -1;
-      let bo = 0;
-      for (let j = 0; j < N; j++) {
-        const o = shown(j, p);
-        if (o > bo) {
-          bo = o;
-          best = j;
-        }
+    if (pj.intro) {
+      const io = k < 0 ? 1 - smooth(clamp01(w.s / 0.35)) : 0;
+      const q = Math.round(io * 100);
+      if (d.intro !== q) {
+        d.intro = q;
+        pj.intro.style.opacity = String(io);
+        pj.intro.style.visibility = io > 0.01 ? "visible" : "hidden";
       }
-      if (bo > 0.4) st = best;
     }
-    if (st !== pj.statement) {
-      pj.statement = st;
-      pj.onStatement?.(st);
+    const now = k;
+    if (d.chapter !== now) {
+      d.chapter = now;
+      pj.chapters.forEach((el, i) => el?.classList.toggle("is-now", i === now));
     }
-    // Panels, and their pages.
+    for (let j = 0; j < N; j++) {
+      const [a, b] = span(j);
+      const f = clamp01((p - a) / (b - a));
+      const q = Math.round(f * 200);
+      if (d.fill[j] !== q && pj.fills[j]) {
+        d.fill[j] = q;
+        pj.fills[j]!.style.transform = `scaleX(${f.toFixed(3)})`;
+      }
+    }
+    // The title card: lands with the cut, gives way to the panel.
+    let tk = -1;
+    let to = 0;
+    if (k >= 0) {
+      const U = STATION_U[k];
+      const landed = k === N - 1 ? (w.phase === "cut" ? smooth(clamp01((w.s - 0.7) / 0.3)) : w.phase === "hold" ? 1 : 0) : clamp01((u - U) / du(PASS * 0.6));
+      const leave = w.phase === "hold" ? smooth(clamp01((w.s - 0.12) / 0.3)) : 0;
+      to = smooth(landed) * (1 - leave);
+      tk = k;
+    }
+    if (d.title !== tk && pj.title && tk >= 0) {
+      d.title = tk;
+      if (pj.titleText) pj.titleText.textContent = STOPS[tk].label;
+      if (pj.titleIndex) pj.titleIndex.textContent = String(tk + 1).padStart(2, "0");
+      pj.title.style.setProperty("--c", STOPS[tk].sword[0]);
+    }
+    const tq = Math.round(to * 100);
+    if (d.titleO !== tq && pj.title) {
+      d.titleO = tq;
+      pj.title.style.opacity = String(to);
+      pj.title.style.transform = `translate(-50%, ${((1 - to) * 10).toFixed(1)}px) scale(${(0.98 + 0.02 * to).toFixed(3)})`;
+      pj.title.style.letterSpacing = `${(0.32 - 0.14 * to).toFixed(3)}em`;
+    }
     for (let j = 0; j < N; j++) {
       const el = pj.panels[j];
       if (!el) continue;
@@ -426,60 +559,36 @@ function Director({ isLite }: { isLite: boolean }) {
         if (num) num.textContent = n > 1 ? `${pg + 1} / ${n}` : "";
       }
     }
-    // Labels pinned to the pieces.
-    const perStop = new Map<number, number>();
-    LABELS.forEach((lab, li) => {
-      const el = pj.labels[li];
-      if (!el) return;
-      const idx = perStop.get(lab.stop) ?? 0;
-      perStop.set(lab.stop, idx + 1);
-      const anchor = lab.stop < 6 ? stage[lab.stop].anchors[idx] : s.v.copy(STATIONS[6]).addScaledVector(UP, RING_R);
-      let o = shown(lab.stop, p);
-      let out = "";
-      if (anchor && o > 0.02) {
-        s.a.copy(anchor).project(camera);
-        if (s.a.z < 1 && Math.abs(s.a.x) < 0.96 && Math.abs(s.a.y) < 0.92) {
-          const x = (s.a.x * 0.5 + 0.5) * size.width;
-          const y = (-s.a.y * 0.5 + 0.5) * size.height;
-          out = `translate(${x.toFixed(0)}px, ${y.toFixed(0)}px)`;
-        } else o = 0;
-      } else o = 0;
-      const key2 = `${out}|${Math.round(o * 50)}`;
-      if (d.label[li] !== key2) {
-        d.label[li] = key2;
-        el.style.opacity = String(o);
-        if (out) el.style.transform = out;
-      }
-    });
   });
 
   return (
     <>
-      <hemisphereLight ref={hemi} args={["#3b3550", "#0b0a0c", 0.55]} />
-      <directionalLight ref={key} intensity={1.5} position={[-4, 6, 6]} />
-      <pointLight ref={headLight} color={LINE} intensity={7} distance={7} decay={1.6} />
-      <sprite ref={headSprite}>
-        <spriteMaterial map={glow} color={new THREE.Color(1.8, 0.4, 0.3)} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
-      </sprite>
-      <primitive object={line.group} />
-      {rocks.meshes.map((m, i) => (
-        <primitive key={i} object={m} />
-      ))}
-      <primitive object={dust.points} />
+      <hemisphereLight ref={hemi} args={["#3a332a", "#0a0908", 0.5]} />
+      <directionalLight ref={key} intensity={1.4} position={[-4, 6, 6]} />
+      <pointLight ref={bladeLight} intensity={5} distance={6} decay={1.6} />
+      <spotLight ref={finaleLight} color="#ffd9a0" intensity={0} distance={16} angle={0.32} penumbra={0.7} decay={1.2} position={[1.2, GROUND_Y + 9, -244]} />
+      <primitive object={katana.group} />
+      <primitive object={glint} />
+      <primitive object={trail.mesh} />
       <primitive object={ground.group} />
-      <primitive object={horizon.mesh} />
+      <primitive object={mist.group} />
+      <primitive object={ridges.group} />
+      <primitive object={shafts.group} />
+      <primitive object={embers.points} />
+      <primitive object={motes.points} />
+      <primitive object={ripple} />
       <primitive object={theCard.group} />
       {stage.map((st, i) => (
         <primitive key={i} object={st.cut.root} />
       ))}
       <EffectComposer multisampling={isLite ? 0 : 4} enableNormalPass={false}>
-        <Bloom mipmapBlur luminanceThreshold={0.62} luminanceSmoothing={0.25} intensity={1.35} radius={0.82} />
-        {isLite ? null : <DepthOfField ref={dof} target={[0, 0, 0]} worldFocusRange={2.6} focalLength={0.05} bokehScale={5.5} />}
+        <Bloom mipmapBlur luminanceThreshold={0.7} luminanceSmoothing={0.25} intensity={1.1} radius={0.78} />
+        {isLite ? null : <DepthOfField ref={dof} target={[0, 0, 0]} worldFocusRange={2.4} focalLength={0.05} bokehScale={6} />}
         <ToneMapping mode={ToneMappingMode.NEUTRAL} />
         <primitive object={grade} dispose={null} />
-        <ChromaticAberration radialModulation modulationOffset={0.3} offset={new THREE.Vector2(0.0011, 0.0006)} />
-        <Vignette offset={0.22} darkness={0.62} />
-        <Noise blendFunction={BlendFunction.SOFT_LIGHT} opacity={0.2} />
+        <ChromaticAberration radialModulation modulationOffset={0.35} offset={new THREE.Vector2(0.0007, 0.0004)} />
+        <Vignette offset={0.3} darkness={0.45} />
+        <Noise blendFunction={BlendFunction.SOFT_LIGHT} opacity={0.16} />
       </EffectComposer>
     </>
   );
@@ -510,7 +619,7 @@ export default function PScene() {
     <Canvas
       frameloop="demand"
       dpr={isLite ? [1, 1.25] : [1, 1.6]}
-      camera={{ fov: 38, near: 0.05, far: 160, position: [0, 0, 6] }}
+      camera={{ fov: 36, near: 0.05, far: 180, position: [0, 0, 6] }}
       gl={{ antialias: false, powerPreference: "high-performance", stencil: false }}
     >
       <Director isLite={isLite} />

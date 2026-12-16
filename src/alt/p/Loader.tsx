@@ -1,9 +1,9 @@
 /**
- * The loading screen: a blade being drawn. A faint scabbard line crosses the
- * dark; the blade, a hot red line, slides out along it from the guard as the
- * count climbs, a glint riding its tip. At 100 it flares, and the screen is
- * cut open along it: the top half lifts away, the bottom half drops, and the
- * card is behind.
+ * The loading screen: a katana drawn from its scabbard. A black lacquered
+ * scabbard lies across the dark with its gold-banded guard; the steel slides
+ * out along it as the count climbs, a glint running down the edge. At 100
+ * the edge catches the light, and the screen is cut open along it: the top
+ * half lifts away, the bottom half drops, and the card is behind.
  *
  * The count is real progress (fonts, the portrait, the scene's code), held to
  * a short minimum; a second visit in the same session gets a quick one.
@@ -96,9 +96,11 @@ export default function Loader({
       <div className="p-loader-name">Hemosoo Woo</div>
       <div className="p-blade" style={{ ["--v" as string]: v }}>
         <span className="p-scabbard" />
+        <span className="p-grip" />
         <span className="p-guard" />
-        <span className="p-steel" />
-        <span className="p-tip" />
+        <span className="p-steel">
+          <i />
+        </span>
       </div>
       <div className="p-loader-count">
         <span>{String(n).padStart(3, "0")}</span>

@@ -1,10 +1,9 @@
 /**
- * What each stop says. The statements are trimmed from the site's own
- * sentences (content/copy.ts); the panels carry the rest of the real copy,
+ * What each stop says: the site's real copy (content/copy.ts, profile.ts),
  * as a list of blocks the panel pages through so it never has to scroll.
  */
 import { Fragment, type ReactNode } from "react";
-import { AMAZON, CONTACT, EARLIER, INTRO, PHOTO_ALT, PROJECTS, type Work } from "../../content/copy";
+import { AMAZON, CONTACT, EARLIER, PHOTO_ALT, PROJECTS, type Work } from "../../content/copy";
 import { EDUCATION, PERSON, photo } from "../../content/profile";
 import { LINKS } from "../../data";
 
@@ -13,31 +12,6 @@ const list = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1)
 const RESULT = /(\d[\d,]*\+|\b1st\b|\b3rd\b|first developer)/gi;
 const emph = (text: string) =>
   text.split(RESULT).map((part, i) => (i % 2 ? <strong key={i}>{part}</strong> : <Fragment key={i}>{part}</Fragment>));
-
-/** The big line over the scene, per stop. All trimmed from the site's sentences. */
-export const OPENING_LINE = `Hemosoo Woo — ${INTRO.charAt(0).toLowerCase()}${INTRO.slice(1)}`;
-export const STATEMENTS = [
-  "Studying computer science at Penn.", // ABOUT: "I'm studying computer science at Penn"
-  "Three summers at Amazon.", // ABOUT: "I've spent the past three summers at Amazon"
-  "A 3D rehabilitation platform for patients with ataxia.", // EARLIER.work.what
-  "Outside of work, I sing a cappella.", // ABOUT[1]
-  "An unreasonable amount of time trying to dunk.", // ABOUT[1]
-  "And I play poker.", // ABOUT[1]: "play poker"
-  CONTACT.lead,
-];
-
-/** Small labels pinned to the set pieces. */
-export const LABELS: { stop: number; text: string }[] = [
-  { stop: 0, text: EDUCATION.school },
-  { stop: 1, text: `2024 · ${AMAZON.work.find((w) => w.year === "2024")!.name}` },
-  { stop: 1, text: `2025 · ${AMAZON.work.find((w) => w.year === "2025")!.name}` },
-  { stop: 1, text: `2026 · ${AMAZON.work.find((w) => w.year === "2026")!.name}` },
-  { stop: 2, text: `${EARLIER.work.name} · ${list(EARLIER.work.tools)}` },
-  { stop: 3, text: "A cappella" },
-  { stop: 4, text: "Dunk" },
-  { stop: 5, text: "No-limit Hold'em · five bots" },
-  { stop: 6, text: PERSON.email },
-];
 
 export interface PanelDef {
   title: string;

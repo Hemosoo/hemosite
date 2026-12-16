@@ -89,20 +89,28 @@ export function arch(): Piece {
   g.add(box(0.8, 0.22, 0.8, stone, 1.35, -1.8, 0));
   g.add(box(3.6, 0.46, 0.78, stone, 0, 2.2, 0));
   g.add(box(3.9, 0.12, 0.86, stone, 0, 2.48, 0));
-  const redMap = banner("PENN", "#990000");
-  const blueMap = banner("’27", "#011F5B");
-  const red = new THREE.MeshStandardMaterial({ map: redMap, emissiveMap: redMap, emissive: new THREE.Color("#ffffff"), emissiveIntensity: 0.35, roughness: 0.8, side: THREE.DoubleSide });
-  const blue = new THREE.MeshStandardMaterial({ map: blueMap, emissiveMap: blueMap, emissive: new THREE.Color("#ffffff"), emissiveIntensity: 0.45, roughness: 0.8, side: THREE.DoubleSide });
+  // Each banner is two single-sided faces back to back, so it reads the
+  // right way round from either side.
   const bannerGeo = new THREE.PlaneGeometry(0.62, 2.1, 1, 8);
   bannerGeo.translate(0, -1.05, 0);
-  const b1 = new THREE.Mesh(bannerGeo, red);
-  b1.position.set(0.72, 1.96, -0.44);
-  b1.rotation.y = Math.PI;
+  const makeBanner = (text: string, colour: string, glow: number) => {
+    const map = banner(text, colour);
+    const mat = new THREE.MeshStandardMaterial({ map, emissiveMap: map, emissive: new THREE.Color("#ffffff"), emissiveIntensity: glow, roughness: 0.8 });
+    mat.userData.noInner = true;
+    const b = new THREE.Group();
+    const front = new THREE.Mesh(bannerGeo, mat);
+    const back = new THREE.Mesh(bannerGeo, mat);
+    back.rotation.y = Math.PI;
+    back.position.z = -0.004;
+    b.add(front, back);
+    return b;
+  };
+  const b1 = makeBanner("PENN", "#990000", 0.35);
   b1.name = "b1";
-  const b2 = new THREE.Mesh(bannerGeo, blue);
+  b1.position.set(0.72, 1.96, -0.44);
+  const b2 = makeBanner("’27", "#011F5B", 0.45);
   b2.name = "b2";
   b2.position.set(-0.72, 1.96, -0.44);
-  b2.rotation.y = Math.PI;
   g.add(b1, b2);
   return {
     group: g,
@@ -616,7 +624,7 @@ export function makeCut(src: THREE.Group, normal: THREE.Vector3, point: THREE.Ve
         (m as THREE.Mesh).isMesh &&
         mats.every((mm) => {
           const x = mm as THREE.Material;
-          return !(x as THREE.ShaderMaterial).isShaderMaterial && !x.transparent && x.side !== THREE.DoubleSide;
+          return !(x as THREE.ShaderMaterial).isShaderMaterial && !x.transparent && x.side !== THREE.DoubleSide && !x.userData.noInner;
         });
       if (solid) {
         const gm = new THREE.ShaderMaterial({

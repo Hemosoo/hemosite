@@ -5,14 +5,14 @@
  * The journey section's scroll runs 0..1. First the card (the opening), then
  * one stretch per stop, each in three parts:
  *
- *   travel  the line runs on through the dark toward the next set piece
- *   cut     it passes through the piece, which parts along the line
+ *   travel  the sword flies on through the haze toward the next set piece
+ *   cut     it passes through the piece, which parts along the blade's plane
  *   hold    the statement and the panel are up; long panels page here
  *
- * Contact has no piece: the line closes into a ring.
+ * Contact has no piece: the sword comes down and plants itself in the ground.
  */
 
-export type Kind = "arch" | "parcels" | "hand" | "mic" | "hoop" | "table" | "ring";
+export type Kind = "arch" | "parcels" | "hand" | "mic" | "hoop" | "table" | "plant";
 
 export interface Grade {
   /** Fog and sky. */
@@ -28,6 +28,8 @@ export interface Grade {
 }
 
 export interface Stop {
+  /** The sword's light at this stop: its trail, the cut's glow, the embers. Two tones. */
+  sword: [string, string];
   /** Also the anchor id, so links like #work land here. */
   id: string;
   label: string;
@@ -48,24 +50,26 @@ const G = (
   ground: string
 ): Grade => ({ fog, shadows, highlights, key, sky, ground });
 
-/** The card, before the first stop. */
-export const OPENING_GRADE = G("#07060a", [0.0, 0.0, 0.01], [0.02, 0.0, 0.0], "#d8d2ff", "#3b3550", "#0b0a0c");
+/** The card, before the first stop: the site's own near-black and gold. */
+export const OPENING_GRADE = G("#0b0a09", [0.0, 0.0, 0.005], [0.03, 0.022, 0.006], "#ffe9c8", "#3a332a", "#0a0908");
+export const OPENING_SWORD: [string, string] = ["#d6b477", "#fff1d0"];
 
+/** Each stop's grade and light come from its own colours. */
 export const STOPS: Stop[] = [
-  // Penn: crimson night with a navy cast.
-  { id: "about", label: "Penn", kind: "arch", weight: 1.15, theta: 0.55, grade: G("#0c0408", [0.0, 0.0, 0.035], [0.06, 0.0, 0.0], "#ffd9d2", "#4a1f2c", "#06040a") },
-  // Amazon: amber. All three summers, so the longest stop.
-  { id: "work", label: "Amazon", kind: "parcels", weight: 2.4, theta: -0.75, grade: G("#100703", [0.01, 0.0, 0.0], [0.07, 0.03, -0.01], "#ffd2a0", "#4a2a12", "#0b0603") },
-  // Voice of Calling: the reference's green.
-  { id: "earlier", label: "Voice of Calling", kind: "hand", weight: 1.35, theta: 0.35, grade: G("#03100a", [0.0, 0.015, 0.005], [0.0, 0.06, 0.02], "#c8ffd8", "#1a4a2c", "#030a05") },
-  // A cappella: deep red stage.
-  { id: "acappella", label: "A cappella", kind: "mic", weight: 1, theta: -0.95, grade: G("#140204", [0.02, 0.0, 0.0], [0.08, 0.0, -0.01], "#ffc8c0", "#5a1414", "#0a0203") },
-  // Basketball: a cold blue court at night.
-  { id: "basketball", label: "Basketball", kind: "hoop", weight: 1, theta: 1.2, grade: G("#020a12", [0.0, 0.005, 0.03], [0.0, 0.02, 0.05], "#cfe6ff", "#173a5a", "#03060a") },
-  // Poker in felt green.
-  { id: "poker", label: "Poker", kind: "table", weight: 1.25, theta: -0.4, grade: G("#031009", [0.0, 0.015, 0.0], [0.02, 0.05, 0.0], "#ffe7c4", "#1d4a2a", "#030805") },
-  // Contact: back to red, the line closing into a ring.
-  { id: "contact", label: "Contact", kind: "ring", weight: 1.05, theta: 0, grade: G("#100204", [0.015, 0.0, 0.0], [0.07, 0.0, 0.0], "#ffd0d0", "#4a1218", "#080203") },
+  // Penn: crimson and navy.
+  { id: "about", label: "Penn", kind: "arch", weight: 1.15, theta: 0.55, sword: ["#d4142a", "#3d6bff"], grade: G("#08070f", [0.0, 0.0, 0.05], [0.07, 0.0, 0.0], "#ffd8d0", "#1d2550", "#0a0508") },
+  // Amazon: squid ink and orange. All three summers, so the longest stop.
+  { id: "work", label: "Amazon", kind: "parcels", weight: 2.4, theta: -0.75, sword: ["#ff9900", "#ffcf70"], grade: G("#0a0d12", [0.0, 0.01, 0.03], [0.08, 0.04, -0.01], "#ffd7a0", "#232f3e", "#07080a") },
+  // Voice of Calling: the sensor's teal.
+  { id: "earlier", label: "Voice of Calling", kind: "hand", weight: 1.35, theta: 0.35, sword: ["#20e3c2", "#9dfff0"], grade: G("#04100f", [0.0, 0.02, 0.02], [0.0, 0.05, 0.05], "#c8fff4", "#0f3b38", "#030807") },
+  // A cappella: a stage, plum shadows and amber light.
+  { id: "acappella", label: "A cappella", kind: "mic", weight: 1, theta: -0.95, sword: ["#ff7aa8", "#ffd2a1"], grade: G("#0f0710", [0.02, 0.0, 0.03], [0.07, 0.035, 0.01], "#ffe1c4", "#3a1e3d", "#0a050a") },
+  // Basketball: a court at night, and the ball's orange.
+  { id: "basketball", label: "Basketball", kind: "hoop", weight: 1, theta: 1.2, sword: ["#ff5a1f", "#ffb36b"], grade: G("#060a14", [0.0, 0.01, 0.04], [0.08, 0.03, -0.01], "#d8e6ff", "#14284a", "#05070c") },
+  // Poker: felt green and chip gold.
+  { id: "poker", label: "Poker", kind: "table", weight: 1.25, theta: -0.4, sword: ["#e8c26a", "#3fd08a"], grade: G("#04100a", [0.0, 0.025, 0.01], [0.06, 0.045, 0.0], "#ffe4b8", "#173a24", "#030806") },
+  // Contact: the site's gold, the sword at rest.
+  { id: "contact", label: "Contact", kind: "plant", weight: 1.05, theta: 0, sword: ["#d6b477", "#fff1d0"], grade: G("#0c0b09", [0.005, 0.003, 0.0], [0.05, 0.04, 0.015], "#ffe8c4", "#3a3326", "#090807") },
 ];
 
 export const N = STOPS.length;
@@ -142,14 +146,15 @@ export const pj = {
   panels: [] as (HTMLElement | null)[],
   pageEls: STOPS.map(() => [] as (HTMLElement | null)[]),
   pageNums: [] as (HTMLElement | null)[],
-  labels: [] as (HTMLElement | null)[],
-  /** The statement shown (−1: the opening). */
-  onStatement: null as null | ((i: number) => void),
-  statement: -2,
-  toc: [] as (HTMLElement | null)[],
-  counter: null as HTMLElement | null,
+  /** The chapter strip's segments and their fills. */
+  chapters: [] as (HTMLElement | null)[],
+  fills: [] as (HTMLElement | null)[],
+  /** The title card that lands with each cut. */
+  title: null as HTMLElement | null,
+  titleText: null as HTMLElement | null,
+  titleIndex: null as HTMLElement | null,
+  /** The opening's words, which leave as the sword sets off. */
   intro: null as HTMLElement | null,
-  progress: null as HTMLElement | null,
 };
 
 export const loadScene = () => import("./three/PScene");

@@ -1,13 +1,12 @@
 /**
- * Alternative P: the journey, entirely in the reference portfolio's language.
+ * Alternative P: the sword journey, shot as a realistic film.
  *
  * A blade-drawing loading screen cuts open onto a single trading card in the
- * dark. A red neon line starts at the card, and the camera follows it, close
- * enough to touch, through floating rock and down into grass, past seven
- * stops: Penn, Amazon, Voice of Calling, A cappella, Basketball, Poker and
- * Contact. At each the line passes through a set piece, which parts along
- * it; the statement comes up bottom-left and the panel pages through the
- * real copy. The whole page is the journey.
+ * dark. A modelled katana sets off from it, low over wet ground through mist,
+ * past seven stops: Penn, Amazon, Voice of Calling, A cappella, Basketball,
+ * Poker and Contact. At each it slashes through a set piece, which parts
+ * along the blade; a title card lands and the panel pages through the real
+ * copy. At Contact the sword plants itself in the ground.
  *
  * Without WebGL, or with reduced motion, it is a still page: the card, then
  * every stop's words in order.
@@ -16,7 +15,8 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import Loader from "./Loader";
 import Hud from "./Hud";
 import Panel from "./Panel";
-import { OPENING_LINE, panels, STATEMENTS } from "./content";
+import { panels } from "./content";
+import { INTRO as OPENING_LINE } from "../../content/copy";
 import { holdAt, loadScene, pj, STOPS, TOTAL_WEIGHT } from "./script";
 import { webglOK } from "../g/store";
 import { PERSON, photo } from "../../content/profile";
@@ -134,7 +134,8 @@ export default function PApp() {
             <p className="p-dom-name">Hemosoo Woo</p>
             <p className="p-dom-meta">Penn ’27</p>
           </div>
-          <h1 className="p-still-line">{OPENING_LINE}</h1>
+          <h1 className="p-still-name">{PERSON.name}</h1>
+          <p className="p-still-line">{OPENING_LINE}</p>
         </section>
         {defs.map((d, k) => (
           <section className="p-still-stop" key={STOPS[k].id} id={STOPS[k].id} aria-labelledby={`hs-${k}`}>
@@ -143,11 +144,10 @@ export default function PApp() {
               <i />
               <span>{STOPS[k].label}</span>
             </p>
-            <h2 className="p-still-line" id={`hs-${k}`}>
-              {STATEMENTS[k]}
+            <h2 className="p-still-title" id={`hs-${k}`}>
+              {d.title}
             </h2>
             <div className="p-still-body">
-              <p className="p-still-title">{d.title}</p>
               {d.when && <p className="p-when">{d.when}</p>}
               {d.blocks.map((b, i) => (
                 <div className="p-block" key={i}>
