@@ -1,7 +1,8 @@
 /**
  * One stop's panel. It never scrolls: its blocks are measured at the panel's
  * real width and grouped into pages that each fit its height, and the hold
- * of the stop pages through them as the visitor scrolls. The scene shows the
+ * of the stop pages through them, one checkpoint per page (nav.ts). Blocks
+ * named in def.breaks always start a page (Amazon's summers). The scene shows the
  * current page (pj.pageEls) and the counter (pj.pageNums).
  *
  * Pages that aren't showing are hidden from focus and from screen readers;
@@ -36,9 +37,10 @@ export default function Panel({ k, def }: { k: number; def: PanelDef }) {
       const groups: number[][] = [];
       let cur: number[] = [];
       let used = 0;
+      const breaks = def.breaks ?? {};
       kids.forEach((kid, i) => {
         const hh = kid.offsetHeight + (cur.length ? gap : 0);
-        if (cur.length && used + hh > room) {
+        if (cur.length && (used + hh > room || i in breaks)) {
           groups.push(cur);
           cur = [];
           used = 0;
@@ -48,6 +50,8 @@ export default function Panel({ k, def }: { k: number; def: PanelDef }) {
       });
       if (cur.length) groups.push(cur);
       pj.pages[k] = groups.length;
+      pj.pageBlocks[k] = groups;
+      pj.onPages?.();
       setPages((old) => (JSON.stringify(old) === JSON.stringify(groups) ? old : groups));
       pj.wake?.();
     };
@@ -58,6 +62,8 @@ export default function Panel({ k, def }: { k: number; def: PanelDef }) {
     // Photos change a block's height once they load.
     m.querySelectorAll("img").forEach((img) => img.addEventListener("load", run, { once: true }));
     return () => ro.disconnect();
+    // def.breaks is fixed per stop; the count stands in for it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [k, count]);
 
   return (
@@ -76,7 +82,9 @@ export default function Panel({ k, def }: { k: number; def: PanelDef }) {
             {pad(k + 1)} <span>/ {pad(N)}</span>
             <span className="p-pagenum" ref={(el) => void (pj.pageNums[k] = el)} />
           </p>
-          <h2 id={`h-${STOPS[k].id}`}>{def.title}</h2>
+          <h2 id={`h-${STOPS[k].id}`} tabIndex={-1}>
+            {def.title}
+          </h2>
           {def.when && <p className="p-when">{def.when}</p>}
         </header>
         <div className="p-measure" ref={measure} aria-hidden inert>

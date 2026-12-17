@@ -3,7 +3,7 @@
  * as a list of blocks the panel pages through so it never has to scroll.
  */
 import { Fragment, type ReactNode } from "react";
-import { AMAZON, CONTACT, EARLIER, PHOTO_ALT, PROJECTS, type Work } from "../../content/copy";
+import { AMAZON, CONTACT, PHOTO_ALT, PROJECTS, type Work } from "../../content/copy";
 import { EDUCATION, PERSON, photo } from "../../content/profile";
 import { LINKS } from "../../data";
 
@@ -17,6 +17,8 @@ export interface PanelDef {
   title: string;
   when?: string;
   blocks: ReactNode[];
+  /** Blocks that always start a page, each with its name in the URL (Amazon's summers: #amazon-2024…). */
+  breaks?: Record<number, string>;
 }
 
 function photoFig(name: keyof typeof PHOTO_ALT, focus = "50% 35%", key = "ph") {
@@ -28,7 +30,7 @@ function photoFig(name: keyof typeof PHOTO_ALT, focus = "50% 35%", key = "ph") {
   );
 }
 
-/** One internship (or AtaxiaV) as blocks: what it is, then each thing done, then tools. */
+/** One internship as blocks: what it is, then each thing done, then tools. */
 function workBlocks(w: Work, year?: string): ReactNode[] {
   return [
     <div className="p-work-head" key="h">
@@ -78,14 +80,11 @@ export function panels(onPoker: () => void, copy: () => void, copied: boolean): 
       title: AMAZON.employer,
       when: `${AMAZON.role}, ${AMAZON.place} · ${AMAZON.span}`,
       blocks: years.flatMap((w) => workBlocks(w, w.year)),
+      // Each summer starts its own page, and its own checkpoint.
+      breaks: Object.fromEntries(years.map((w, i) => [years.slice(0, i).reduce((a, y) => a + workBlocks(y).length, 0), w.year])),
     },
     {
-      title: EARLIER.employer,
-      when: `${EARLIER.role}, ${EARLIER.place} · ${EARLIER.span}`,
-      blocks: workBlocks(EARLIER.work),
-    },
-    {
-      title: "A cappella",
+      title: "PennSori",
       blocks: [
         photoFig("acapella", "50% 40%"),
         <p className="p-lead" key="l">
@@ -94,7 +93,7 @@ export function panels(onPoker: () => void, copy: () => void, copied: boolean): 
       ],
     },
     {
-      title: "Basketball",
+      title: "Dunking",
       blocks: [
         photoFig("dunking", "50% 30%"),
         <p className="p-lead" key="l">

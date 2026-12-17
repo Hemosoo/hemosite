@@ -16,9 +16,8 @@ export const GROUND_Y = -4.4;
 export const STATIONS = [
   V(2, -2.5, -30), // Penn
   V(-3, -2.1, -66), // Amazon
-  V(1, -2.9, -104), // Voice of Calling
-  V(-2, -3.0, -138), // A cappella
-  V(2.4, -2.7, -172), // Basketball
+  V(-2, -3.0, -138), // PennSori
+  V(2.4, -2.7, -172), // Dunking
   V(-1, -3.3, -206), // Poker
   V(0, GROUND_Y, -246), // Contact
 ];
@@ -29,6 +28,8 @@ const START = V(CARD.w / 2 + 0.25, 0, 0.1);
 
 function controlPoints() {
   const S = STATIONS;
+  /** Where the old fourth stop stood: the path still runs through it. */
+  const MID = V(1, -2.9, -104);
   return [
     START,
     V(1.9, -0.6, -6),
@@ -42,16 +43,16 @@ function controlPoints() {
     V(-2.5, -2.3, -75),
     V(-0.6, -2.6, -85),
     V(1.0, -2.8, -95),
-    S[2],
+    MID,
     V(0.6, -3.0, -115),
     V(-1.2, -3.1, -127),
-    S[3],
+    S[2],
     V(-1.4, -3.0, -151),
     V(0.8, -2.8, -162),
-    S[4],
+    S[3],
     V(2.2, -2.9, -185),
     V(0.5, -3.2, -196),
-    S[5],
+    S[4],
     V(-1.4, -3.0, -219),
     V(-0.6, -1.4, -231),
     // Up, over, and down: the sword plants itself point first.
@@ -81,7 +82,8 @@ function nearestU(p: THREE.Vector3, from = 0, to = 1) {
 }
 
 /** Each station's position along the path; for Contact, where the sword sets off on its last climb. */
-export const STATION_U = STATIONS.map((s, i) => (i === 6 ? nearestU(V(-0.6, -1.4, -231), 0.85, 1) : nearestU(s, i === 0 ? 0 : 0.05, 1)));
+export const LAST = STATIONS.length - 1;
+export const STATION_U = STATIONS.map((s, i) => (i === LAST ? nearestU(V(-0.6, -1.4, -231), 0.85, 1) : nearestU(s, i === 0 ? 0 : 0.05, 1)));
 
 export function rng(seed: number) {
   let s = seed % 2147483647;
@@ -283,7 +285,7 @@ export function makeShafts(colours: THREE.Color[]) {
     });
     mats.push(m);
     const H = 13;
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.6, i === 6 ? 2.2 : 3.2, H, 48, 1, true), m);
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.6, i === STATIONS.length - 1 ? 2.2 : 3.2, H, 48, 1, true), m);
     shaft.position.set(s.x + 0.8, GROUND_Y + H / 2, s.z - 0.6);
     shaft.rotation.z = 0.06;
     group.add(shaft);

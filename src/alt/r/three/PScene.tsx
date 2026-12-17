@@ -32,11 +32,11 @@ import { BlendFunction, ToneMappingMode } from "postprocessing";
 import type { BloomEffect, ChromaticAberrationEffect, DepthOfFieldEffect } from "postprocessing";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { GradeEffect } from "../../g/three/grade";
-import { BEAT, holdT, N, OPENING_GRADE, OPENING_SWORD, pj, shown, smooth, span, STOPS, where, type Grade, type Where } from "../script";
+import { beatsOf, holdT, N, OPENING_GRADE, OPENING_SWORD, pj, shown, slashesOf, slashWindow, smooth, span, STOPS, where, type Beats, type Grade, type Where } from "../script";
 import { arcMaterial, ribbonGeometry, ringMaterial, rockGeometry, smokeTexture, streakMaterial, toonRamp } from "./fx";
 import { setInk } from "./palette";
-import { CARD, glowTexture, GROUND_Y, LENGTH, makeEmbers, makeGround, makeMist, makeMotes, makeRidges, makeShafts, PATH, STATION_U, STATIONS } from "./world";
-import { arch, card, hand, hoop, makeCut, mic, parcels, sparks, table, type Cut, type Piece } from "./pieces";
+import { CARD, glowTexture, GROUND_Y, LAST, LENGTH, makeEmbers, makeGround, makeMist, makeMotes, makeRidges, makeShafts, PATH, STATION_U, STATIONS } from "./world";
+import { arch, card, hoop, makeSplit, mic, parcels, sparks, table, type Piece, type Split } from "./pieces";
 import { makeKatana, TIP } from "./katana";
 import { makeTrail } from "./trail";
 import { dissolve, makeTitle, titleUniforms, type TitleSpec } from "./titles";
@@ -63,13 +63,6 @@ const SMOKE = 9;
 const SHARDS = 22;
 const SNAP = typeof location !== "undefined" && new URLSearchParams(location.search).has("snap");
 
-/** The blade's swing about its grip during a strike (radians, in the blade's plane). */
-function swingAt(cs: number) {
-  const wind = smooth(seg(cs, BEAT.approach, BEAT.windup));
-  const d = seg(cs, BEAT.windup, BEAT.dash);
-  if (cs < BEAT.dash) return 0.4 * wind * (1 - d) - 0.95 * Math.sin(Math.PI * d) - 0.25 * smooth(d);
-  return -0.25 * (1 - smooth(seg(cs, BEAT.dash, BEAT.after)));
-}
 /** The swing's angles the fire crescent covers, top to bottom. */
 const ARC_A0 = 0.5;
 const ARC_A1 = -1.0;
@@ -122,13 +115,21 @@ const PASS = 2.8;
 const DRIFT = 1.4;
 const OPEN_U = du(4.5);
 
+/** The opening: its three cuts' windows (in its own 0..1), where the sword bursts in from, and how long idle before it hovers by the pointer. */
+const OPEN_SLASH = [
+  [0.2, 0.32],
+  [0.32, 0.44],
+  [0.44, 0.56],
+] as const;
+const OPEN_FROM = new THREE.Vector3(-4.6, 3.0, 3.6);
+const HOVER_AFTER = 4000;
+
 const lite = () => window.matchMedia("(pointer: coarse)").matches || window.innerWidth < 760 || (navigator.hardwareConcurrency || 8) <= 2;
 
 /** How each stop's piece is framed while it holds: distance, height, look offset. */
 const FRAME = [
   { d: 10, h: 0.5, y: 0.6 },
   { d: 8.2, h: 1.3, y: 0.3 },
-  { d: 4.6, h: 0.6, y: 0.2 },
   { d: 4.1, h: 0.3, y: -0.3 },
   { d: 4.4, h: 0.5, y: -0.1 },
   { d: 6.6, h: 2.1, y: -0.5 },
@@ -164,19 +165,13 @@ function titleSpec(k: number, b: THREE.Box3): TitleSpec {
       return { lines, cap: capFor(lines, 5.0), y: 0.15, z: alt(1.05, 0.85), turn: 0.12 };
     }
     case 2: {
-      // Behind the glass hand, its fingers before the first line.
-      const lines = ["VOICE OF", "CALLING"];
-      return { lines, cap: capFor(lines, 2.9), y: 0.78, z: alt(0.1, 0.28, 0.3), turn: 0.08 };
-    }
-    case 3: {
-      // Behind the microphone, the stand crossing the word.
-      const lines = ["A CAPPELLA"];
+      // PENNSORI, behind the microphone, the stand crossing the word.
+      const lines = ["PENNSORI"];
       return { lines, cap: capFor(lines, 3.2), y: -0.32, z: alt(0.1, 0.3, 0.32), turn: 0.08 };
     }
-    case 4: {
-      // Under the rim, through the stand.
-      // Two lines on a narrow screen, so it isn't tiny.
-      const lines = fit < Infinity ? ["BASKET", "BALL"] : ["BASKETBALL"];
+    case 3: {
+      // DUNKING, under the rim, through the stand.
+      const lines = ["DUNKING"];
       return { lines, cap: capFor(lines, 3.4), y: -1.02, z: alt(0.22, 0.4, 0.15), turn: 0.08 };
     }
     default: {
@@ -204,7 +199,7 @@ function solidBounds(g: THREE.Object3D) {
   return b;
 }
 /** How each piece builds itself as the sword nears. */
-const BUILD: ("rise" | "drop" | "grow" | "fly")[] = ["rise", "drop", "grow", "grow", "fly", "drop"];
+const BUILD: ("rise" | "drop" | "grow" | "fly")[] = ["rise", "drop", "grow", "fly", "drop"];
 /** Embers per title. */
 const DUST = (lite: boolean) => (lite ? 1400 : 3200);
 
@@ -214,32 +209,63 @@ function exitU(k: number) {
   return STATION_U[k] + du(PASS + DRIFT);
 }
 
-/** Where the sword's tip is, as arc-length position, for scroll p. */
-function tipAt(p: number) {
+/** Where the strike is: which slash, how far through its dash (d) and its whip back round (r). */
+function slashAt(cs: number, B: Beats) {
+  if (B.m <= 0 || cs < B.windup) return { j: 0, d: 0, r: 0, pre: true, done: false };
+  if (cs >= B.dash) return { j: B.m - 1, d: 1, r: 0, pre: false, done: true };
+  const [a0] = slashWindow(B, 0);
+  const w = (B.dash - a0) / B.m;
+  const j = Math.min(B.m - 1, Math.floor((cs - a0) / w));
+  const x = (cs - a0 - j * w) / w;
+  const lastSlash = j === B.m - 1;
+  return { j, d: lastSlash ? x : clamp01(x / 0.55), r: lastSlash ? 0 : clamp01((x - 0.55) / 0.45), pre: false, done: false };
+}
+/** The blade's swing about its grip through one dash. */
+const swingD = (d: number) => 0.4 * (1 - d) - 0.95 * Math.sin(Math.PI * d) - 0.25 * smooth(d);
+/** The swing over a whole strike: wind back while the edge turns, each slash, the whip back between, the follow-through. */
+function swingOf(cs: number, B: Beats) {
+  if (cs < B.approach) return 0;
+  if (cs < B.windup) return 0.4 * smooth(seg(cs, B.approach, B.windup));
+  if (cs < B.dash) {
+    const sl = slashAt(cs, B);
+    return sl.r > 0 ? -0.25 * (1 - sl.r) + 0.4 * sl.r : swingD(sl.d);
+  }
+  return -0.25 * (1 - smooth(seg(cs, B.dash, B.after)));
+}
+
+/** Where the sword's tip is, as arc-length position, for progress p. */
+function tipAt(p: number, beatsFor: (k: number) => Beats) {
   const w = where(p);
-  if (w.i < 0) return OPEN_U * inOut(clamp01((w.s - 0.25) / 0.75));
+  if (w.i < 0) return OPEN_U * inOut(seg(w.s, 0.84, 1));
   const k = w.i;
+  const B = beatsFor(k);
   const from = k === 0 ? OPEN_U : exitU(k - 1);
   const U = STATION_U[k];
   if (k === N - 1) {
     if (w.phase === "travel") return from + (U - from) * inOut(w.s);
     // The finale's strike: a breath, then it plunges into the ground at the dash.
     if (w.phase === "cut") {
-      const rise = U + (1 - U) * 0.18 * smooth(seg(w.s, 0, BEAT.windup));
-      return w.s < BEAT.windup ? rise : rise + (1 - rise) * inOut(seg(w.s, BEAT.windup, BEAT.dash));
+      const rise = U + (1 - U) * 0.18 * smooth(seg(w.s, 0, B.windup));
+      return w.s < B.windup ? rise : rise + (1 - rise) * inOut(seg(w.s, B.windup, B.dash));
     }
     return 1;
   }
   if (w.phase === "travel") return from + (U - du(APPROACH) - from) * inOut(w.s);
   if (w.phase === "cut") {
-    // The strike: it slows in, pulls back a hair while the edge turns, then dashes through.
+    // The strike: it slows in, pulls back a hair while the edge turns, then dashes
+    // through, whips back round and dashes again, once per slash.
     const A = U - du(APPROACH);
     const W = U - du(APPROACH * 0.55);
     const Wb = W - du(0.45);
-    if (w.s < BEAT.approach) return A + (W - A) * outQ(w.s / BEAT.approach);
-    if (w.s < BEAT.windup) return W + (Wb - W) * smooth(seg(w.s, BEAT.approach, BEAT.windup));
-    if (w.s < BEAT.dash) return Wb + (U + du(PASS) - Wb) * outCubic(seg(w.s, BEAT.windup, BEAT.dash));
-    return U + du(PASS);
+    const E = U + du(PASS);
+    if (w.s < B.approach) return A + (W - A) * outQ(w.s / B.approach);
+    if (w.s < B.windup) return W + (Wb - W) * smooth(seg(w.s, B.approach, B.windup));
+    if (w.s < B.dash) {
+      const sl = slashAt(w.s, B);
+      if (sl.r > 0) return E + (Wb - E) * inOut(sl.r);
+      return Wb + (E - Wb) * outCubic(sl.d);
+    }
+    return E;
   }
   return U + du(PASS) + du(DRIFT) * outQ(w.s);
 }
@@ -384,13 +410,63 @@ function Director({ isLite }: { isLite: boolean }) {
     for (let i = 0; i < n; i++) {
       const v = new THREE.Vector3(seeds[i * 6] - 0.5, seeds[i * 6 + 1] - 0.3, seeds[i * 6 + 2] - 0.5).normalize();
       v.toArray(dirs, i * 3);
-      card[i * 3] = (seeds[i * 6 + 3] - 0.5) * 6;
-      card[i * 3 + 1] = (seeds[i * 6 + 4] - 0.5) * 4.5;
-      card[i * 3 + 2] = -0.6 - seeds[i * 6 + 5] * 2.5;
+      // On the card's face: they are what it burns into.
+      card[i * 3] = (seeds[i * 6 + 3] - 0.5) * CARD.w * 0.96;
+      card[i * 3 + 1] = (seeds[i * 6 + 4] - 0.5) * CARD.h * 0.96;
+      card[i * 3 + 2] = 0.02;
     }
     return { ...d, seeds, dirs, card };
   }, [isLite, glow]);
   useEffect(() => () => [grove, leafFall, dust].forEach((x) => x.dispose()), [grove, leafFall, dust]);
+
+  // ── the opening: the card, cut three ways ──────────────────────────────
+  const opening = useMemo(() => {
+    const lines = [
+      { dir: new THREE.Vector3(Math.cos(-0.62), Math.sin(-0.62), 0), at: new THREE.Vector3(0.12, 0.3, 0) },
+      { dir: new THREE.Vector3(Math.cos(0.7), Math.sin(0.7), 0), at: new THREE.Vector3(-0.1, -0.15, 0) },
+      { dir: new THREE.Vector3(Math.cos(-0.12), Math.sin(-0.12), 0), at: new THREE.Vector3(0, -0.72, 0) },
+    ];
+    const normals = lines.map((l) => new THREE.Vector3(-l.dir.y, l.dir.x, 0).normalize());
+    const planes = lines.map((l, j) => new THREE.Plane().setFromNormalAndCoplanarPoint(normals[j], l.at));
+    theCard.group.updateMatrixWorld(true);
+    const split = makeSplit(theCard.group, planes, openingColours[0]);
+    // Each piece's middle, from a grid over the card.
+    const cen = split.regions.map(() => new THREE.Vector3());
+    const cnt = split.regions.map(() => 0);
+    const v = new THREE.Vector3();
+    for (let gx = 0; gx < 24; gx++)
+      for (let gy = 0; gy < 32; gy++) {
+        v.set(-CARD.w / 2 + (CARD.w * (gx + 0.5)) / 24, -CARD.h / 2 + (CARD.h * (gy + 0.5)) / 32, 0);
+        const r = split.regionOf(v);
+        cen[r].add(v);
+        cnt[r]++;
+      }
+    cen.forEach((c, r) => (cnt[r] ? c.multiplyScalar(1 / cnt[r]) : c.set(0, 0, 0)));
+    // It burns away left to right, like the names.
+    const U = titleUniforms(openingColours[0]);
+    U.uStart.value.set(-CARD.w / 2 - 0.15, 0, 0);
+    U.uDir.value.set(1, 0, 0);
+    U.uLen.value = CARD.w + 0.3;
+    U.uForm.value = 1;
+    split.root.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh || (m.material as THREE.Material).type === "ShaderMaterial") return;
+      (Array.isArray(m.material) ? m.material : [m.material]).forEach((x) => dissolve(x, U));
+    });
+    const tumble = split.regions.map((_, r) => {
+      const dir = cen[r].clone().setZ(0);
+      if (dir.lengthSq() < 1e-4) dir.set(hash(r + 0.5) - 0.5, hash(r + 1.5) - 0.5, 0);
+      return {
+        dir: dir.normalize(),
+        axis: new THREE.Vector3(hash(r + 0.3) - 0.5, hash(r + 1.7) - 0.5, hash(r + 2.9) - 0.5).normalize(),
+        spin: 1.5 + hash(r + 4.1) * 2.5,
+      };
+    });
+    const region = new Uint8Array(dust.count);
+    for (let i = 0; i < dust.count; i++) region[i] = split.regionOf(v.fromArray(dust.card, i * 3));
+    return { lines, normals, planes, split, cen, U, tumble, region };
+  }, [theCard, dust]);
+
 
   const glint = useMemo(
     () => new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: new THREE.Color(1.6, 1.45, 1.25), blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })),
@@ -403,7 +479,7 @@ function Director({ isLite }: { isLite: boolean }) {
       new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 1.7, 1.0), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })
     );
     m.rotation.x = -Math.PI / 2;
-    m.position.copy(STATIONS[6]).setY(GROUND_Y + 0.02);
+    m.position.copy(STATIONS[LAST]).setY(GROUND_Y + 0.02);
     return m;
   }, []);
 
@@ -411,11 +487,18 @@ function Director({ isLite }: { isLite: boolean }) {
   const fx = useMemo(() => {
     const arcMat = arcMaterial();
     const arc = new THREE.Mesh(arcGeometry(TIP_W * 0.3, TIP_W * 1.08), arcMat);
-    const streakMat = streakMaterial();
-    const streak = new THREE.Mesh(ribbonGeometry(1, 1), streakMat);
+    // One fire streak per cut (three at most).
+    const streakGeo = ribbonGeometry(1, 1);
+    const streaks = [0, 1, 2].map(() => {
+      const mesh = new THREE.Mesh(streakGeo, streakMaterial());
+      mesh.visible = false;
+      mesh.frustumCulled = false;
+      mesh.renderOrder = 6;
+      return mesh;
+    });
     const ringMat = ringMaterial();
     const ring = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), ringMat);
-    [arc, streak, ring].forEach((m, i) => {
+    [arc, ring].forEach((m, i) => {
       m.visible = false;
       m.frustumCulled = false;
       m.renderOrder = 5 + i;
@@ -436,14 +519,13 @@ function Director({ isLite }: { isLite: boolean }) {
       m.frustumCulled = false;
     });
     const group = new THREE.Group();
-    group.add(arc, streak, ring, shardFill, shardOut, ...smoke);
+    group.add(arc, ...streaks, ring, shardFill, shardOut, ...smoke);
     const dummy = new THREE.Object3D();
     return {
       group,
       arc,
       arcMat,
-      streak,
-      streakMat,
+      streaks,
       ring,
       ringMat,
       smoke,
@@ -451,8 +533,10 @@ function Director({ isLite }: { isLite: boolean }) {
       shardOut,
       dummy,
       dispose() {
-        [arc, streak, ring].forEach((m) => m.geometry.dispose());
-        [arcMat, streakMat, ringMat].forEach((m) => m.dispose());
+        [arc, ring].forEach((m) => m.geometry.dispose());
+        streakGeo.dispose();
+        streaks.forEach((m) => (m.material as THREE.Material).dispose());
+        [arcMat, ringMat].forEach((m) => m.dispose());
         smoke.forEach((sp) => sp.material.dispose());
         smokeTex.dispose();
         ramp.dispose();
@@ -465,19 +549,12 @@ function Director({ isLite }: { isLite: boolean }) {
   useEffect(() => () => fx.dispose(), [fx]);
 
   const stage = useMemo(() => {
-    const builders: (() => Piece)[] = [
-      arch,
-      parcels,
-      () => hand(STATIONS[2].y),
-      () => mic(STATIONS[3].y),
-      () => hoop(STATIONS[4].y),
-      () => table(STATIONS[5].y),
-    ];
+    const builders: (() => Piece)[] = [arch, parcels, () => mic(STATIONS[2].y), () => hoop(STATIONS[3].y), () => table(STATIONS[4].y)];
     const t = new THREE.Vector3();
     const dustN = DUST(isLite);
     return builders.map((build, k) => {
       const piece = build();
-      // The name, woven through the piece, so the cut takes it too.
+      // The name, woven through the piece, so the cuts take it too.
       const bounds = solidBounds(piece.group);
       const title = makeTitle(titleSpec(k, bounds), colours[k][0], dustN, 100 + k);
       piece.group.add(title.root);
@@ -491,17 +568,21 @@ function Director({ isLite }: { isLite: boolean }) {
       const Y = new THREE.Vector3();
       const Z = new THREE.Vector3();
       basisAt(STATION_U[k], X, Y, Z);
-      // The cut is the blade's own plane as it passes.
-      const cut: Cut = makeCut(src, Z, S, colours[k][0]);
-      // The name's embers' targets, in the world, and which side of the cut each is on.
+      // One cut per slash: each the blade's own plane as it passes, rolled by that slash's angle.
+      const rolls = slashesOf(k, isLite);
+      const normals = rolls.map((r) => Z.clone().applyAxisAngle(X, r).normalize());
+      const inPlane = rolls.map((r) => Y.clone().applyAxisAngle(X, r).normalize());
+      const planes = normals.map((nn) => new THREE.Plane().setFromNormalAndCoplanarPoint(nn, S));
+      const split: Split = makeSplit(src, planes, colours[k][0]);
+      // The name's embers' targets, in the world, and which piece each lands on.
       const U = titleUniforms(colours[k][0]);
       const samples = new Float32Array(title.local.length);
-      const side = new Int8Array(dustN);
+      const region = new Uint8Array(dustN);
       const v = new THREE.Vector3();
       for (let i = 0; i < dustN; i++) {
         v.fromArray(title.local, i * 3).applyMatrix4(src.matrixWorld);
         v.toArray(samples, i * 3);
-        side[i] = v.clone().sub(S).dot(Z) >= 0 ? 1 : -1;
+        region[i] = split.regionOf(v);
       }
       const st0 = title.start.clone().applyMatrix4(src.matrixWorld);
       const en0 = title.end.clone().applyMatrix4(src.matrixWorld);
@@ -509,15 +590,15 @@ function Director({ isLite }: { isLite: boolean }) {
       U.uDir.value.copy(en0).sub(st0);
       U.uLen.value = Math.max(0.01, U.uDir.value.length());
       U.uDir.value.normalize();
-      cut.root.traverse((o) => {
+      split.root.traverse((o) => {
         if (o.name !== "title") return;
         const mm = (o as THREE.Mesh).material;
         (Array.isArray(mm) ? mm : [mm]).forEach((x) => dissolve(x, U));
       });
-      // The parts it builds itself from, in both cut copies, and where each rests.
+      // The parts it builds itself from, in every cut copy, and where each rests.
       const parts: { o: THREE.Object3D; pos: THREE.Vector3; scl: THREE.Vector3; key: number; dir: THREE.Vector3 }[] = [];
-      cut.halves.forEach((h) => {
-        const copy = h.group.children[0];
+      split.regions.forEach((rg) => {
+        const copy = rg.group.children[0];
         const kids = copy.children.filter((o) => o.name !== "titleRoot");
         const ys = kids.map((o) => o.position.y);
         const lo = Math.min(...ys);
@@ -537,28 +618,35 @@ function Director({ isLite }: { isLite: boolean }) {
         l.position.applyMatrix4(src.matrixWorld);
         if ((l as THREE.SpotLight).isSpotLight) {
           (l as THREE.SpotLight).target.position.copy(S);
-          cut.root.add((l as THREE.SpotLight).target);
+          split.root.add((l as THREE.SpotLight).target);
         }
-        cut.root.add(l);
+        split.root.add(l);
       });
       const spark = sparks(S, colours[k][1].clone().lerp(new THREE.Color("#ffffff"), 0.3), glow);
-      cut.root.add(spark.points);
+      split.root.add(spark.points);
       const names = new Map<string, THREE.Object3D[]>();
-      cut.root.traverse((o) => {
+      split.root.traverse((o) => {
         if (o.name) names.set(o.name, [...(names.get(o.name) ?? []), o]);
       });
       const lightBase = piece.lights.map((l) => l.intensity);
       return {
         piece,
-        cut,
+        split,
         spark,
         T: t.clone().normalize(),
         Z: Z.clone(),
+        /** Per slash: its roll, its plane's normal, and the cut's line across the piece. */
+        rolls,
+        normals,
+        inPlane,
+        B: beatsOf(rolls.length),
+        /** How far each region has moved, this frame (for the embers). */
+        offsets: split.regions.map(() => new THREE.Vector3()),
         find: (name: string) => names.get(name) ?? [],
         U,
         samples,
         order: title.order,
-        side,
+        region,
         parts,
         lightBase,
         built: -1,
@@ -592,7 +680,7 @@ function Director({ isLite }: { isLite: boolean }) {
   useEffect(() => {
     const l = finaleLight.current;
     if (!l) return;
-    l.target.position.copy(STATIONS[6]).setY(GROUND_Y + 1);
+    l.target.position.copy(STATIONS[LAST]).setY(GROUND_Y + 1);
     scene.add(l.target);
     return () => void scene.remove(l.target);
   }, [scene]);
@@ -633,11 +721,40 @@ function Director({ isLite }: { isLite: boolean }) {
       sz: new THREE.Vector3(),
       tint: new THREE.Color(),
       open: new Float32Array(N),
+      opens: new Float32Array(3),
       uNow: 0,
       dv: new THREE.Vector3(),
       dw: new THREE.Vector3(),
       dc: new THREE.Color(),
       dd: new THREE.Color(),
+      // R: tricks, the opening's choreography, the hover.
+      off: new THREE.Vector3(),
+      spin: new THREE.Vector3(),
+      e3: new THREE.Euler(),
+      ov: new THREE.Vector3(),
+      oa: new THREE.Vector3(),
+      ob: new THREE.Vector3(),
+      ox: new THREE.Vector3(),
+      oy: new THREE.Vector3(),
+      oz: new THREE.Vector3(),
+      om: new THREE.Matrix4(),
+      oM: new THREE.Matrix4(),
+      oq: new THREE.Quaternion(),
+      oq2: new THREE.Quaternion(),
+      tv: new THREE.Vector3(),
+      tw: new THREE.Vector3(),
+      hv: 0,
+      hvFirst: true,
+      hf: new THREE.Vector3(),
+      hr: new THREE.Vector3(),
+      hu: new THREE.Vector3(),
+      hp: new THREE.Vector3(),
+      ht: new THREE.Vector3(),
+      hx: new THREE.Vector3(),
+      hy: new THREE.Vector3(),
+      hz: new THREE.Vector3(),
+      hc: new THREE.Vector3(),
+      hq: new THREE.Quaternion(),
     }),
     []
   );
@@ -677,7 +794,7 @@ function Director({ isLite }: { isLite: boolean }) {
   };
   /** The finale: low, in front of the planted sword. */
   const plantPose = (h: number, cam: THREE.Vector3, look: THREE.Vector3) => {
-    const C = STATIONS[6];
+    const C = STATIONS[LAST];
     cam.copy(C).add(s.v.set(1.6 - 0.6 * h, 1.1, 5.4 - 0.8 * h));
     look.copy(C).add(s.v.set(0, 1.25, 0));
   };
@@ -686,18 +803,17 @@ function Director({ isLite }: { isLite: boolean }) {
   const AHEAD = 48;
   const dustScratch = useMemo(() => ({ cl: new THREE.Vector3(), tg: new THREE.Vector3(), c0: new THREE.Color(), c1: new THREE.Color(), ahead: Array.from({ length: 48 }, () => new THREE.Vector3()) }), []);
   const updateDust = (w: Where, time: number) => {
-    const { pos, col, alpha, seeds, dirs, card } = dust;
+    const { pos, col, alpha, seeds, dirs } = dust;
     dust.setScale(size.height, (camera as THREE.PerspectiveCamera).fov);
     const n = dust.count;
     const k = w.i;
     const v = s.dv;
     const q = s.dw;
     const { cl, tg, c0, c1 } = dustScratch;
-    const SPLIT = 0.7;
     const targetOf = (j: number) => (j < N - 1 ? stage[j].samples : finale.samples);
     const orderOf = (j: number) => (j < N - 1 ? stage[j].order : finale.order);
-    /** Burnt off title j at burn D (0..1), drifting on the wind; returns how far it has gone. */
-    const drift = (j: number, i: number, D: number, open: number) => {
+    /** Burnt off title j at burn D (0..1), on its piece, drifting on the wind; returns how far it has gone. */
+    const drift = (j: number, i: number, D: number) => {
       const S = targetOf(j);
       q.set(S[i * 3], S[i * 3 + 1], S[i * 3 + 2]);
       const h1 = seeds[i * 6];
@@ -708,7 +824,7 @@ function Director({ isLite }: { isLite: boolean }) {
       const a = clamp01((D - e) / (1 - e));
       if (j < N - 1) {
         const st = stage[j];
-        q.addScaledVector(st.Z, st.side[i] * open);
+        q.add(st.offsets[st.region[i]]);
         q.addScaledVector(st.T, a * a * 2.6 * (0.5 + h1));
         q.addScaledVector(st.Z, a * (h4 - 0.5) * 1.6);
       }
@@ -732,6 +848,7 @@ function Director({ isLite }: { isLite: boolean }) {
       const ang = h5 * 6.283 + time * (1.2 + h4 * 1.8) - h1 * 9;
       cl.addScaledVector(s.Y, Math.cos(ang) * rr).addScaledVector(s.Z, Math.sin(ang) * rr);
     };
+    const Bk = beatsFor(k);
     const cs = w.phase === "cut" ? w.s : 0;
     for (let i = 0; i < n; i++) {
       const h1 = seeds[i * 6];
@@ -739,53 +856,57 @@ function Director({ isLite }: { isLite: boolean }) {
       const h5 = seeds[i * 6 + 4];
       let A = 0;
       if (k < 0) {
-        v.fromArray(card, i * 3);
-        v.x += Math.sin(time * 0.3 + h1 * 30) * 0.15;
-        v.y += Math.sin(time * 0.25 + h2 * 30) * 0.2;
-        A = 0.16 * (0.6 + 0.4 * Math.sin(time * 1.7 + h5 * 30));
+        // The card: nothing until the burn reaches each one, then it lifts away.
+        const age = cardEmber(i, w.s, time, v);
+        A = age > 0 ? 0.95 * Math.min(1, age * 6) : 0;
         c0.copy(openingColours[0]).lerp(openingColours[1], h5);
       } else if (w.phase === "travel") {
         const j = k;
-        if (j === 0) v.fromArray(card, i * 3);
+        // Off the card (all burnt), or off the last name as it burns now.
+        let lit = 0.9;
+        if (j === 0) cardEmber(i, 1, time, v);
         else {
-          drift(j - 1, i, 1, SPLIT);
+          const a = drift(j - 1, i, seg(w.s, 0, 0.25));
           v.copy(q);
+          lit = a > 0 ? 0.9 * Math.min(1, a * 8) : 0;
         }
-        const carry = smooth(seg(w.s, 0, 0.3));
+        const carry = smooth(seg(w.s, j === 0 ? 0 : 0.2, j === 0 ? 0.3 : 0.42));
         cloudAt(i);
         v.lerp(cl, carry);
         const ord = orderOf(j)[i];
-        const conv = smooth(seg(w.s, 0.3 + 0.28 * ord, 0.5 + 0.28 * ord));
+        const conv = smooth(seg(w.s, 0.42 + 0.26 * ord, 0.6 + 0.26 * ord));
         tg.fromArray(targetOf(j), i * 3);
         v.lerp(tg, conv);
         // Still blowing about until it lands.
         const loose = 1 - conv;
         v.x += Math.sin(time * 1.3 + h1 * 40) * 0.08 * loose;
         v.y += Math.cos(time * 1.1 + h2 * 40) * 0.08 * loose;
-        // Out of the opening, they show only once the sword has swept them up.
-        A = (j === 0 ? 0.9 * carry * carry : 0.9) * (1 - seg(conv, 0.85, 1));
+        A = Math.max(lit, 0.9 * carry) * (1 - seg(conv, 0.85, 1));
         const prev = j === 0 ? openingColours : colours[j - 1];
         c0.copy(prev[0]).lerp(prev[1], h5);
         c1.copy(colours[j][0]).lerp(colours[j][1], h5);
         c0.lerp(c1, carry);
       } else if (w.phase === "cut") {
         c0.copy(colours[k][0]).lerp(colours[k][1], h5);
-        if (k < N - 1 && i % 3 === 0 && cs > BEAT.flash) {
-          const t = seg(cs, BEAT.flash, 1);
+        if (k < N - 1 && i % 3 === 0 && cs > Bk.flash) {
+          const t = seg(cs, Bk.flash, 1);
           const st = stage[k];
-          v.fromArray(st.samples, i * 3).addScaledVector(st.Z, st.side[i] * s.open[k]);
+          v.fromArray(st.samples, i * 3).add(st.offsets[st.region[i]]);
           v.x += dirs[i * 3] * outCubic(t) * (0.8 + 2.2 * h1);
           v.y += dirs[i * 3 + 1] * outCubic(t) * (0.8 + 2.2 * h1) - 1.2 * t * t;
           v.z += dirs[i * 3 + 2] * outCubic(t) * (0.8 + 2.2 * h1);
           A = (1 - t) * 0.95;
         }
       } else {
+        // Holding: the name stands; a few embers idle about it.
         c0.copy(colours[k][0]).lerp(colours[k][1], h5);
-        if (k < N - 1) {
-          const a = drift(k, i, seg(w.s, 0.22, 0.8), s.open[k]);
-          v.copy(q);
-          // A third of them burn visibly; the rest wait to be swept up.
-          A = a > 0 && i % 3 === 0 ? (0.6 - 0.3 * a) * Math.min(1, a * 10) : 0;
+        if (i % 9 === 0) {
+          tg.fromArray(targetOf(k), i * 3);
+          if (k < N - 1) tg.add(stage[k].offsets[stage[k].region[i]]);
+          const ph = (time * (0.12 + 0.1 * h2) + h1) % 1;
+          v.copy(tg).addScaledVector(UP, ph * 1.4);
+          v.x += Math.sin(time * 0.9 + h1 * 30) * 0.15 * ph;
+          A = 0.5 * Math.sin(Math.PI * ph);
         }
       }
       pos[i * 3] = v.x;
@@ -799,50 +920,307 @@ function Director({ isLite }: { isLite: boolean }) {
     dust.commit();
   };
 
+  /** A stop's beats (Contact: the plunge). */
+  const beatsFor = (j: number) => (j >= 0 && j < N - 1 ? stage[j].B : beatsOf(0));
+
+  /**
+   * The flight's tricks, between stops: an offset from the line and spins
+   * about the blade's own axes (x: a barrel roll, y: a helicopter spin, z: end
+   * over end). Each flight its own; nothing at either end, so every strike
+   * still sets up the same way.
+   */
+  const trick = (k: number, u: number, X: THREE.Vector3, out: THREE.Vector3, spin: THREE.Vector3) => {
+    out.set(0, 0, 0);
+    spin.set(0, 0, 0);
+    if (k < 0) return;
+    const from = k === 0 ? OPEN_U : exitU(k - 1);
+    const to = k === N - 1 ? STATION_U[k] : STATION_U[k] - du(APPROACH);
+    if (u <= from || u >= to) return;
+    const t = (u - from) / (to - from);
+    const env = Math.sin(Math.PI * seg(t, 0.06, 0.94));
+    const lat = s.lat.crossVectors(X, UP);
+    if (lat.lengthSq() < 1e-4) lat.set(1, 0, 0);
+    lat.normalize();
+    const TAU = Math.PI * 2;
+    switch (k) {
+      case 0: // a dive and pull-up, rolling over as it climbs
+        out.addScaledVector(UP, -1.3 * env).addScaledVector(lat, 0.5 * Math.sin(TAU * t) * env);
+        spin.x = TAU * smooth(seg(t, 0.35, 0.75));
+        break;
+      case 1: {
+        // a loop round a stalk, flipping end over end twice
+        const f = TAU * inOut(seg(t, 0.2, 0.75));
+        out.addScaledVector(lat, 1.15 * Math.sin(f)).addScaledVector(UP, 1.15 * (1 - Math.cos(f)));
+        spin.z = 2 * TAU * inOut(seg(t, 0.2, 0.75));
+        break;
+      }
+      case 2: {
+        // a corkscrew with two barrel rolls
+        const f = 2 * TAU * t;
+        out.addScaledVector(lat, Math.sin(f) * 0.85 * env).addScaledVector(UP, (1 - Math.cos(f)) * 0.42 * env);
+        spin.x = 2 * TAU * smooth(seg(t, 0.15, 0.85));
+        break;
+      }
+      case 3: // a high arc, two front flips
+        out.addScaledVector(UP, 1.7 * env).addScaledVector(lat, 0.4 * Math.sin(TAU * t) * env);
+        spin.z = -2 * TAU * smooth(seg(t, 0.25, 0.8));
+        break;
+      case 4: // a figure of eight, spinning flat like a rotor
+        out.addScaledVector(lat, 1.2 * Math.sin(TAU * t) * env).addScaledVector(UP, 0.6 * Math.sin(2 * TAU * t) * env);
+        spin.y = 3 * TAU * smooth(seg(t, 0.2, 0.8));
+        break;
+      default: {
+        // a loop-the-loop before the last climb
+        const f = TAU * inOut(seg(t, 0.22, 0.7));
+        out.addScaledVector(UP, 1.5 * (1 - Math.cos(f))).addScaledVector(X, -0.9 * Math.sin(f));
+        spin.z = f;
+      }
+    }
+  };
+
+  /** The card's pieces, as the opening slices them: where region r is at opening time o. */
+  const cardRegionMatrix = (r: number, o: number, time: number, out: THREE.Matrix4) => {
+    const op = opening;
+    const v = s.ov.set(0, 0, 0);
+    op.lines.forEach((_, j) => {
+      const end = OPEN_SLASH[j][0] + (OPEN_SLASH[j][1] - OPEN_SLASH[j][0]) * (j < 2 ? 0.6 : 1);
+      const part = smooth(seg(o, end, end + 0.04));
+      v.addScaledVector(op.normals[j], op.split.regions[r].signs[j] * 0.06 * part);
+    });
+    const t = seg(o, 0.58, 0.92);
+    const tb = op.tumble[r];
+    v.addScaledVector(tb.dir, (0.3 + 1.6 * outCubic(t)) * t).addScaledVector(UP, -1.3 * t * t).addScaledVector(ZAXIS, 0.7 * t);
+    out.makeTranslation(op.cen[r].x, op.cen[r].y, op.cen[r].z);
+    s.om.makeRotationAxis(tb.axis, tb.spin * outQ(t));
+    out.multiply(s.om);
+    s.om.makeTranslation(-op.cen[r].x, -op.cen[r].y, -op.cen[r].z);
+    out.multiply(s.om);
+    s.om.makeTranslation(v.x, v.y, v.z);
+    out.premultiply(s.om);
+    // Floating, until the sword arrives.
+    const fl = 1 - smooth(seg(o, 0.06, 0.2));
+    s.om.makeRotationY(Math.sin(time * 0.4) * 0.1 * fl);
+    out.premultiply(s.om);
+    s.om.makeTranslation(0, Math.sin(time * 0.7) * 0.05 * fl, 0);
+    out.premultiply(s.om);
+    return out;
+  };
+  /** Ember i of the card: on its piece, until the burn reaches it, then rising. */
+  const cardEmber = (i: number, o: number, time: number, out: THREE.Vector3) => {
+    const { seeds, card } = dust;
+    out.fromArray(card, i * 3);
+    cardRegionMatrix(opening.region[i], o, time, s.oM);
+    out.applyMatrix4(s.oM);
+    const e = (card[i * 3] + CARD.w / 2) / CARD.w;
+    const th = 0.62 * e + 0.38 * seeds[i * 6];
+    const lo = seg(o, 0.62, 0.9) * 1.3 - 0.15;
+    const age = clamp01((lo - th) * 4);
+    if (age > 0) {
+      out.addScaledVector(UP, age * (0.4 + 0.9 * seeds[i * 6 + 1]));
+      out.x += Math.sin(time * 0.9 + seeds[i * 6 + 2] * 20) * 0.18 * age;
+      out.z += Math.cos(time * 0.8 + seeds[i * 6 + 3] * 20) * 0.18 * age;
+    }
+    return age;
+  };
+
+  /** The opening's sword: out of the dark, three cuts through the card, then off to the line. */
+  const openingPose = (o: number, tip: THREE.Vector3, q: THREE.Quaternion) => {
+    const op = opening;
+    const TAU = Math.PI * 2;
+    const slashAxes = (j: number, out: THREE.Quaternion) => {
+      const X = op.lines[j].dir;
+      const Z = op.normals[j];
+      s.oy.crossVectors(Z, X).normalize();
+      s.om.makeBasis(X, s.oy, Z);
+      return out.setFromRotationMatrix(s.om);
+    };
+    const P0 = (j: number, out: THREE.Vector3) => out.copy(op.lines[j].at).addScaledVector(op.lines[j].dir, -2.8).setZ(0.35);
+    const P1 = (j: number, out: THREE.Vector3) => out.copy(op.lines[j].at).addScaledVector(op.lines[j].dir, 2.8).setZ(0.35);
+    if (o < OPEN_SLASH[0][0]) {
+      // Out of nowhere: a streak from beyond the frame, spinning, to the first cut.
+      const t = outCubic(seg(o, 0.06, OPEN_SLASH[0][0]));
+      P0(0, s.oa);
+      tip.copy(OPEN_FROM).lerp(s.oa, t).addScaledVector(ZAXIS, 0.8 * Math.sin(Math.PI * t));
+      s.ob.copy(s.oa).sub(OPEN_FROM).normalize();
+      s.oq.setFromUnitVectors(s.ox.set(1, 0, 0), s.ob);
+      slashAxes(0, q);
+      q.slerp(s.oq, 1 - t);
+      s.oq.setFromAxisAngle(ZAXIS, 2 * TAU * (1 - t));
+      q.multiply(s.oq);
+      return;
+    }
+    for (let j = 0; j < 3; j++) {
+      const [a, b] = OPEN_SLASH[j];
+      if (o >= b && j < 2) continue;
+      const x = seg(o, a, b);
+      if (j === 2 && o >= b) break;
+      const d = j < 2 ? seg(x, 0, 0.6) : x;
+      const r = j < 2 ? seg(x, 0.6, 1) : 0;
+      if (r <= 0) {
+        P0(j, s.oa);
+        P1(j, s.ob);
+        tip.lerpVectors(s.oa, s.ob, outCubic(d));
+        slashAxes(j, q);
+        return;
+      }
+      // The whip round to the next cut, end over end, swinging out toward the lens.
+      P1(j, s.oa);
+      P0(j + 1, s.ob);
+      const e = inOut(r);
+      tip.lerpVectors(s.oa, s.ob, e).addScaledVector(ZAXIS, 1.4 * Math.sin(Math.PI * r)).addScaledVector(UP, 0.5 * Math.sin(Math.PI * r));
+      slashAxes(j, q);
+      slashAxes(j + 1, s.oq);
+      q.slerp(s.oq, e);
+      s.oq.setFromAxisAngle(ZAXIS, TAU * e);
+      q.multiply(s.oq);
+      return;
+    }
+    // After the last cut: a flourish, and round to where the line begins.
+    const t = seg(o, OPEN_SLASH[2][1], 0.84);
+    const e = inOut(t);
+    P1(2, s.oa);
+    PATH.getPointAt(0, s.ob);
+    tip.lerpVectors(s.oa, s.ob, e).addScaledVector(UP, 0.9 * Math.sin(Math.PI * t)).addScaledVector(ZAXIS, 1.1 * Math.sin(Math.PI * t));
+    slashAxes(2, q);
+    basisAt(0, s.ox, s.oy, s.oz);
+    s.om.makeBasis(s.ox, s.oy, s.oz);
+    s.oq.setFromRotationMatrix(s.om);
+    q.slerp(s.oq, e);
+    s.oq.setFromAxisAngle(ZAXIS, -TAU * e);
+    q.multiply(s.oq);
+  };
+
   useFrame((_state, delta) => {
     const target = pj.p;
     if (s.p < 0) s.p = target;
     s.p += (target - s.p) * (1 - Math.exp(-Math.min(delta, 0.05) * 7));
-    // ?snap (for frame-exact screenshots): no easing toward the scroll.
-    if (SNAP) s.p = target;
+    // Driven by the checkpoints (or ?snap for frame-exact screenshots): exactly where we're told.
+    if (SNAP || pj.driven) s.p = target;
     if (Math.abs(target - s.p) < 0.00005) s.p = target;
     else invalidate();
     const p = s.p;
     const w = where(p);
     const k = w.i;
+    const B = beatsFor(k);
     // The strike: where in the cut phase we are (cs), and how far the film has closed in (cine).
     const isCut = k >= 0 && w.phase === "cut";
     const cs = isCut ? w.s : 0;
     const last = k === N - 1;
-    const cine = isCut ? smooth(seg(cs, 0, BEAT.approach)) * (1 - smooth(seg(cs, BEAT.after, 1))) : 0;
-    const freeze = isCut && cs > BEAT.approach && cs < BEAT.windup ? 0.78 : 0;
+    const os = k < 0 ? w.s : 1;
+    const openCine = k < 0 ? smooth(seg(os, 0.12, 0.22)) * (1 - smooth(seg(os, 0.64, 0.8))) : 0;
+    const cine = isCut ? smooth(seg(cs, 0, B.approach)) * (1 - smooth(seg(cs, B.after, 1))) : openCine;
+    const freeze = isCut && cs > B.approach && cs < B.windup ? 0.78 : 0;
     s.vt += Math.min(delta, 0.05) * (1 - freeze);
     const time = s.vt;
     setInk(Math.max(0, k));
+    const sl = isCut && !last ? slashAt(cs, B) : null;
 
     // ── the sword ─────────────────────────────────────────────────────────
-    const u = tipAt(p);
+    const u = tipAt(p, beatsFor);
     s.uNow = u;
-    PATH.getPointAt(u, s.tip);
-    basisAt(u, s.X, s.Y, s.Z);
-    // Each cut is a slash in the blade's own plane, pivoting about the grip.
+    s.off.set(0, 0, 0);
+    s.spin.set(0, 0, 0);
     let swing = 0;
-    // Wind back while the edge turns, then the slash, with a little follow-through.
-    if (isCut && !last) swing = swingAt(cs);
+    if (k < 0 && os < 0.84) {
+      openingPose(os, s.tip, s.q);
+      basisAt(0, s.X, s.Y, s.Z);
+    } else {
+      PATH.getPointAt(u, s.tip);
+      // The blade's roll: each slash its own angle; eased in on the approach, out on the next flight.
+      let extra = 0;
+      if (k >= 0 && !last) {
+        const R = stage[k].rolls;
+        if (R.length) {
+          if (w.phase === "travel") extra = 0;
+          else if (w.phase === "cut") {
+            if (cs < B.windup) extra = R[0] * smooth(seg(cs, 0, B.windup));
+            else if (sl && !sl.done) extra = sl.r > 0 ? R[sl.j] + (R[sl.j + 1] - R[sl.j]) * inOut(sl.r) : R[sl.j];
+            else extra = R[R.length - 1];
+          } else extra = R[R.length - 1];
+        }
+      }
+      if (k > 0 && w.phase === "travel") {
+        const R = stage[k - 1].rolls;
+        if (R.length) extra = R[R.length - 1] * (1 - smooth(seg(w.s, 0, 0.3)));
+      }
+      basisAt(u, s.X, s.Y, s.Z);
+      if (extra) {
+        s.Y.applyAxisAngle(s.X, extra);
+        s.Z.crossVectors(s.X, s.Y).normalize();
+      }
+      // Tricks on the flight; between slashes, the whip back round, end over end.
+      if (w.phase === "travel") trick(k, u, s.X, s.off, s.spin);
+      if (sl && sl.r > 0) {
+        s.off.addScaledVector(s.Y, 1.5 * Math.sin(Math.PI * sl.r)).addScaledVector(UP, 0.3 * Math.sin(Math.PI * sl.r));
+        s.spin.z = Math.PI * 2 * inOut(sl.r);
+      }
+      s.tip.add(s.off);
+      s.m.makeBasis(s.X, s.Y, s.Z);
+      s.q.setFromRotationMatrix(s.m);
+      // Each slash pivots the blade about its grip.
+      if (isCut && !last) swing = swingOf(cs, B);
+    }
+    // Spins turn about the blade's middle.
+    s.a.set(TIP_W, 0, 0).applyQuaternion(s.q);
+    s.c.copy(s.tip).addScaledVector(s.a, -0.5);
+    if (s.spin.lengthSq() > 0) {
+      s.e3.set(s.spin.x, s.spin.y, s.spin.z, "ZYX");
+      s.q2.setFromEuler(s.e3);
+      s.q.multiply(s.q2);
+      s.a.set(TIP_W, 0, 0).applyQuaternion(s.q);
+      s.tip.copy(s.c).addScaledVector(s.a, 0.5);
+    }
     // At rest it breathes.
     const breathe = Math.sin(time * 0.9) * 0.03;
-    s.m.makeBasis(s.X, s.Y, s.Z);
-    s.q.setFromRotationMatrix(s.m);
     s.q2.setFromAxisAngle(ZAXIS, swing + breathe);
     s.q.multiply(s.q2);
+
+    // Idle for a while at a checkpoint: it leaves its pose and hovers by the pointer.
+    const nowMs = performance.now();
+    const wantHover = pj.driven && !pj.moving && k >= 0 && nowMs - Math.max(pj.arrivedAt, pj.lastInput) > HOVER_AFTER;
+    const hdt = Math.min(delta, 0.25);
+    s.hv += ((wantHover ? 1 : 0) - s.hv) * (1 - Math.exp(-hdt * (wantHover ? 1.4 : 4)));
+    if (s.hv > 0.002) {
+      camera.getWorldDirection(s.hf);
+      s.hr.crossVectors(s.hf, UP).normalize();
+      s.hu.crossVectors(s.hr, s.hf).normalize();
+      if (pj.mouse.has) {
+        s.hp.set(pj.mouse.x, pj.mouse.y, 0.5).unproject(camera).sub(camera.position).normalize();
+        s.ht.copy(camera.position).addScaledVector(s.hp, 3.4);
+      } else {
+        // No pointer: an idle kata in front of the lens.
+        s.ht.copy(camera.position).addScaledVector(s.hf, 3.6).addScaledVector(s.hr, 0.7 * Math.sin(time * 0.6)).addScaledVector(s.hu, 0.35 * Math.sin(time * 1.2));
+      }
+      // Pointing at the cursor from below and to the right, bobbing; it follows with a lag.
+      s.hx.copy(s.hr).multiplyScalar(-0.8).addScaledVector(s.hu, 0.45).addScaledVector(s.hf, 0.6).normalize();
+      s.ht.addScaledVector(s.hx, -(TIP_W * 0.5 + 0.4)).addScaledVector(s.hu, Math.sin(time * 1.6) * 0.06);
+      if (s.hvFirst) {
+        s.hc.copy(s.c);
+        s.hvFirst = false;
+      }
+      s.hc.lerp(s.ht, 1 - Math.exp(-hdt * 3.2));
+      s.hy.copy(s.hu).addScaledVector(s.hx, -s.hu.dot(s.hx)).normalize();
+      s.hz.crossVectors(s.hx, s.hy).normalize();
+      s.m.makeBasis(s.hx, s.hy, s.hz);
+      s.oq.setFromRotationMatrix(s.m);
+      s.oq2.setFromAxisAngle(s.hx, Math.sin(time * 0.8) * 0.25);
+      s.oq.premultiply(s.oq2);
+      s.hq.slerp(s.oq, 1 - Math.exp(-hdt * 3.2));
+      const h = smooth(s.hv);
+      s.c.lerp(s.hc, h);
+      s.q.slerp(s.hq, h);
+    } else {
+      s.hvFirst = true;
+      s.hq.copy(s.q);
+    }
     const kg = katana.group;
     kg.quaternion.copy(s.q);
     kg.scale.setScalar(SCALE);
-    // Placed so the tip is on the path.
     s.a.set(TIP_W, 0, 0).applyQuaternion(s.q);
+    if (s.hv > 0.002) s.tip.copy(s.c).addScaledVector(s.a, 0.5);
     kg.position.copy(s.tip).sub(s.a);
     kg.position.y += Math.sin(time * 1.1) * 0.03;
-    const show = k < 0 ? smooth(clamp01((w.s - 0.18) / 0.4)) : 1;
+    const show = k < 0 ? smooth(seg(os, 0.05, 0.1)) : 1;
     katana.setOpacity(show);
     if (bladeLight.current) {
       bladeLight.current.position.copy(kg.position).addScaledVector(s.a, 0.6);
@@ -853,7 +1231,7 @@ function Director({ isLite }: { isLite: boolean }) {
     glint.position.copy(s.tip);
     glint.scale.setScalar(show * (0.16 + 0.03 * Math.sin(time * 3)));
 
-    // The trail: where the blade's outer half has been.
+    // The trail: where the blade's outer half has been, tricks and all.
     colourAt(u, s.ca, s.cb);
     const tn = trail.samples;
     const back = du(5.5);
@@ -863,36 +1241,54 @@ function Director({ isLite }: { isLite: boolean }) {
       // widest just behind the tip, narrowing as it ages.
       PATH.getPointAt(ui, s.ta);
       basisAt(ui, s.tb, s.tc, s.td);
+      if (w.phase === "travel") {
+        trick(k, ui, s.tb, s.tv, s.tw);
+        s.ta.add(s.tv);
+      }
       const wv = 0.16 * (1 - (0.7 * i) / tn);
       s.tb.copy(s.ta).addScaledVector(s.tc, -wv);
       s.td.copy(s.ta).addScaledVector(s.tc, wv * 0.25);
       trail.set(i, s.tb, s.td);
     }
-    trail.commit(s.ca, s.cb, show * (u > 0.0005 ? 1 : 0));
+    trail.commit(s.ca, s.cb, show * (1 - s.hv) * (u > 0.0005 && (k >= 0 || os >= 0.84) ? 1 : 0));
 
     // ── the pieces ────────────────────────────────────────────────────────
     stage.forEach((st, j) => {
       const U = STATION_U[j];
-      const past = clamp01((u - U) / du(PASS));
-      let open = 0;
+      const Bj = st.B;
+      const m = st.rolls.length;
+      const opens = s.opens;
+      opens.fill(0);
       let hot = 0;
-      if (u > U) {
-        const hold = j === k && w.phase === "hold" ? w.s : j < k || (j === k && w.phase !== "cut") ? 1 : 0;
-        open = 0.3 * smooth(past) + 0.4 * outQ(hold) + Math.sin(time * 0.6 + j) * 0.02;
-        hot = 2.4 * (1 - 0.6 * smooth(hold)) * smooth(past);
+      let spark = 0;
+      const breathe = Math.sin(time * 0.6 + j) * 0.02;
+      if (j < k || (j === k && w.phase === "hold")) {
+        // Parted, and opening a little further while it holds.
+        const hold = j === k ? w.s : 1;
+        for (let jj = 0; jj < m; jj++) opens[jj] = 0.3 + 0.4 * outQ(hold) + breathe;
+        hot = 2.4 * (1 - 0.6 * smooth(hold));
+        spark = u > U ? clamp01((u - U) / du(PASS * 1.5)) : 0;
+      } else if (j === k && isCut) {
+        // Each slash parts it a hair as it lands; on the flash it all falls open.
+        for (let jj = 0; jj < m; jj++) {
+          const [a0, b0] = slashWindow(Bj, jj);
+          const end = a0 + (b0 - a0) * (jj < m - 1 ? 0.55 : 1);
+          const pre = jj < m - 1 ? 0.07 * smooth(seg(cs, end, end + 0.04)) : 0;
+          const post = cs < Bj.flash ? 0 : 0.3 * smooth(seg(cs, Bj.flash, Bj.after));
+          opens[jj] = pre + post + breathe * seg(cs, Bj.flash, Bj.after);
+          if (cs > end) hot = Math.max(hot, 1.4);
+        }
+        if (cs >= Bj.flash) hot = 2.4 * smooth(seg(cs, Bj.flash, Bj.flash + 0.04));
+        spark = cs < Bj.flash ? 0 : (2 / 3) * seg(cs, Bj.flash, 1);
       }
-      let spark = u > U ? clamp01((u - U) / du(PASS * 1.5)) : 0;
-      // During its strike the piece holds together until the flash, then falls open.
-      if (j === k && isCut) {
-        const sp = seg(cs, BEAT.flash, BEAT.after);
-        open = cs < BEAT.flash ? 0 : 0.3 * smooth(sp) + Math.sin(time * 0.6 + j) * 0.02 * sp;
-        hot = cs < BEAT.flash ? 0 : 2.4 * smooth(seg(cs, BEAT.flash, BEAT.flash + 0.04));
-        spark = cs < BEAT.flash ? 0 : (2 / 3) * seg(cs, BEAT.flash, 1);
-      }
-      st.cut.set(open, hot);
+      st.split.regions.forEach((rg, r) => {
+        const o = st.offsets[r].set(0, 0, 0);
+        for (let jj = 0; jj < m; jj++) o.addScaledVector(st.normals[jj], rg.signs[jj] * opens[jj]);
+        st.split.place(r, s.om.makeTranslation(o.x, o.y, o.z));
+      });
+      st.split.glow(hot);
       st.spark.set(spark);
       st.piece.tick?.(time, st.find);
-      s.open[j] = open;
 
       // It builds itself as the sword nears, done before the strike begins.
       const a = clamp01((u - (U - du(34))) / du(34 - APPROACH - 2));
@@ -921,7 +1317,8 @@ function Director({ isLite }: { isLite: boolean }) {
       }
       st.piece.lights.forEach((l, i) => (l.intensity = st.lightBase[i] * a));
 
-      // Its name: forms from the embers in the flight in, burns away in the hold.
+      // Its name: forms from the embers in the flight in, stays while it holds, and
+      // burns away into embers as the sword sets off for the next stop.
       const Uj = st.U;
       Uj.uTime.value = time;
       Uj.uHot.value = hot;
@@ -929,8 +1326,11 @@ function Director({ isLite }: { isLite: boolean }) {
         Uj.uForm.value = 0;
         Uj.uDis.value = 0;
       } else if (k === j) {
-        Uj.uForm.value = w.phase === "travel" ? clamp01((w.s - 0.36) / 0.48) : 1;
-        Uj.uDis.value = w.phase === "hold" ? seg(w.s, 0.22, 0.8) : 0;
+        Uj.uForm.value = w.phase === "travel" ? clamp01((w.s - 0.42) / 0.44) : 1;
+        Uj.uDis.value = 0;
+      } else if (k === j + 1 && w.phase === "travel") {
+        Uj.uForm.value = 1;
+        Uj.uDis.value = seg(w.s, 0, 0.25);
       } else {
         Uj.uForm.value = 1;
         Uj.uDis.value = 1;
@@ -943,7 +1343,7 @@ function Director({ isLite }: { isLite: boolean }) {
     {
       const F = finale.U;
       F.uTime.value = time;
-      F.uForm.value = k < N - 1 ? 0 : w.phase === "travel" ? clamp01((w.s - 0.36) / 0.48) : 1;
+      F.uForm.value = k < N - 1 ? 0 : w.phase === "travel" ? clamp01((w.s - 0.42) / 0.44) : 1;
       F.uDis.value = 0;
       F.uHot.value = k === N - 1 && w.phase !== "travel" ? 0.6 : 0;
     }
@@ -961,18 +1361,26 @@ function Director({ isLite }: { isLite: boolean }) {
     // ── the world's life ──────────────────────────────────────────────────
     (embers.mat.uniforms.uTime as { value: number }).value = time;
     (motes.mat.uniforms.uTime as { value: number }).value = time;
-    shafts.set(time, (i) => 0.35 + 0.65 * Math.max(shown(i, p), i === 6 && k === 6 ? 1 : 0));
+    shafts.set(time, (i) => 0.35 + 0.65 * Math.max(shown(i, p), i === LAST && k === LAST ? 1 : 0));
 
     // ── the camera ────────────────────────────────────────────────────────
     const sideOf = (i: number) => (i % 2 === 0 ? 1 : -1);
     if (k < 0) {
       cardPose(s.cam, s.look);
+      // A punch in while the cuts land, then away after the sword.
+      const punch = smooth(seg(os, 0.16, 0.24)) * (1 - smooth(seg(os, 0.6, 0.78)));
+      s.cam.lerp(s.look, 0.1 * punch);
       chase(u, 1, s.cam2, s.look2);
-      const m = inOut(clamp01((w.s - 0.3) / 0.7));
+      const m = inOut(seg(os, 0.8, 1));
       s.cam.lerp(s.cam2, m);
       s.look.lerp(s.look2, m);
     } else {
       chase(u, sideOf(k), s.cam, s.look);
+      // The camera follows the tricks, with intent: it leans after the blade.
+      if (w.phase === "travel") {
+        s.cam.addScaledVector(s.off, 0.45);
+        s.look.addScaledVector(s.off, 0.85);
+      }
       if (w.phase === "travel" && k > 0) {
         holdPose(k - 1, 1, sideOf(k - 1), s.a, s.b);
         const m = inOut(clamp01(w.s / 0.38));
@@ -982,7 +1390,7 @@ function Director({ isLite }: { isLite: boolean }) {
       if (k === N - 1) {
         plantPose(w.phase === "hold" ? w.s : 0, s.cam2, s.look2);
         // Settled on the ground before the plunge, so the strike lands in frame.
-        const m = w.phase === "travel" ? 0 : w.phase === "cut" ? inOut(seg(w.s, 0.04, BEAT.windup)) : 1;
+        const m = w.phase === "travel" ? 0 : w.phase === "cut" ? inOut(seg(w.s, 0.04, B.windup)) : 1;
         s.cam.lerp(s.cam2, m);
         s.look.lerp(s.look2, m);
       } else {
@@ -1001,38 +1409,55 @@ function Director({ isLite }: { isLite: boolean }) {
     let roll = 0;
     let shake = 0;
     const side = sideOf(Math.max(0, k));
-    if (isCut && cs >= BEAT.approach && cs < BEAT.windup) {
+    if (k < 0) {
+      // The opening's cuts: a jolt on each, the last the hardest.
+      OPEN_SLASH.forEach(([a0, b0], j) => {
+        const end = a0 + (b0 - a0) * (j < 2 ? 0.6 : 1);
+        shake = Math.max(shake, (j < 2 ? 0.12 : 0.26) * (1 - seg(os, end, end + 0.05)) * (os > end ? 1 : 0));
+      });
+    }
+    if (isCut && cs >= B.approach && cs < B.windup) {
       // Hard cut: close on the blade as its edge turns forward (or, at the end,
       // as it gathers itself above the ground), pushing in.
-      const push = seg(cs, BEAT.approach, BEAT.windup);
+      const push = seg(cs, B.approach, B.windup);
       s.a.set(TIP_W * 0.55, 0, 0).applyQuaternion(s.q);
       s.b.copy(kg.position).add(s.a);
       s.cam.copy(s.b).addScaledVector(s.Z, side * (2.3 - 0.6 * push)).addScaledVector(UP, 0.34).addScaledVector(s.X, 0.15);
       s.look.copy(s.b).addScaledVector(s.X, 0.35);
       roll = 0.3 * side;
-    } else if (isCut && !last && cs >= BEAT.windup) {
+    } else if (isCut && !last && cs >= B.windup) {
       const St = STATIONS[k];
       const f = FRAME[k];
       basisAt(STATION_U[k], s.sx, s.sy, s.sz);
-      if (cs < BEAT.flash) {
-        // Hard cut: from the side, square to the cut, as it dashes through.
-        s.cam.copy(St).addScaledVector(s.sz, side * f.d * 0.95).addScaledVector(UP, f.h * 0.6 + 0.3).addScaledVector(s.sx, -f.d * 0.1);
+      if (cs < B.flash) {
+        // Hard cut on every slash: from the side, square to the cut, each from
+        // a new angle (the other side, high, low) as it dashes through.
+        const j = sl ? sl.j : 0;
+        const sd = side * (j % 2 === 0 ? 1 : -1);
+        const lift = j === 1 ? 1.1 : j === 2 ? -0.35 : 0;
+        s.cam.copy(St).addScaledVector(s.sz, sd * f.d * 0.95).addScaledVector(UP, f.h * 0.6 + 0.3 + lift).addScaledVector(s.sx, -f.d * (0.1 + 0.12 * j));
         s.look.copy(St).addScaledVector(UP, f.y);
-        roll = -0.08 * side;
-        shake = cs > BEAT.dash ? 0.16 : 0.04;
+        roll = -0.08 * sd * (j === 2 ? -1.6 : 1);
+        shake = cs > B.dash ? 0.16 : 0.04;
+        // A jolt as each earlier slash lands.
+        for (let jj = 0; jj < B.m - 1; jj++) {
+          const [a0, b0] = slashWindow(B, jj);
+          const end = a0 + (b0 - a0) * 0.55;
+          if (cs > end) shake = Math.max(shake, 0.13 * (1 - seg(cs, end, end + 0.05)));
+        }
       } else {
         // Hard cut: the other side, as it falls open; then round into the film's hold.
         holdPose(k, 0, -side, s.cam, s.look);
         holdPose(k, 0, side, s.cam2, s.look2);
-        const m = inOut(seg(cs, BEAT.after - 0.06, 1));
+        const m = inOut(seg(cs, B.after - 0.06, 1));
         s.cam.lerp(s.cam2, m);
         s.look.lerp(s.look2, m);
-        shake = 0.2 * (1 - seg(cs, BEAT.flash, BEAT.flash + 0.12));
+        shake = 0.2 * (1 - seg(cs, B.flash, B.flash + 0.12));
       }
-    } else if (isCut && last && cs >= BEAT.windup) {
+    } else if (isCut && last && cs >= B.windup) {
       // Hard cut back to the ground: it comes down into frame and plants.
-      s.look.addScaledVector(UP, 1.4 * (1 - smooth(seg(cs, BEAT.windup, BEAT.dash))));
-      if (cs > BEAT.dash) shake = 0.24 * (1 - seg(cs, BEAT.dash, BEAT.dash + 0.16));
+      s.look.addScaledVector(UP, 1.4 * (1 - smooth(seg(cs, B.windup, B.dash))));
+      if (cs > B.dash) shake = 0.24 * (1 - seg(cs, B.dash, B.dash + 0.16));
     }
 
     // Never quite still: a weighty, handheld drift.
@@ -1060,12 +1485,21 @@ function Director({ isLite }: { isLite: boolean }) {
     moon.position.copy(camera.position).add(s.v.set(-0.42, 0.42, -1).normalize().multiplyScalar(70));
     moon.scale.setScalar(16);
 
-    // The card floats until the sword is well away.
-    const cg = theCard.group;
-    cg.visible = p < 0.2;
-    cg.rotation.y = Math.sin(time * 0.4) * 0.1 - (k < 0 ? 0.3 * smooth(clamp01((w.s - 0.2) / 0.8)) : 0.3);
-    cg.rotation.x = Math.sin(time * 0.33) * 0.04;
-    cg.position.y = Math.sin(time * 0.7) * 0.05;
+    // The card: floats, is cut three ways, its pieces part, tumble and burn away into embers.
+    const ocard = opening.split;
+    ocard.root.visible = k < 0;
+    if (k < 0) {
+      ocard.regions.forEach((_, r) => ocard.place(r, cardRegionMatrix(r, os, time, s.oM)));
+      let hot = 0;
+      OPEN_SLASH.forEach(([a0, b0], j) => {
+        const end = a0 + (b0 - a0) * (j < 2 ? 0.6 : 1);
+        if (os > end) hot = Math.max(hot, 2.2);
+      });
+      ocard.glow(hot);
+      opening.U.uDis.value = seg(os, 0.62, 0.9);
+      opening.U.uHot.value = hot;
+      opening.U.uTime.value = time;
+    }
 
     // ── grade: each stop's own colours, blended across the flight into it ─
     const ga = k <= 0 ? OPENING_GRADE : STOPS[k - 1].grade;
@@ -1079,7 +1513,7 @@ function Director({ isLite }: { isLite: boolean }) {
     grade.shadows.copy(s.g.shadows);
     grade.highlights.copy(s.g.highlights);
     // The anime beat: the grade snaps harder, bloom and fringing spike on the impact.
-    const impact = isCut ? Math.exp(-Math.pow((cs - BEAT.invert) / 0.05, 2)) : 0;
+    const impact = isCut ? Math.exp(-Math.pow((cs - B.invert) / 0.05, 2)) : k < 0 ? Math.exp(-Math.pow((os - 0.575) / 0.03, 2)) : 0;
     grade.saturation = 1.06 + 0.36 * cine + 0.2 * impact;
     grade.contrast = 0.2 + 0.14 * cine;
     if (bloom.current) bloom.current.intensity = 1.1 + 0.6 * cine + 0.9 * impact;
@@ -1100,17 +1534,19 @@ function Director({ isLite }: { isLite: boolean }) {
       s.a.set(TIP_W * 0.5, 0, 0).applyQuaternion(s.q);
       const blade = s.b.copy(kg.position).add(s.a);
       if (k < 0) s.focus.set(0, 0, 0).lerp(blade, smooth(clamp01((w.s - 0.45) / 0.55)));
-      else if (k === N - 1) s.focus.copy(blade).lerp(s.v.copy(STATIONS[6]).setY(GROUND_Y + 1.2), w.phase === "travel" ? 0 : 1);
+      else if (k === N - 1) s.focus.copy(blade).lerp(s.v.copy(STATIONS[LAST]).setY(GROUND_Y + 1.2), w.phase === "travel" ? 0 : 1);
       else if (w.phase === "travel") s.focus.copy(blade).lerp(STATIONS[k], smooth(clamp01((w.s - 0.62) / 0.38)));
-      else if (isCut && cs >= BEAT.approach && cs < BEAT.windup) s.focus.copy(blade);
+      else if (isCut && cs >= B.approach && cs < B.windup) s.focus.copy(blade);
       else s.focus.copy(STATIONS[k]).addScaledVector(UP, FRAME[k].y);
+      // Hovering by the pointer: on the blade.
+      if (s.hv > 0.01) s.focus.lerp(blade, smooth(s.hv));
       dof.current.target?.copy(s.focus);
     }
 
     // ── the overlays ──────────────────────────────────────────────────────
     const d = s.dom;
     if (pj.intro) {
-      const io = k < 0 ? 1 - smooth(clamp01(w.s / 0.35)) : 0;
+      const io = k < 0 ? 1 - smooth(clamp01(w.s / 0.08)) : 0;
       const q = Math.round(io * 100);
       if (d.intro !== q) {
         d.intro = q;
@@ -1142,15 +1578,15 @@ function Director({ isLite }: { isLite: boolean }) {
     let jx = 0;
     let jy = 0;
     if (k >= 0) {
-      const landed = w.phase === "cut" ? seg(cs, BEAT.flash, BEAT.flash + 0.025) : w.phase === "hold" ? 1 : 0;
+      const landed = w.phase === "cut" ? seg(cs, B.flash, B.flash + 0.025) : w.phase === "hold" ? 1 : 0;
       const leave = w.phase === "hold" ? smooth(clamp01((w.s - 0.12) / 0.3)) : 0;
       to = landed * (1 - leave);
       tk = k;
       if (w.phase === "cut") {
-        slam = 0.55 * (1 - outBack(seg(cs, BEAT.flash, BEAT.flash + 0.07)));
-        stroke = outCubic(seg(cs, BEAT.flash + 0.01, BEAT.flash + 0.09));
-        const sh = 8 * (1 - seg(cs, BEAT.flash, BEAT.flash + 0.1));
-        if (sh > 0 && cs >= BEAT.flash) {
+        slam = 0.55 * (1 - outBack(seg(cs, B.flash, B.flash + 0.07)));
+        stroke = outCubic(seg(cs, B.flash + 0.01, B.flash + 0.09));
+        const sh = 8 * (1 - seg(cs, B.flash, B.flash + 0.1));
+        if (sh > 0 && cs >= B.flash) {
           jx = (hash(p * 6000) - 0.5) * sh;
           jy = (hash(p * 6000 + 2.2) - 0.5) * sh;
         }
@@ -1210,39 +1646,62 @@ function Director({ isLite }: { isLite: boolean }) {
       s.c.copy(St).addScaledVector(UP, last ? 0.4 : f.y);
 
       // The slash: a crescent of cel fire about the grip, from where the blade
-      // was a moment ago to where it is now, travelling with the sword.
+      // was a moment ago to where it is now, travelling with the sword; one per slash.
       const ac = fx.arc;
-      ac.visible = isCut && !last && cs > BEAT.windup && cs < BEAT.flash + 0.06;
-      if (ac.visible) {
+      ac.visible = isCut && !last && !!sl && cs > B.windup && cs < B.flash + 0.06 && !(sl.r > 0.35);
+      if (ac.visible && sl) {
         ac.position.copy(kg.position);
         s.m.makeBasis(s.X, s.Y, s.Z);
         ac.quaternion.setFromRotationMatrix(s.m);
-        const head = arcAt(swingAt(Math.min(cs, BEAT.dash)));
-        const tail = arcAt(swingAt(Math.max(BEAT.windup, Math.min(cs, BEAT.dash) - 0.07)));
+        const d = sl.done ? 1 : sl.d;
+        const head = arcAt(swingD(d));
+        const tail = arcAt(swingD(Math.max(0, d - 0.5)));
         fx.arcMat.uniforms.uHead.value = Math.max(head, tail + 0.02);
-        fx.arcMat.uniforms.uTail.value = Math.min(tail, head) * (cs > BEAT.dash ? 1 - seg(cs, BEAT.dash, BEAT.flash) : 1);
-        fx.arcMat.uniforms.uFade.value = 1 - seg(cs, BEAT.invert, BEAT.flash + 0.06);
+        const fadeAfter = sl.done ? 1 - seg(cs, B.dash, B.flash) : sl.r > 0 ? 1 - seg(sl.r, 0, 0.35) : 1;
+        fx.arcMat.uniforms.uTail.value = Math.min(tail, head) * fadeAfter;
+        fx.arcMat.uniforms.uFade.value = (sl.done ? 1 - seg(cs, B.invert, B.flash + 0.06) : 1) * (sl.r > 0 ? 1 - seg(sl.r, 0, 0.35) : 1);
         fx.arcMat.uniforms.uTime.value = time;
       }
-      // The cut line in fire across the piece, turned to the lens.
-      const sk = fx.streak;
-      sk.visible = isCut && !last && cs > BEAT.invert && cs < 0.99;
-      if (sk.visible) {
-        sk.position.copy(s.c);
-        s.v.copy(s.sy);
-        s.tc.copy(camera.position).sub(sk.position);
+      // The cut lines in fire across the piece (or the card), turned to the lens.
+      const streakAt = (i: number, centre: THREE.Vector3, dir: THREE.Vector3, len: number, width: number, head: number, fade: number) => {
+        const mesh = fx.streaks[i];
+        mesh.visible = head > 0.001 && fade > 0.001;
+        if (!mesh.visible) return;
+        mesh.position.copy(centre);
+        s.v.copy(dir).normalize();
+        s.tc.copy(camera.position).sub(mesh.position);
         s.tc.addScaledVector(s.v, -s.tc.dot(s.v)).normalize();
         s.tb.crossVectors(s.tc, s.v).normalize();
         s.m.makeBasis(s.v, s.tb, s.tc);
-        sk.quaternion.setFromRotationMatrix(s.m);
-        sk.scale.set(f.d * 1.15, 0.5 * size, 1);
-        fx.streakMat.uniforms.uHead.value = outCubic(seg(cs, BEAT.invert, BEAT.flash + 0.04));
-        fx.streakMat.uniforms.uFade.value = 1 - seg(cs, BEAT.flash + 0.12, 0.99);
-        fx.streakMat.uniforms.uTime.value = time;
+        mesh.quaternion.setFromRotationMatrix(s.m);
+        mesh.scale.set(len, width, 1);
+        const um = (mesh.material as THREE.ShaderMaterial).uniforms;
+        um.uHead.value = head;
+        um.uFade.value = fade;
+        um.uTime.value = time;
+      };
+      fx.streaks.forEach((m) => (m.visible = false));
+      if (k < 0) {
+        // The opening: each cut drawn across the card as the blade passes.
+        opening.lines.forEach((l, j) => {
+          const [a0, b0] = OPEN_SLASH[j];
+          const d = j < 2 ? seg(os, a0, a0 + (b0 - a0) * 0.6) : seg(os, a0, b0);
+          s.td.copy(l.at).setZ(0.06);
+          streakAt(j, s.td, l.dir, 5.4, 0.4, outCubic(d), 1 - seg(os, 0.62, 0.78));
+        });
+      } else if (isCut && !last) {
+        const st = stage[k];
+        for (let jj = 0; jj < B.m; jj++) {
+          const [a0, b0] = slashWindow(B, jj);
+          const lastS = jj === B.m - 1;
+          const end = a0 + (b0 - a0) * (lastS ? 1 : 0.55);
+          const from = lastS ? B.invert : end;
+          streakAt(jj, s.c, st.inPlane[jj], f.d * 1.15, (lastS ? 0.5 : 0.36) * size, outCubic(seg(cs, from, from + 0.05)), 1 - seg(cs, B.flash + 0.12, 0.99));
+        }
       }
       // The shock ring.
       const rg = fx.ring;
-      const rt = seg(cs, last ? BEAT.dash : BEAT.flash, (last ? BEAT.dash : BEAT.flash) + 0.16);
+      const rt = seg(cs, last ? B.dash : B.flash, (last ? B.dash : B.flash) + 0.16);
       rg.visible = isCut && rt > 0 && rt < 1;
       if (rg.visible) {
         rg.position.copy(s.c);
@@ -1252,7 +1711,7 @@ function Director({ isLite }: { isLite: boolean }) {
         fx.ringMat.uniforms.uTime.value = time;
       }
       // Cel smoke, faintly lit by the fire.
-      const from = last ? BEAT.dash : BEAT.flash;
+      const from = last ? B.dash : B.flash;
       fx.smoke.forEach((sp, i) => {
         const t = isCut ? seg(cs, from + i * 0.008, 1) * 0.8 : holding && w.s < 0.4 ? 0.8 + 0.2 * seg(w.s, 0, 0.4) : 0;
         sp.visible = live && t > 0 && t < 1;
@@ -1295,8 +1754,8 @@ function Director({ isLite }: { isLite: boolean }) {
       }
 
       // The glint runs down the edge while it turns.
-      if (isCut && cs >= BEAT.approach && cs < BEAT.windup) {
-        const gt = seg(cs, BEAT.approach + 0.03, BEAT.windup - 0.02);
+      if (isCut && cs >= B.approach && cs < B.windup) {
+        const gt = seg(cs, B.approach + 0.03, B.windup - 0.02);
         s.a.set(TIP_W * (0.25 + 0.75 * gt), 0, 0).applyQuaternion(s.q);
         glint.position.copy(kg.position).add(s.a);
         glint.scale.setScalar(0.1 + 0.24 * Math.sin(Math.PI * gt));
@@ -1304,13 +1763,17 @@ function Director({ isLite }: { isLite: boolean }) {
 
       // Speed lines: gathered on the blade as it turns, on the piece as it's cut.
       let amt = 0;
-      if (isCut && cs >= BEAT.approach && cs < BEAT.windup) {
-        amt = 0.35 + 0.5 * seg(cs, BEAT.approach, BEAT.windup);
+      if (isCut && cs >= B.approach && cs < B.windup) {
+        amt = 0.35 + 0.5 * seg(cs, B.approach, B.windup);
         s.a.set(TIP_W * 0.55, 0, 0).applyQuaternion(s.q);
         s.v.copy(kg.position).add(s.a);
-      } else if (isCut && cs >= BEAT.windup && cs < BEAT.flash + 0.1) {
-        amt = 0.95 * (1 - seg(cs, BEAT.flash, BEAT.flash + 0.1));
+      } else if (isCut && cs >= B.windup && cs < B.flash + 0.1) {
+        amt = 0.95 * (1 - seg(cs, B.flash, B.flash + 0.1));
         s.v.copy(s.c);
+      } else if (k < 0 && os > 0.16 && os < 0.66) {
+        // The opening: gathered on the card while it's cut.
+        amt = 0.9 * smooth(seg(os, 0.16, 0.22)) * (1 - seg(os, 0.6, 0.66));
+        s.v.set(0, 0, 0);
       }
       if (pj.lines) {
         let key = "0";
@@ -1338,17 +1801,32 @@ function Director({ isLite }: { isLite: boolean }) {
         pj.bars.forEach((b) => b && (b.style.height = `${bar}px`));
       }
       // The inverted frame, then the flash. For the finale, on the plunge.
-      const inv = isCut && cs >= BEAT.dash && cs < BEAT.invert ? 1 : 0;
+      const inv = (isCut && cs >= B.dash && cs < B.invert) || (k < 0 && os >= 0.56 && os < 0.59) ? 1 : 0;
       if (d.inv !== inv && pj.invert) {
         d.inv = inv;
         pj.invert.style.opacity = String(inv);
       }
-      const fl = isCut ? (cs >= BEAT.invert && cs < BEAT.flash ? 1 : cs >= BEAT.flash ? 1 - seg(cs, BEAT.flash, BEAT.flash + 0.05) : 0) : 0;
+      let fl = isCut ? (cs >= B.invert && cs < B.flash ? 1 : cs >= B.flash ? 1 - seg(cs, B.flash, B.flash + 0.05) : 0) : 0;
+      // The smaller beats: a quick flash as each earlier slash lands.
+      if (isCut && !last)
+        for (let jj = 0; jj < B.m - 1; jj++) {
+          const [a0, b0] = slashWindow(B, jj);
+          const end = a0 + (b0 - a0) * 0.55;
+          if (cs >= end) fl = Math.max(fl, 0.4 * (1 - seg(cs, end, end + 0.03)));
+        }
+      if (k < 0) {
+        OPEN_SLASH.forEach(([a0, b0], j) => {
+          if (j === 2) return;
+          const end = a0 + (b0 - a0) * 0.6;
+          if (os >= end) fl = Math.max(fl, 0.4 * (1 - seg(os, end, end + 0.03)));
+        });
+        if (os >= 0.59) fl = Math.max(fl, os < 0.61 ? 1 : 1 - seg(os, 0.61, 0.66));
+      }
       const flq = Math.round(fl * 100);
       if (d.fl !== flq && pj.flash) {
         d.fl = flq;
         pj.flash.style.opacity = fl.toFixed(2);
-        if (k >= 0) pj.flash.style.setProperty("--fc", STOPS[k].sword[1]);
+        pj.flash.style.setProperty("--fc", k >= 0 ? STOPS[k].sword[1] : OPENING_SWORD[1]);
       }
     }
   });
@@ -1369,9 +1847,9 @@ function Director({ isLite }: { isLite: boolean }) {
       <primitive object={embers.points} />
       <primitive object={motes.points} />
       <primitive object={ripple} />
-      <primitive object={theCard.group} />
+      <primitive object={opening.split.root} />
       {stage.map((st, i) => (
-        <primitive key={i} object={st.cut.root} />
+        <primitive key={i} object={st.split.root} />
       ))}
       <primitive object={fx.group} />
       <primitive object={grove.group} />

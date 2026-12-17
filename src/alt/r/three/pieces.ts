@@ -553,6 +553,9 @@ export function card(portraitUrl: string) {
     new THREE.MeshStandardMaterial({ map: face, emissiveMap: face, emissive: new THREE.Color("#ffffff"), emissiveIntensity: 0.32, roughness: 0.55, alphaTest: 0.5, toneMapped: false })
   );
   const rear = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: back, roughness: 0.7, side: THREE.BackSide }));
+  // Flat: when the opening cuts it, its back is its other face, not an inside.
+  (front.material as THREE.Material).userData.noInner = true;
+  (rear.material as THREE.Material).userData.noInner = true;
   g.add(front, rear);
   return { group: g, dispose: () => (geo.dispose(), face.dispose(), back.dispose()) };
 }
@@ -703,4 +706,141 @@ export function sparks(point: THREE.Vector3, colour: THREE.Color, map: THREE.Tex
   const pts = new THREE.Points(g, mat);
   pts.frustumCulled = false;
   return { points: pts, set: (t: number) => (mat.uniforms.uT.value = t) };
+}
+
+// ── the split: one to three cuts ───────────────────────────────────────────
+const SPLIT_FRAG = /* glsl */ `
+#include <clipping_planes_pars_fragment>
+uniform vec4 uPlanes[3];
+uniform int uCount;
+uniform vec3 uColor;
+uniform float uGlow;
+varying vec3 vW;
+void main() {
+  #include <clipping_planes_fragment>
+  float rim = 0.0;
+  for (int i = 0; i < 3; i++) {
+    if (i >= uCount) break;
+    float d = abs(dot(uPlanes[i].xyz, vW) + uPlanes[i].w);
+    rim = max(rim, exp(-d * 10.0));
+  }
+  gl_FragColor = vec4(vec3(0.014, 0.01, 0.01) + uColor * uGlow * rim, 1.0);
+}`;
+
+export interface Region {
+  /** The region's copy; its matrix is set by place(). */
+  group: THREE.Group;
+  /** Which side of each cut it is on (+1 / −1). */
+  signs: number[];
+  /** Its clipping planes, as cut (the region at rest), and as drawn now. */
+  base: THREE.Plane[];
+  planes: THREE.Plane[];
+}
+
+export interface Split {
+  root: THREE.Group;
+  regions: Region[];
+  /** The cuts, as planes through the piece at rest (normals unit, world space). */
+  cuts: THREE.Plane[];
+  /** The region a world point (at rest) falls in. */
+  regionOf(p: THREE.Vector3): number;
+  /** Place region i (world matrix, relative to rest): its planes and glowing insides follow. */
+  place(i: number, m: THREE.Matrix4): void;
+  /** The cut faces' glow, for every region. */
+  glow(v: number): void;
+}
+
+/**
+ * `src` (already placed in the world) split by every one of `cuts`: one
+ * clipped copy per side combination, 2^n of them, each kept by the
+ * intersection of its half-spaces. Their insides glow `colour` along every
+ * cut. Each region can then be moved rigidly (place()), its clipping planes
+ * moving with it, so the pieces can part, tumble and fall.
+ */
+export function makeSplit(src: THREE.Group, cuts: THREE.Plane[], colour: THREE.Color): Split {
+  const root = new THREE.Group();
+  src.updateMatrixWorld(true);
+  const n = cuts.length;
+  const glowMats: { mat: THREE.ShaderMaterial; region: number }[] = [];
+  const regions: Region[] = [];
+  for (let mask = 0; mask < 1 << n; mask++) {
+    const signs = cuts.map((_, j) => ((mask >> j) & 1 ? -1 : 1));
+    const base = cuts.map((c, j) => new THREE.Plane(c.normal.clone().multiplyScalar(signs[j]), c.constant * signs[j]));
+    const planes = base.map((b) => b.clone());
+    const group = new THREE.Group();
+    group.matrixAutoUpdate = false;
+    const copy = src.clone(true);
+    const drawn: (THREE.Mesh | THREE.LineSegments)[] = [];
+    copy.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh || (o as THREE.LineSegments).isLineSegments) drawn.push(o as THREE.Mesh);
+    });
+    drawn.forEach((m) => {
+      const mats = Array.isArray(m.material) ? m.material : [m.material];
+      const clipped = mats.map((mm) => {
+        const c = (mm as THREE.Material).clone();
+        c.clippingPlanes = planes;
+        c.clipShadows = true;
+        return c;
+      });
+      m.material = Array.isArray(m.material) ? clipped : clipped[0];
+      const solid =
+        (m as THREE.Mesh).isMesh &&
+        mats.every((mm) => {
+          const x = mm as THREE.Material;
+          return !(x as THREE.ShaderMaterial).isShaderMaterial && !x.transparent && x.side !== THREE.DoubleSide && !x.userData.noInner;
+        });
+      if (solid && n > 0) {
+        const gm = new THREE.ShaderMaterial({
+          vertexShader: INNER_VERT,
+          fragmentShader: SPLIT_FRAG,
+          uniforms: {
+            uPlanes: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] },
+            uCount: { value: n },
+            uColor: { value: colour.clone() },
+            uGlow: { value: 0 },
+          },
+          side: THREE.BackSide,
+          clipping: true,
+          clippingPlanes: planes,
+          toneMapped: false,
+        });
+        glowMats.push({ mat: gm, region: regions.length });
+        m.add(new THREE.Mesh((m as THREE.Mesh).geometry, gm));
+      }
+    });
+    group.add(copy);
+    root.add(group);
+    regions.push({ group, signs, base, planes });
+  }
+  const setUniforms = (i: number) => {
+    const r = regions[i];
+    for (const g of glowMats) {
+      if (g.region !== i) continue;
+      const arr = g.mat.uniforms.uPlanes.value as THREE.Vector4[];
+      r.planes.forEach((pl, j) => arr[j].set(pl.normal.x, pl.normal.y, pl.normal.z, pl.constant));
+    }
+  };
+  regions.forEach((_, i) => setUniforms(i));
+  return {
+    root,
+    regions,
+    cuts,
+    regionOf(p) {
+      let mask = 0;
+      cuts.forEach((c, j) => {
+        if (c.distanceToPoint(p) < 0) mask |= 1 << j;
+      });
+      return mask;
+    },
+    place(i, m) {
+      const r = regions[i];
+      r.group.matrix.copy(m);
+      r.group.matrixWorldNeedsUpdate = true;
+      r.base.forEach((b, j) => r.planes[j].copy(b).applyMatrix4(m));
+      setUniforms(i);
+    },
+    glow(v) {
+      for (const g of glowMats) g.mat.uniforms.uGlow.value = v;
+    },
+  };
 }

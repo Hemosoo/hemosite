@@ -4,7 +4,7 @@
  * opens, the intro under the card; (the stops' names are
  * in the film itself, as 3D letters); and
  * along the bottom, the chapter strip: every stop, numbered, filling in its
- * own colour as it plays. The scene drives all of it (pj), so nothing here
+ * own colour as it plays; and at each checkpoint, a small cue and counter. The scene drives all of it (pj), so nothing here
  * re-renders per frame.
  */
 import { INTRO as OPENING_LINE } from "../../content/copy";
@@ -13,11 +13,11 @@ import { PERSON } from "../../content/profile";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
-export default function Hud({ go, entered }: { go: (k: number) => void; entered: boolean }) {
+export default function Hud({ go, home, entered }: { go: (k: number) => void; home: () => void; entered: boolean }) {
   return (
     <div className={`p-hud${entered ? " is-in" : ""}`}>
       <header className="p-top">
-        <a className="p-mark" href="#top" onClick={(e) => (e.preventDefault(), window.scrollTo({ top: 0 }))}>
+        <a className="p-mark" href="#top" onClick={(e) => (e.preventDefault(), home())}>
           <b>{PERSON.name}</b>
           <span>Penn ’27</span>
         </a>
@@ -43,6 +43,12 @@ export default function Hud({ go, entered }: { go: (k: number) => void; entered:
           <i /> Scroll
         </p>
       </div>
+
+      {/* At every checkpoint: a cue that the next step is a scroll away, and where we are. */}
+      <p className="r-cue" ref={(el) => void (pj.cue = el)} aria-hidden>
+        <i />
+        <span ref={(el) => void (pj.counter = el)} />
+      </p>
 
       <nav className="p-strip" aria-label="Stops">
         <ol>

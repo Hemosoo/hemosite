@@ -1,4 +1,9 @@
 /**
+ * Alternative R's script: six stops (Penn, Amazon, PennSori, Dunking, Poker,
+ * Contact), each with its own combination of slashes, and the checkpoints the
+ * visitor steps between (see nav.ts): the journey no longer scrubs with the
+ * scroll; each step plays its whole sequence and then rests.
+ *
  * Alternative Q's script (P's cinematic journey, with anime strikes): the stops in order, how the scroll is shared out
  * between them, and the state the page and the 3D scene both read.
  *
@@ -30,6 +35,14 @@ export interface Grade {
 }
 
 export interface Stop {
+  /** The URL fragment for this stop's checkpoints (#penn, #amazon-2024…). */
+  slug: string;
+  /**
+   * The slashes, in order: each one's roll about the line of flight, added to
+   * theta. One to three; the set piece (and its name) is split by every one.
+   * Contact has none: the sword plants itself.
+   */
+  slashes: number[];
   /** The sword's light at this stop: its trail, the cut's glow, the embers. Two tones. */
   sword: [string, string];
   /** Also the anchor id, so links like #work land here. */
@@ -58,20 +71,18 @@ export const OPENING_SWORD: [string, string] = ["#d6b477", "#fff1d0"];
 
 /** Each stop's grade and light come from its own colours. */
 export const STOPS: Stop[] = [
-  // Penn: crimson and navy.
-  { id: "about", label: "Penn", kind: "arch", weight: 1.15, theta: 0.55, sword: ["#d4142a", "#3d6bff"], grade: G("#08070f", [0.0, 0.0, 0.05], [0.07, 0.0, 0.0], "#ffd8d0", "#1d2550", "#0a0508") },
-  // Amazon: squid ink and orange. All three summers, so the longest stop.
-  { id: "work", label: "Amazon", kind: "parcels", weight: 2.4, theta: -0.75, sword: ["#ff9900", "#ffcf70"], grade: G("#0a0d12", [0.0, 0.01, 0.03], [0.08, 0.04, -0.01], "#ffd7a0", "#232f3e", "#07080a") },
-  // Voice of Calling: the sensor's teal.
-  { id: "earlier", label: "Voice of Calling", kind: "hand", weight: 1.35, theta: 0.35, sword: ["#20e3c2", "#9dfff0"], grade: G("#04100f", [0.0, 0.02, 0.02], [0.0, 0.05, 0.05], "#c8fff4", "#0f3b38", "#030807") },
-  // A cappella: a stage, plum shadows and amber light.
-  { id: "acappella", label: "A cappella", kind: "mic", weight: 1, theta: -0.95, sword: ["#ff7aa8", "#ffd2a1"], grade: G("#0f0710", [0.02, 0.0, 0.03], [0.07, 0.035, 0.01], "#ffe1c4", "#3a1e3d", "#0a050a") },
-  // Basketball: a court at night, and the ball's orange.
-  { id: "basketball", label: "Basketball", kind: "hoop", weight: 1, theta: 1.2, sword: ["#ff5a1f", "#ffb36b"], grade: G("#060a14", [0.0, 0.01, 0.04], [0.08, 0.03, -0.01], "#d8e6ff", "#14284a", "#05070c") },
-  // Poker: felt green and chip gold.
-  { id: "poker", label: "Poker", kind: "table", weight: 1.25, theta: -0.4, sword: ["#e8c26a", "#3fd08a"], grade: G("#04100a", [0.0, 0.025, 0.01], [0.06, 0.045, 0.0], "#ffe4b8", "#173a24", "#030806") },
+  // Penn: crimson and navy. Two crossing cuts.
+  { id: "about", slug: "penn", label: "Penn", kind: "arch", weight: 1.15, theta: 0.55, slashes: [0, 1.35], sword: ["#d4142a", "#3d6bff"], grade: G("#08070f", [0.0, 0.0, 0.05], [0.07, 0.0, 0.0], "#ffd8d0", "#1d2550", "#0a0508") },
+  // Amazon: squid ink and orange. All three summers, and three rapid cuts.
+  { id: "work", slug: "amazon", label: "Amazon", kind: "parcels", weight: 1.6, theta: -0.75, slashes: [-0.15, 0.95, -1.3], sword: ["#ff9900", "#ffcf70"], grade: G("#0a0d12", [0.0, 0.01, 0.03], [0.08, 0.04, -0.01], "#ffd7a0", "#232f3e", "#07080a") },
+  // PennSori: a stage, plum shadows and amber light. One long cut.
+  { id: "pennsori", slug: "pennsori", label: "PennSori", kind: "mic", weight: 1, theta: -0.95, slashes: [0], sword: ["#ff7aa8", "#ffd2a1"], grade: G("#0f0710", [0.02, 0.0, 0.03], [0.07, 0.035, 0.01], "#ffe1c4", "#3a1e3d", "#0a050a") },
+  // Dunking: a court at night, and the ball's orange. Two cuts.
+  { id: "dunking", slug: "dunking", label: "Dunking", kind: "hoop", weight: 1, theta: 1.2, slashes: [0.25, -1.05], sword: ["#ff5a1f", "#ffb36b"], grade: G("#060a14", [0.0, 0.01, 0.04], [0.08, 0.03, -0.01], "#d8e6ff", "#14284a", "#05070c") },
+  // Poker: felt green and chip gold. Three cuts.
+  { id: "poker", slug: "poker", label: "Poker", kind: "table", weight: 1.15, theta: -0.4, slashes: [0.1, 1.25, -0.95], sword: ["#e8c26a", "#3fd08a"], grade: G("#04100a", [0.0, 0.025, 0.01], [0.06, 0.045, 0.0], "#ffe4b8", "#173a24", "#030806") },
   // Contact: the site's gold, the sword at rest.
-  { id: "contact", label: "Contact", kind: "plant", weight: 1.05, theta: 0, sword: ["#d6b477", "#fff1d0"], grade: G("#0c0b09", [0.005, 0.003, 0.0], [0.05, 0.04, 0.015], "#ffe8c4", "#3a3326", "#090807") },
+  { id: "contact", slug: "contact", label: "Contact", kind: "plant", weight: 1.05, theta: 0, slashes: [], sword: ["#d6b477", "#fff1d0"], grade: G("#0c0b09", [0.005, 0.003, 0.0], [0.05, 0.04, 0.015], "#ffe8c4", "#3a3326", "#090807") },
 ];
 
 export const N = STOPS.length;
@@ -80,7 +91,7 @@ const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 export const smooth = (x: number) => x * x * (3 - 2 * x);
 
 /** The opening (the card) as a share of the scroll. */
-export const OPENING = 0.055;
+export const OPENING = 0.085;
 /** Each stretch's parts. */
 export const PART = { travel: 0.28, cut: 0.66 } as const;
 
@@ -103,6 +114,39 @@ export const BEAT = {
   /** Hard cut: the piece falls open in fire, smoke and debris; the title slams in. */
   after: 0.86,
 } as const;
+
+/** The slashes a stop actually gets: phones and small machines get at most two. */
+export const slashesOf = (k: number, lite: boolean) => (lite ? STOPS[k].slashes.slice(0, 2) : STOPS[k].slashes);
+
+export interface Beats {
+  approach: number;
+  windup: number;
+  /** The last slash's dash ends here. */
+  dash: number;
+  invert: number;
+  flash: number;
+  after: number;
+  /** How many slashes. */
+  m: number;
+}
+/**
+ * A stop's beats, as fractions of its cut phase. One window per slash between
+ * the windup and the last dash; the earlier slashes get small beats (a short
+ * flash, a shake) and a whip back round for the next, the last the full
+ * inverted frame and flash. No slashes: Contact's plunge, as before.
+ */
+export function beatsOf(m: number): Beats {
+  if (m <= 0) return { ...BEAT, m: 0 };
+  const approach = m === 1 ? 0.14 : 0.08;
+  const windup = approach + 0.14;
+  const dash = windup + (m === 1 ? 0.14 : 0.13 * m);
+  return { approach, windup, dash, invert: dash + 0.05, flash: dash + 0.12, after: Math.min(0.9, dash + 0.3), m };
+}
+/** Slash j's window in the cut phase. */
+export const slashWindow = (b: Beats, j: number) => {
+  const w = (b.dash - b.windup) / Math.max(1, b.m);
+  return [b.windup + j * w, b.windup + (j + 1) * w] as const;
+};
 
 const WEIGHT = STOPS.reduce((a, s) => a + s.weight, 0);
 const STARTS = STOPS.reduce<number[]>((acc, _s, i) => {
@@ -162,6 +206,23 @@ export const holdAt = (k: number) => {
 /** State shared by the page and the scene, outside React. */
 export const pj = {
   p: 0,
+  /** Set while the checkpoints drive p (the scene follows it exactly, no easing). */
+  driven: false,
+  /** Navigation, for the scene: moving between checkpoints, when it last arrived or was asked to move. */
+  moving: false,
+  arrivedAt: 0,
+  lastInput: 0,
+  /** The pointer, in normalised device coordinates; has: it has moved at least once. */
+  mouse: { x: 0, y: 0, has: false, touch: false },
+  /** The blocks each panel page holds (from Panel's measuring), for naming checkpoints. */
+  pageBlocks: STOPS.map(() => [[0]] as number[][]),
+  /** No navigation while this is set (the loader, the poker table). */
+  locked: true,
+  /** The resting affordance: a cue, and the step counter. */
+  cue: null as HTMLElement | null,
+  counter: null as HTMLElement | null,
+  /** Called when a panel's pages change, so the checkpoints can be recounted. */
+  onPages: null as null | (() => void),
   wake: null as null | (() => void),
   /** Pages per panel, measured by the panels. */
   pages: STOPS.map(() => 1),

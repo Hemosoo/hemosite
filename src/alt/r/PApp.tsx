@@ -1,4 +1,10 @@
 /**
+ * Alternative R: the sword journey in a bamboo grove, stepped between
+ * checkpoints (nav.ts) rather than scrubbed: the first step sends the sword
+ * through the card; every step after plays a flight with tricks and a stop's
+ * slashes to the end, then rests. Stops: Penn, Amazon, PennSori, Dunking,
+ * Poker, Contact.
+ *
  * Alternative P: the sword journey, shot as a realistic film.
  *
  * A blade-drawing loading screen cuts open onto a single trading card in the
@@ -17,7 +23,8 @@ import Hud from "./Hud";
 import Panel from "./Panel";
 import { panels } from "./content";
 import { INTRO as OPENING_LINE } from "../../content/copy";
-import { holdAt, loadScene, pj, STOPS, TOTAL_WEIGHT } from "./script";
+import { loadScene, pj, STOPS } from "./script";
+import { checkpoints, createNav, type Nav } from "./nav";
 import { speedLinesURL } from "./lines";
 import { webglOK } from "../g/store";
 import { PERSON, photo } from "../../content/profile";
@@ -30,8 +37,6 @@ const decode = (src: string) => () => {
   i.src = src;
   return i.decode();
 };
-
-const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export default function PApp() {
   const [scene] = useState(webglOK);
@@ -53,8 +58,9 @@ export default function PApp() {
   );
 
   useEffect(() => {
-    document.documentElement.style.overflow = poker || loading ? "hidden" : "";
-  }, [poker, loading]);
+    // Stepped, the page itself never scrolls; the still page does.
+    document.documentElement.style.overflow = scene || poker || loading ? "hidden" : "";
+  }, [scene, poker, loading]);
 
   const copy = async () => {
     try {
@@ -67,33 +73,41 @@ export default function PApp() {
   };
   const defs = panels(() => setPoker(true), copy, copied);
 
-  /** Scroll so stop k is up, its panel on its first page. */
-  const go = (k: number) => {
-    const el = section.current;
-    if (!el) return;
-    const top = el.getBoundingClientRect().top + window.scrollY;
-    const run = el.offsetHeight - window.innerHeight;
-    window.scrollTo({ top: top + holdAt(k) * run, behavior: reduced() ? "auto" : "smooth" });
-  };
+  const nav = useRef<Nav | null>(null);
+  const defsRef = useRef(defs);
+  defsRef.current = defs;
+  /** Go to stop k, its panel on its first page. */
+  const go = (k: number) => nav.current?.goTo(nav.current.stopIndex(k));
+  const home = () => nav.current?.goTo(0);
 
-  // Scroll progress through the journey.
+  // The checkpoints: built once the scene can run; input waits for the loader.
   useEffect(() => {
-    const el = section.current;
-    if (!scene || !el) return;
-    const update = () => {
-      const r = el.getBoundingClientRect();
-      const run = el.offsetHeight - window.innerHeight;
-      pj.p = Math.min(1, Math.max(0, -r.top / Math.max(1, run)));
-      pj.wake?.();
-    };
-    update();
-    window.addEventListener("scroll", update, { passive: true });
-    window.addEventListener("resize", update);
+    if (!scene) return;
+    document.documentElement.classList.add("r-stepped");
+    const n = createNav(() => defsRef.current, {
+      onArrive(cp, i, count) {
+        if (pj.counter) pj.counter.textContent = `${String(i + 1).padStart(2, "0")} / ${String(count).padStart(2, "0")}`;
+        pj.cue?.classList.toggle("is-last", i === count - 1);
+        pj.cue?.classList.toggle("is-first", i === 0);
+        // The arriving panel's heading takes focus (without scrolling anything).
+        if (cp.k >= 0 && !pj.locked) document.getElementById(`h-${STOPS[cp.k].id}`)?.focus({ preventScroll: true });
+      },
+      onMove(moving) {
+        pj.cue?.classList.toggle("is-moving", moving);
+      },
+    });
+    nav.current = n;
+    // For frame-exact screenshots in development: set pj.p by hand at rest.
+    if (import.meta.env.DEV) Object.assign(window, { __pj: pj, __nav: n, __cps: () => checkpoints(defsRef.current) });
     return () => {
-      window.removeEventListener("scroll", update);
-      window.removeEventListener("resize", update);
+      n.dispose();
+      nav.current = null;
+      document.documentElement.classList.remove("r-stepped");
     };
   }, [scene]);
+  useEffect(() => {
+    pj.locked = loading || poker;
+  }, [loading, poker]);
 
   // In-page links (#work, #contact…) go to their stop.
   useEffect(() => {
@@ -170,8 +184,8 @@ export default function PApp() {
       {loading && <Loader tasks={tasks} onReveal={() => setEntered(true)} onGone={() => setLoading(false)} />}
       <h1 className="p-sr">{PERSON.name}</h1>
       <div inert={loading && !entered ? true : undefined}>
-        <Hud go={go} entered={entered} />
-        <main ref={section} className="p-journey" style={{ ["--w" as string]: TOTAL_WEIGHT }} aria-label="Stops">
+        <Hud go={go} home={home} entered={entered} />
+        <main ref={section} className="p-journey" aria-label="Stops">
           <div className="p-stage">
             <div className="p-canvas" aria-hidden>
               <Suspense fallback={null}>
