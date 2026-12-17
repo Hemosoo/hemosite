@@ -17,7 +17,7 @@
  * (~0.4s) and queues one more step; earlier ones are ignored. Each arrival
  * writes its name to the URL (#penn, #amazon-2026…) for deep links and back.
  */
-import { AMZ, holdPoints, N, OPENING, PART, pj, span, STOPS, YEARS } from "./script";
+import { AMZ, AMZ_STEP_DUR, holdPoints, N, OPENING, PART, pj, span, STOPS, YEARS } from "./script";
 
 export interface Checkpoint {
   p: number;
@@ -52,8 +52,8 @@ function phaseTimes(k: number) {
     cut: m === 0 ? 2.4 : 1.15 + 0.5 * m,
     /** From the cut to the first checkpoint: the panel arrives, the name re-forms. */
     arrive: 0.75,
-    /** Between Amazon's summers: two different lengths, so they don't feel stamped. */
-    between: [2.0, 2.3],
+    /** Between Amazon's summers: each its own sword routine, the second the bigger. */
+    between: [...AMZ_STEP_DUR],
     leave: 0.55,
   };
 }

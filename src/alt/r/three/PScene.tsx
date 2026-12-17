@@ -32,7 +32,7 @@ import { BlendFunction, ToneMappingMode } from "postprocessing";
 import type { BloomEffect, ChromaticAberrationEffect, DepthOfFieldEffect } from "postprocessing";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { GradeEffect } from "../../g/three/grade";
-import { amazonAt, AMZ, beatsOf, fuseT, N, OPENING_GRADE, OPENING_SWORD, pj, shown, slashesOf, slashWindow, smooth, span, STOPS, where, YEARS, type Beats, type Grade, type Where } from "../script";
+import { amazonAt, AMZ, AMZ_H, beatsOf, fuseT, N, OPENING_GRADE, OPENING_SWORD, pj, shown, slashesOf, slashWindow, smooth, span, STOPS, where, YEARS, type Beats, type Grade, type Where } from "../script";
 import { arcMaterial, ribbonGeometry, ringMaterial, rockGeometry, smokeTexture, streakMaterial, toonRamp } from "./fx";
 import { setInk } from "./palette";
 import { CARD, glowTexture, GROUND_Y, LAST, LENGTH, makeEmbers, makeGround, makeMist, makeMotes, makeRidges, makeShafts, PATH, STATION_U, STATIONS } from "./world";
@@ -43,6 +43,7 @@ import { dissolve, makeTitle, titleUniforms, type TitleSpec } from "./titles";
 import { layout } from "./letters";
 import { makeGrove, makeLeafFall } from "./bamboo";
 import { makeDust } from "./dust";
+import { makeAmazonSteps, ROUTINES, type AmazonSteps } from "./amazonSteps";
 import { photo } from "../../../content/profile";
 
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
@@ -123,6 +124,9 @@ const OPEN_SLASH = [
 ] as const;
 const OPEN_FROM = new THREE.Vector3(-4.6, 3.0, 3.6);
 const HOVER_AFTER = 4000;
+/** While its tip dances round the pointer, the sword is drawn this small. */
+const HOVER_SCALE = 0.5;
+const AMZ_BASE = new THREE.Vector3();
 
 const lite = () => window.matchMedia("(pointer: coarse)").matches || window.innerWidth < 760 || (navigator.hardwareConcurrency || 8) <= 2;
 
@@ -1181,7 +1185,42 @@ function Director({ isLite }: { isLite: boolean }) {
     q.multiply(s.oq);
   };
 
+  // Amazon's routines between summers: built on first use, once the hold camera is known.
+  const amzFx = useRef<AmazonSteps | null>(null);
+  const amzKids = useRef<{ o: THREE.Object3D; pos: THREE.Vector3 }[][]>([]);
+  const amzOffset = (c: THREE.Vector3) => {
+    const st = stage[AMZ];
+    return st.offsets[st.split.regionOf(c)];
+  };
+  const amzParts = (kid: number) => amzKids.current[kid] ?? [];
+  useEffect(
+    () => () => {
+      const f = amzFx.current;
+      if (f) {
+        scene.remove(f.root);
+        f.dispose();
+        amzFx.current = null;
+      }
+    },
+    [stage, scene]
+  );
+
   useFrame((_state, delta) => {
+    if (!amzFx.current) {
+      const st = stage[AMZ];
+      const src = st.piece.group;
+      const kids = src.children.filter((o) => o.name !== "titleRoot");
+      const per = kids.length;
+      amzKids.current = kids.map((_, i) => st.parts.filter((_, idx) => idx % per === i));
+      const frames = AMZ_H.slice(0, ROUTINES.length).map((h) => {
+        const cam = new THREE.Vector3();
+        const look = new THREE.Vector3();
+        holdPose(AMZ, h, AMZ % 2 === 0 ? 1 : -1, cam, look);
+        return { cam, look };
+      });
+      amzFx.current = makeAmazonSteps(src, kids, frames, colours[AMZ][0], glow, (kids[0] as THREE.Mesh).material as THREE.Material);
+      scene.add(amzFx.current.root);
+    }
     const target = pj.p;
     if (s.p < 0) s.p = target;
     s.p += (target - s.p) * (1 - Math.exp(-Math.min(delta, 0.05) * 7));
@@ -1246,22 +1285,6 @@ function Director({ isLite }: { isLite: boolean }) {
       }
       // Tricks on the flight; between slashes, the whip back round, end over end.
       if (w.phase === "travel") trick(k, u, s.X, s.off, s.spin);
-      // Amazon, between summers: a flick at the stack (two on the second move), then back to its pose.
-      if (k === AMZ && w.phase === "hold") {
-        const am = amazonAt(w.s);
-        if (am.t > 0) {
-          const wins: [number, number][] = am.i === 0 ? [[0.1, 0.52]] : [[0.06, 0.3], [0.28, 0.54]];
-          wins.forEach(([a0, b0], n) => {
-            const f = seg(am.t, a0, b0);
-            if (f <= 0 || f >= 1) return;
-            const reach = Math.sin(Math.PI * f);
-            s.v.copy(STATIONS[AMZ]).addScaledVector(UP, 1.0 + 0.55 * n + 0.3 * am.i).sub(s.tip);
-            s.off.addScaledVector(s.v, 0.7 * reach);
-            s.spin.z += (n % 2 ? -1 : 1) * Math.PI * 2 * inOut(f);
-            flick = -1.1 * Math.sin(Math.PI * seg(f, 0.25, 0.75));
-          });
-        }
-      }
       if (sl && sl.r > 0) {
         s.off.addScaledVector(s.Y, 1.5 * Math.sin(Math.PI * sl.r)).addScaledVector(UP, 0.3 * Math.sin(Math.PI * sl.r));
         s.spin.z = Math.PI * 2 * inOut(sl.r);
@@ -1271,6 +1294,16 @@ function Director({ isLite }: { isLite: boolean }) {
       s.q.setFromRotationMatrix(s.m);
       // Each slash pivots the blade about its grip.
       if (isCut && !last) swing = swingOf(cs, B);
+      // Amazon, between summers: its routine through the stack (see amazonSteps).
+      const AF = amzFx.current;
+      if (AF && k === AMZ && w.phase === "hold") {
+        const am = amazonAt(w.s);
+        if (am.t > 0 && am.i < ROUTINES.length) {
+          const r = AF.sword(am.i, am.t, AMZ_BASE.copy(s.tip), amzOffset, s.tip, s.q);
+          s.spin.z += r.spin;
+          flick += r.flick;
+        }
+      }
     }
     // Spins turn about the blade's middle.
     s.a.set(TIP_W, 0, 0).applyQuaternion(s.q);
@@ -1294,6 +1327,8 @@ function Director({ isLite }: { isLite: boolean }) {
     const wantHover = pj.driven && !pj.moving && k >= 0 && nowMs - Math.max(pj.arrivedAt, pj.lastInput) > HOVER_AFTER;
     const hdt = Math.min(delta, 0.05);
     s.hv += ((wantHover ? 1 : 0) - s.hv) * (1 - Math.exp(-hdt * (wantHover ? 1.5 : 5)));
+    // Dancing, it is drawn small (the tip stays put; the blade shortens toward it).
+    const hsc = 1 - (1 - HOVER_SCALE) * smooth(s.hv);
     s.a.set(TIP_W, 0, 0).applyQuaternion(s.q);
     const D_ = s.dance;
     if (s.hv > 0.002) {
@@ -1316,7 +1351,7 @@ function Director({ isLite }: { isLite: boolean }) {
         s.hc.copy(camera.position).addScaledVector(s.hf, depth).addScaledVector(s.hr, 0.45 * Math.sin(time * 0.5)).addScaledVector(s.hu, 0.2 * Math.sin(time * 0.9));
       }
       // The figure the tip traces round the pointer: an orbit that drifts into a figure-eight.
-      const r = (0.2 + 0.05 * Math.sin(time * 0.37)) * (depth / 4);
+      const r = (0.2 + 0.05 * Math.sin(time * 0.37)) * (depth / 4) * hsc;
       const ph = time * 1.3;
       const eight = 0.5 + 0.5 * Math.sin(time * 0.21);
       s.ht
@@ -1332,10 +1367,10 @@ function Director({ isLite }: { isLite: boolean }) {
       D_.tip.addScaledVector(D_.vel, hdt);
       // The grip: drawn toward a place low and to the right of the pointer, and
       // always one blade's length behind the tip, so the tip leads.
-      s.hy.copy(s.hc).addScaledVector(s.hr, 0.55 * TIP_W).addScaledVector(s.hu, -0.62 * TIP_W).addScaledVector(s.hf, -0.3 * TIP_W);
+      s.hy.copy(s.hc).addScaledVector(s.hr, 0.55 * TIP_W * hsc).addScaledVector(s.hu, -0.62 * TIP_W * hsc).addScaledVector(s.hf, -0.3 * TIP_W * hsc);
       D_.grip.lerp(s.hy, 1 - Math.exp(-hdt * 1.8));
       s.hz.copy(D_.tip).sub(D_.grip).normalize();
-      D_.grip.copy(D_.tip).addScaledVector(s.hz, -TIP_W);
+      D_.grip.copy(D_.tip).addScaledVector(s.hz, -TIP_W * hsc);
       // Its frame: along the blade, the edge turned toward the lens, a slow roll.
       s.hx.copy(s.hz);
       s.hy.copy(s.hu).addScaledVector(s.hx, -s.hu.dot(s.hx)).normalize();
@@ -1356,8 +1391,8 @@ function Director({ isLite }: { isLite: boolean }) {
     }
     const kg = katana.group;
     kg.quaternion.copy(s.q);
-    kg.scale.setScalar(SCALE);
-    s.a.set(TIP_W, 0, 0).applyQuaternion(s.q);
+    kg.scale.setScalar(SCALE * hsc);
+    s.a.set(TIP_W * hsc, 0, 0).applyQuaternion(s.q);
     kg.position.copy(s.tip).sub(s.a);
     kg.position.y += Math.sin(time * 1.1) * 0.03;
     const show = k < 0 ? smooth(seg(os, 0.05, 0.1)) : 1;
@@ -1369,7 +1404,7 @@ function Director({ isLite }: { isLite: boolean }) {
       bladeLight.current.intensity = 5 * show;
     }
     glint.position.copy(s.tip);
-    glint.scale.setScalar(show * (0.16 + 0.03 * Math.sin(time * 3)));
+    glint.scale.setScalar(show * (0.16 + 0.03 * Math.sin(time * 3)) * (0.6 + 0.4 * hsc));
 
     // The trail: where the blade's outer half has been, tricks and all.
     colourAt(u, s.ca, s.cb);
@@ -1404,7 +1439,7 @@ function Director({ isLite }: { isLite: boolean }) {
         s.tc.crossVectors(s.tb, s.tvw);
         if (s.tc.lengthSq() < 1e-8) s.tc.set(0, 1, 0);
         s.tc.normalize();
-        const wv = 0.09 * (1 - i / tn);
+        const wv = 0.09 * (1 - i / tn) * hsc;
         s.tb.copy(s.ta).addScaledVector(s.tc, -wv);
         s.td.copy(s.ta).addScaledVector(s.tc, wv);
         trail.set(i, s.tb, s.td);
@@ -1477,26 +1512,12 @@ function Director({ isLite }: { isLite: boolean }) {
       }
       st.piece.lights.forEach((l, i) => (l.intensity = st.lightBase[i] * a));
 
-      // Amazon, between its summers: each move bursts the stack open a moment
-      // and drops fresh parcels onto the top.
-      if (j === AMZ && st.built === 1) {
+      // Amazon, between its summers: the routine cuts parcels in half, they
+      // tumble and spill, then drop back onto the stack (see amazonSteps).
+      if (j === AMZ && st.built === 1 && amzFx.current) {
         const am = k === AMZ && w.phase === "hold" ? amazonAt(w.s) : null;
-        const e = am && am.t > 0 ? smooth(seg(am.t, 0.48, 0.95)) : 1;
-        const pop = am && am.t > 0 ? Math.sin(Math.PI * seg(am.t, 0.28, 0.85)) : 0;
-        for (const pt of st.parts) {
-          if (pt.key < 0.7) continue;
-          const f = 1 - e;
-          pt.o.position.copy(pt.pos).addScaledVector(UP, 3.6 * f * f + Math.sin(Math.PI * e) * 0.12 * (am && am.t > 0 ? 1 : 0));
-        }
-        if (pop > 0) {
-          st.split.regions.forEach((rg, r) => {
-            const o = st.offsets[r];
-            for (let jj = 0; jj < m; jj++) o.addScaledVector(st.normals[jj], rg.signs[jj] * 0.22 * pop);
-            st.split.place(r, s.om.makeTranslation(o.x, o.y, o.z));
-          });
-          st.split.glow(hot + 1.8 * pop);
-          st.spark.set(Math.max(spark, 0.6 * pop));
-        }
+        const on = am && am.t > 0 && am.i < ROUTINES.length;
+        amzFx.current.update(on ? am.i : -1, on ? am.t : 0, amzOffset, amzParts);
       }
 
       // Its name: forms from the embers in the flight in and stands through the
@@ -1639,6 +1660,18 @@ function Director({ isLite }: { isLite: boolean }) {
       if (cs > B.dash) shake = 0.24 * (1 - seg(cs, B.dash, B.dash + 0.16));
     }
 
+    // Amazon, between summers: a punch in on the key cut, a jolt on every cut.
+    if (amzFx.current && k === AMZ && w.phase === "hold") {
+      const am = amazonAt(w.s);
+      if (am.t > 0 && am.i < ROUTINES.length) {
+        const kt = amzFx.current.keyT(am.i);
+        const punch = smooth(seg(am.t, kt - 0.12, kt - 0.02)) * (1 - smooth(seg(am.t, kt + 0.06, kt + 0.2)));
+        s.cam.lerp(s.look, 0.2 * punch);
+        roll += 0.05 * punch * (am.i === 0 ? 1 : -1);
+        shake = Math.max(shake, amzFx.current.shake(am.i, am.t));
+      }
+    }
+
     // Never quite still: a weighty, handheld drift.
     s.cam.x += Math.sin(time * 0.47) * 0.05 + Math.sin(time * 1.21) * 0.008;
     s.cam.y += Math.sin(time * 0.39 + 1.3) * 0.04;
@@ -1697,8 +1730,8 @@ function Director({ isLite }: { isLite: boolean }) {
       ? Math.exp(-Math.pow((cs - B.invert) / 0.05, 2))
       : k < 0
         ? Math.exp(-Math.pow((os - 0.575) / 0.03, 2))
-        : amT > 0
-          ? 0.7 * Math.exp(-Math.pow((amT - 0.4) / 0.06, 2))
+        : amT > 0 && amzFx.current
+          ? 0.85 * amzFx.current.impact(amazonAt(w.s).i, amT)
           : 0;
     grade.saturation = 1.06 + 0.36 * cine + 0.2 * impact;
     grade.contrast = 0.2 + 0.14 * cine;
@@ -1800,7 +1833,8 @@ function Director({ isLite }: { isLite: boolean }) {
         // Amazon's summer, under its name: it rolls over to the next year between checkpoints.
         if (H.years.length) {
           const am = k === AMZ && w.phase === "hold" ? amazonAt(w.s) : { i: YEARS.length - 1, t: 0 };
-          const e = am.t > 0 ? inOut(seg(am.t, 0.36, 0.74)) : 0;
+          const yr = ROUTINES[Math.min(am.i, ROUTINES.length - 1)].year;
+          const e = am.t > 0 ? inOut(seg(am.t, yr[0], yr[1])) : 0;
           H.years.forEach((pv, yi) => {
             let rot = Math.PI / 2;
             let sc = 0.001;
@@ -1898,14 +1932,15 @@ function Director({ isLite }: { isLite: boolean }) {
     // Amazon's summers in its panel: cross-faded as the year rolls over.
     {
       const am = k === AMZ && w.phase === "hold" ? amazonAt(w.s) : k > AMZ ? { i: YEARS.length - 1, t: 0 } : { i: 0, t: 0 };
-      const e = am.t > 0 ? seg(am.t, 0.38, 0.82) : 0;
+      const yr = ROUTINES[Math.min(am.i, ROUTINES.length - 1)].year;
+      const e = am.t > 0 ? seg(am.t, yr[0] - 0.03, yr[1] + 0.03) : 0;
       const key = am.i * 1000 + Math.round(e * 100);
       if (d.page[AMZ] !== key) {
         d.page[AMZ] = key;
         pj.yearEls.forEach((el, yi) => {
           if (!el) return;
-          // Out, then in: never two summers' words over each other.
-          const o = yi === am.i ? 1 - smooth(seg(e, 0, 0.45)) : yi === am.i + 1 ? smooth(seg(e, 0.55, 1)) : 0;
+          // Out as the next comes in, overlapping a moment: the body is never empty.
+          const o = yi === am.i ? 1 - smooth(seg(e, 0.2, 0.8)) : yi === am.i + 1 ? smooth(seg(e, 0.2, 0.8)) : 0;
           el.style.opacity = o.toFixed(3);
           el.style.visibility = o > 0.01 ? "visible" : "hidden";
           el.style.transform = `translateY(${(yi === am.i ? -10 * e : 10 * (1 - e)).toFixed(1)}px)`;
@@ -2050,6 +2085,17 @@ function Director({ isLite }: { isLite: boolean }) {
       } else if (isCut && cs >= B.windup && cs < B.flash + 0.1) {
         amt = 0.95 * (1 - seg(cs, B.flash, B.flash + 0.1));
         s.v.copy(s.c);
+      } else if (amzFx.current && k === AMZ && w.phase === "hold" && amazonAt(w.s).t > 0) {
+        // Amazon: gathered on the key parcel as it's cut.
+        const am = amazonAt(w.s);
+        if (am.i < ROUTINES.length) {
+          const kt = amzFx.current.keyT(am.i);
+          const dd = Math.abs(am.t - kt);
+          if (dd < 0.08) {
+            amt = 0.75 * (1 - dd / 0.08);
+            amzFx.current.keyPoint(am.i, amzOffset, s.v);
+          }
+        }
       } else if (k < 0 && os > 0.16 && os < 0.66) {
         // The opening: gathered on the card while it's cut.
         amt = 0.9 * smooth(seg(os, 0.16, 0.22)) * (1 - seg(os, 0.6, 0.66));
@@ -2081,7 +2127,11 @@ function Director({ isLite }: { isLite: boolean }) {
         pj.bars.forEach((b) => b && (b.style.height = `${bar}px`));
       }
       // The inverted frame, then the flash. For the finale, on the plunge.
-      const inv = (isCut && cs >= B.dash && cs < B.invert) || (k < 0 && os >= 0.56 && os < 0.59) ? 1 : 0;
+      const amNow = amzFx.current && k === AMZ && w.phase === "hold" ? amazonAt(w.s) : null;
+      const amOn = !!amNow && amNow.t > 0 && amNow.i < ROUTINES.length;
+      const amKt = amOn && amNow ? amzFx.current!.keyT(amNow.i) : 0;
+      const amInv = amOn && amNow ? amNow.t >= amKt - 0.014 && amNow.t < amKt + 0.004 : false;
+      const inv = (isCut && cs >= B.dash && cs < B.invert) || (k < 0 && os >= 0.56 && os < 0.59) || amInv ? 1 : 0;
       if (d.inv !== inv && pj.invert) {
         d.inv = inv;
         pj.invert.style.opacity = String(inv);
@@ -2094,6 +2144,13 @@ function Director({ isLite }: { isLite: boolean }) {
           const end = a0 + (b0 - a0) * 0.55;
           if (cs >= end) fl = Math.max(fl, 0.4 * (1 - seg(cs, end, end + 0.03)));
         }
+      if (amOn && amNow) {
+        // Amazon: a small flash on each cut, a bigger one on the key cut.
+        for (const sl of ROUTINES[amNow.i].slashes) {
+          if (amNow.t < sl.t) continue;
+          fl = Math.max(fl, (sl.key ? 0.6 : 0.25) * (1 - seg(amNow.t, sl.t, sl.t + (sl.key ? 0.06 : 0.03))));
+        }
+      }
       if (k < 0) {
         OPEN_SLASH.forEach(([a0, b0], j) => {
           if (j === 2) return;

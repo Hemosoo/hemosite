@@ -196,6 +196,8 @@ export const YEARS = ["2026", "2025", "2024"] as const;
 /** Where in a hold (0..1) its checkpoints sit: one for every stop, three for Amazon. */
 export const AMZ_H = [0.16, 0.52, 0.88] as const;
 export const HOLD_H = 0.47;
+/** Seconds each move between Amazon's summers plays (each its own sword routine; see three/amazonSteps). */
+export const AMZ_STEP_DUR = [2.8, 3.1] as const;
 export const holdPoints = (k: number): readonly number[] => (k === AMZ ? AMZ_H : [HOLD_H]);
 /** How far through its hold stop k's name has re-formed (0 at the cut's end, 1 by its first checkpoint). */
 export const fuseT = (k: number, h: number) => clamp01(h / (holdPoints(k)[0] * 0.92));
