@@ -190,6 +190,14 @@ export function makeAmazonSteps(
   const minis = new THREE.InstancedMesh(miniGeo, material, maxCuts * MINIS_PER);
   minis.frustumCulled = false;
   minis.count = maxCuts * MINIS_PER;
+  // Instances start as identity matrices: full-size boxes at the world origin,
+  // which is where the opening card stands. Until a routine first runs (update
+  // is only called once Amazon is built), they must be nowhere.
+  {
+    const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+    for (let idx = 0; idx < minis.count; idx++) minis.setMatrixAt(idx, zero);
+    minis.instanceMatrix.needsUpdate = true;
+  }
   root.add(minis);
 
   // The sword's path: reused, rewritten each frame.
