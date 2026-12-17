@@ -190,14 +190,27 @@ export function shown(k: number, p: number) {
   return smooth(inT) * (1 - smooth(outT));
 }
 
-/** 0..1 through stop k's hold, for paging its panel. */
-export function holdT(k: number, p: number) {
-  const [a, b] = span(k);
-  const w = b - a;
-  return clamp01((p - (a + w * PART.cut)) / (w * (1 - PART.cut) * 0.94));
+/** Amazon: its stop index, and its three summers, newest first, each a checkpoint in the hold. */
+export const AMZ = 1;
+export const YEARS = ["2026", "2025", "2024"] as const;
+/** Where in a hold (0..1) its checkpoints sit: one for every stop, three for Amazon. */
+export const AMZ_H = [0.16, 0.52, 0.88] as const;
+export const HOLD_H = 0.47;
+export const holdPoints = (k: number): readonly number[] => (k === AMZ ? AMZ_H : [HOLD_H]);
+/** How far through its hold stop k's name has re-formed (0 at the cut's end, 1 by its first checkpoint). */
+export const fuseT = (k: number, h: number) => clamp01(h / (holdPoints(k)[0] * 0.92));
+/**
+ * Amazon's summer at hold position h: the summer showing (i) and how far
+ * through the move to the next (t, 0..1). Between checkpoints a short
+ * animation plays: the sword flicks a parcel open, the year rolls over.
+ */
+export function amazonAt(h: number) {
+  if (h <= AMZ_H[0]) return { i: 0, t: 0 };
+  for (let j = 0; j < AMZ_H.length - 1; j++) if (h < AMZ_H[j + 1]) return { i: j, t: (h - AMZ_H[j]) / (AMZ_H[j + 1] - AMZ_H[j]) };
+  return { i: AMZ_H.length - 1, t: 0 };
 }
 
-/** Where to scroll to show stop k, its panel up on the first page. */
+/** Where to scroll to show stop k, its panel up. */
 export const holdAt = (k: number) => {
   const [a, b] = span(k);
   return a + (b - a) * (PART.cut + 0.04);
@@ -214,21 +227,17 @@ export const pj = {
   lastInput: 0,
   /** The pointer, in normalised device coordinates; has: it has moved at least once. */
   mouse: { x: 0, y: 0, has: false, touch: false },
-  /** The blocks each panel page holds (from Panel's measuring), for naming checkpoints. */
-  pageBlocks: STOPS.map(() => [[0]] as number[][]),
+  /** Amazon's three summers in its panel, newest first (the scene cross-fades them). */
+  yearEls: [] as (HTMLElement | null)[],
+  /** The current stop's two colours, for the cursor's aura. */
+  ink: ["#d6b477", "#fff1d0"] as [string, string],
   /** No navigation while this is set (the loader, the poker table). */
   locked: true,
   /** The resting affordance: a cue, and the step counter. */
   cue: null as HTMLElement | null,
   counter: null as HTMLElement | null,
-  /** Called when a panel's pages change, so the checkpoints can be recounted. */
-  onPages: null as null | (() => void),
   wake: null as null | (() => void),
-  /** Pages per panel, measured by the panels. */
-  pages: STOPS.map(() => 1),
   panels: [] as (HTMLElement | null)[],
-  pageEls: STOPS.map(() => [] as (HTMLElement | null)[]),
-  pageNums: [] as (HTMLElement | null)[],
   /** The chapter strip's segments and their fills. */
   chapters: [] as (HTMLElement | null)[],
   fills: [] as (HTMLElement | null)[],

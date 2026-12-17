@@ -1,62 +1,45 @@
 /**
- * The checkpoints. The journey no longer scrubs with the scroll: the visitor
- * steps between resting points (the card, each stop's panel pages, contact),
- * and any scroll intent plays the whole stretch between two of them, flight,
- * tricks, build-up, slashes and panel, to the end. At rest the scene idles.
+ * The checkpoints. The journey doesn't scrub with the scroll: the visitor
+ * steps between resting points (the card, each stop, Amazon's three summers,
+ * contact), and any scroll intent plays the whole stretch between two of them
+ * to the end: flight, tricks, build-up, slashes and panel, or, between
+ * Amazon's summers, a short animation of its own. At rest the scene idles.
+ * Every step is an animation; nothing pages.
  *
  * The scene is still a function of one progress value (pj.p); this drives it
  * through a time map, so each phase plays at its own pace however long its
  * share of p is: the opening ~4.4s, a flight ~1.7s, a strike longer the more
- * slashes it has, a panel page ~1s.
+ * slashes it has, the panel ~0.7s, Amazon's summers 2.0s and 2.3s.
  *
  * Input: one wheel gesture (a burst of wheel events with no pause longer than
  * ~240ms, so a trackpad's inertia counts once), a swipe, or a key is one step.
  * During a step, a fresh gesture after the first second fast-forwards the rest
  * (~0.4s) and queues one more step; earlier ones are ignored. Each arrival
- * writes its name to the URL (#penn, #amazon-2024…) for deep links and back.
+ * writes its name to the URL (#penn, #amazon-2026…) for deep links and back.
  */
-import { N, OPENING, PART, pj, span, STOPS } from "./script";
-import type { PanelDef } from "./content";
+import { AMZ, holdPoints, N, OPENING, PART, pj, span, STOPS, YEARS } from "./script";
 
 export interface Checkpoint {
   p: number;
   hash: string;
   /** Stop, or −1 for the card. */
   k: number;
+  /** Which of the stop's checkpoints (Amazon: its summer). */
   page: number;
 }
 
-const HOLD_FRAC = 0.94;
+/** p at hold position h of stop k. */
+const holdP = (k: number, h: number) => {
+  const [a, b] = span(k);
+  const w = b - a;
+  return a + w * PART.cut + h * w * (1 - PART.cut);
+};
 
-/** Every resting point, in order. */
-export function checkpoints(defs: PanelDef[]): Checkpoint[] {
+/** Every resting point, in order: the card, then each stop (Amazon three times). */
+export function checkpoints(): Checkpoint[] {
   const out: Checkpoint[] = [{ p: 0, hash: "", k: -1, page: 0 }];
   STOPS.forEach((st, k) => {
-    const n = Math.max(1, pj.pages[k] || 1);
-    const groups = pj.pageBlocks[k] ?? [];
-    const [a, b] = span(k);
-    const w = b - a;
-    const breaks = defs[k]?.breaks;
-    const used = new Map<string, number>();
-    for (let i = 0; i < n; i++) {
-      const h = (i + 0.5) / n;
-      const p = a + w * PART.cut + h * w * (1 - PART.cut) * HOLD_FRAC;
-      let name = st.slug;
-      if (breaks) {
-        const first = groups[i]?.[0] ?? 0;
-        let label = "";
-        Object.keys(breaks)
-          .map(Number)
-          .sort((x, y) => x - y)
-          .forEach((bi) => {
-            if (bi <= first) label = breaks[bi];
-          });
-        if (label) name += `-${label}`;
-      }
-      const c = (used.get(name) ?? 0) + 1;
-      used.set(name, c);
-      out.push({ p, hash: c > 1 ? `${name}-${c}` : name, k, page: i });
-    }
+    holdPoints(k).forEach((h, i) => out.push({ p: holdP(k, h), hash: k === AMZ ? `${st.slug}-${YEARS[i]}` : st.slug, k, page: i }));
   });
   return out;
 }
@@ -67,7 +50,11 @@ function phaseTimes(k: number) {
   return {
     travel: k === 0 ? 1.9 : 1.7,
     cut: m === 0 ? 2.4 : 1.15 + 0.5 * m,
-    hold: 1.0 * Math.max(1, pj.pages[k] || 1),
+    /** From the cut to the first checkpoint: the panel arrives, the name re-forms. */
+    arrive: 0.75,
+    /** Between Amazon's summers: two different lengths, so they don't feel stamped. */
+    between: [2.0, 2.3],
+    leave: 0.55,
   };
 }
 
@@ -75,13 +62,20 @@ function phaseTimes(k: number) {
 function timeMap() {
   const ps: number[] = [0, OPENING];
   const ts: number[] = [0, 4.4];
+  const push = (p: number, dt: number) => {
+    ps.push(p);
+    ts.push(ts[ts.length - 1] + dt);
+  };
   for (let k = 0; k < N; k++) {
     const [a, b] = span(k);
     const w = b - a;
     const T = phaseTimes(k);
-    const t0 = ts[ts.length - 1];
-    ps.push(a + w * PART.travel, a + w * PART.cut, b);
-    ts.push(t0 + T.travel, t0 + T.travel + T.cut, t0 + T.travel + T.cut + T.hold);
+    push(a + w * PART.travel, T.travel);
+    push(a + w * PART.cut, T.cut);
+    const H = holdPoints(k);
+    push(holdP(k, H[0]), T.arrive);
+    for (let i = 1; i < H.length; i++) push(holdP(k, H[i]), T.between[i - 1] ?? 2);
+    push(b, T.leave);
   }
   const lerp = (xs: number[], ys: number[], x: number) => {
     if (x <= xs[0]) return ys[0];
@@ -109,15 +103,15 @@ export interface Nav {
   dispose(): void;
 }
 
-export function createNav(defs: () => PanelDef[], hooks: { onArrive(cp: Checkpoint, i: number, n: number): void; onMove?(moving: boolean): void }): Nav {
-  let cps = checkpoints(defs());
-  let map = timeMap();
+export function createNav(hooks: { onArrive(cp: Checkpoint, i: number, n: number): void; onMove?(moving: boolean): void }): Nav {
+  const cps = checkpoints();
+  const map = timeMap();
   const fromHash = () => {
     const h = decodeURIComponent(location.hash.replace(/^#/, ""));
     if (!h) return 0;
     const i = cps.findIndex((c) => c.hash === h);
     if (i >= 0) return i;
-    // An old in-page anchor (#work, #contact…): that stop's first page.
+    // An old in-page anchor (#work, #contact…), or an old #amazon-2024 style page: that stop's first checkpoint.
     const k = STOPS.findIndex((s) => s.id === h || s.slug === h);
     return k >= 0 ? cps.findIndex((c) => c.k === k) : 0;
   };
@@ -266,17 +260,6 @@ export function createNav(defs: () => PanelDef[], hooks: { onArrive(cp: Checkpoi
   window.addEventListener("pointermove", onPointer, { passive: true });
   window.addEventListener("pointerdown", onPointer, { passive: true });
 
-  // Pages are measured late (fonts, photos, resizes): recount, keeping our place.
-  pj.onPages = () => {
-    const hash = cps[at]?.hash;
-    cps = checkpoints(defs());
-    map = timeMap();
-    const i = cps.findIndex((c) => c.hash === hash);
-    at = i >= 0 ? i : Math.min(at, cps.length - 1);
-    if (!tween) pj.p = cps[at].p;
-    hooks.onArrive(cps[at], at, cps.length);
-  };
-
   return {
     goTo: (i, o) => {
       pj.lastInput = performance.now();
@@ -286,7 +269,6 @@ export function createNav(defs: () => PanelDef[], hooks: { onArrive(cp: Checkpoi
     stopIndex: (k) => Math.max(0, cps.findIndex((c) => c.k === k)),
     dispose() {
       cancelAnimationFrame(raf);
-      pj.onPages = null;
       pj.driven = false;
       window.removeEventListener("wheel", onWheel);
       window.removeEventListener("touchstart", onTouchStart);

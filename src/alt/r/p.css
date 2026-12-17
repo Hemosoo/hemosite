@@ -239,7 +239,7 @@ body {
 .p-strip-bar { position: relative; display: block; height: 1px; background: var(--line); }
 .p-strip-bar span { position: absolute; inset: 0; background: var(--c); transform-origin: left; transform: scaleX(0); box-shadow: 0 0 8px var(--c); }
 
-/* ── panels: they page, they never scroll ───────────────────────────────── */
+/* ── panels: one screen each; they never page or scroll ─────────────────── */
 .p-panels { position: absolute; inset: 0; pointer-events: none; z-index: 10; }
 .p-panel {
   --px: 20px;
@@ -275,12 +275,10 @@ body {
 .p-panel-head { margin-bottom: 14px; }
 .p-index { margin: 0 0 6px; font: 400 10px var(--mono); color: var(--c); display: flex; gap: 6px; align-items: baseline; }
 .p-index span { color: var(--dim); }
-.p-index .p-pagenum { margin-left: auto; color: var(--dim); }
 .p-panel h2 { margin: 0; font: 800 19px/1.1 var(--wide); font-stretch: 112%; text-transform: uppercase; letter-spacing: 0.01em; }
 .p-when { margin: 6px 0 0; font-size: 12px; color: var(--dim); line-height: 1.4; }
-.p-measure { position: absolute; left: 0; right: 0; top: 0; height: 0; overflow: hidden; visibility: hidden; pointer-events: none; }
-.p-pages { display: grid; }
-.p-page { grid-area: 1 / 1; transition: opacity 0.45s ease, transform 0.45s ease; }
+.p-years { display: grid; }
+.p-yr { grid-area: 1 / 1; will-change: opacity, transform; }
 .p-block + .p-block { margin-top: 12px; }
 .p-block p { margin: 0; }
 .p-lead { font-size: 14px; line-height: 1.5; color: var(--ink); }
@@ -313,6 +311,25 @@ body {
   transition: filter 0.2s;
 }
 .p-btn:hover { filter: brightness(1.08); }
+a.p-btn { display: inline-block; text-decoration: none; background: var(--c, var(--gold)); }
+
+/* Fit levels: a short screen drops secondary lines, one step at a time
+   (Panel.tsx picks the first level at which the whole panel fits). */
+.p-panel.f1 .p-tools,
+.p-panel.f1 .p-photo figcaption { display: none; }
+.p-panel.f1 .p-block + .p-block { margin-top: 9px; }
+.p-panel.f2 .p-photo img { aspect-ratio: 5 / 2; }
+.p-panel.f2 .p-lead { font-size: 13px; line-height: 1.45; }
+.p-panel.f2 .p-did,
+.p-panel.f2 .p-what { font-size: 12.5px; line-height: 1.42; }
+.p-panel.f2 .p-panel-head { margin-bottom: 10px; }
+.p-panel.f3 .p-block:has(> .p-did[data-rank="2"]),
+.p-panel.f3 .p-note { display: none; }
+.p-panel.f4 .p-block:has(> .p-did[data-rank="1"]) { display: none; }
+.p-panel.f4 .p-photo img { aspect-ratio: 3 / 1; }
+.p-panel.f5 .p-photo { display: none; }
+.p-panel.f6 .p-what,
+.p-panel.f6 .p-when { display: none; }
 .p-mail { margin-top: 8px !important; }
 .p-mail a { font: 900 clamp(18px, 1.9vw, 24px) / 1.1 var(--wide); font-stretch: 112%; text-decoration: none; }
 .p-links { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 12.5px; }
@@ -339,7 +356,7 @@ body {
     right: 10px;
     bottom: 44px;
     width: auto;
-    max-height: 42svh;
+    max-height: 54svh;
     padding: 14px 16px;
     --px: 16px;
   }
@@ -393,3 +410,9 @@ html.r-stepped, html.r-stepped body { overflow: hidden; overscroll-behavior: non
 .r-cue.is-last i { display: none; }
 @media (max-width: 759px) { .r-cue { top: 58px; bottom: auto; flex-direction: column-reverse; } }
 .r-cue.is-first i { display: none; }
+
+/* The cursor's aura (aura.ts): over everything, never in the way. */
+.r-aura { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 45; mix-blend-mode: screen; }
+.p-still-year + .p-still-year { margin-top: 22px; }
+/* The panel's heading takes focus on arrival for screen readers; no ring for that. */
+.p-panel h2:focus { outline: none; }

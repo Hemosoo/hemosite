@@ -25,6 +25,7 @@ import { panels } from "./content";
 import { INTRO as OPENING_LINE } from "../../content/copy";
 import { loadScene, pj, STOPS } from "./script";
 import { checkpoints, createNav, type Nav } from "./nav";
+import { startAura } from "./aura";
 import { speedLinesURL } from "./lines";
 import { webglOK } from "../g/store";
 import { PERSON, photo } from "../../content/profile";
@@ -74,9 +75,7 @@ export default function PApp() {
   const defs = panels(() => setPoker(true), copy, copied);
 
   const nav = useRef<Nav | null>(null);
-  const defsRef = useRef(defs);
-  defsRef.current = defs;
-  /** Go to stop k, its panel on its first page. */
+  /** Go to stop k (Amazon: its newest summer). */
   const go = (k: number) => nav.current?.goTo(nav.current.stopIndex(k));
   const home = () => nav.current?.goTo(0);
 
@@ -84,7 +83,7 @@ export default function PApp() {
   useEffect(() => {
     if (!scene) return;
     document.documentElement.classList.add("r-stepped");
-    const n = createNav(() => defsRef.current, {
+    const n = createNav({
       onArrive(cp, i, count) {
         if (pj.counter) pj.counter.textContent = `${String(i + 1).padStart(2, "0")} / ${String(count).padStart(2, "0")}`;
         pj.cue?.classList.toggle("is-last", i === count - 1);
@@ -98,7 +97,7 @@ export default function PApp() {
     });
     nav.current = n;
     // For frame-exact screenshots in development: set pj.p by hand at rest.
-    if (import.meta.env.DEV) Object.assign(window, { __pj: pj, __nav: n, __cps: () => checkpoints(defsRef.current) });
+    if (import.meta.env.DEV) Object.assign(window, { __pj: pj, __nav: n, __cps: () => checkpoints() });
     return () => {
       n.dispose();
       nav.current = null;
@@ -108,6 +107,8 @@ export default function PApp() {
   useEffect(() => {
     pj.locked = loading || poker;
   }, [loading, poker]);
+  // The cursor's aura, once the page is in.
+  useEffect(() => (scene && entered ? startAura() : undefined), [scene, entered]);
 
   // In-page links (#work, #contact…) go to their stop.
   useEffect(() => {
@@ -170,6 +171,15 @@ export default function PApp() {
                 <div className="p-block" key={i}>
                   {b}
                 </div>
+              ))}
+              {d.years?.map((y) => (
+                <section className="p-still-year" key={y.year} aria-label={y.year}>
+                  {y.blocks.map((b, i) => (
+                    <div className="p-block" key={i}>
+                      {b}
+                    </div>
+                  ))}
+                </section>
               ))}
             </div>
           </section>

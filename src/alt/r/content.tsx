@@ -1,6 +1,9 @@
 /**
  * What each stop says: the site's real copy (content/copy.ts, profile.ts),
- * as a list of blocks the panel pages through so it never has to scroll.
+ * plus the two lines the user wrote for PennSori and Dunking. Each panel
+ * shows all of it on one screen; when space is short it drops the secondary
+ * lines (Panel.tsx), never pages or scrolls. Amazon's three summers, newest
+ * first, are cross-faded by the scene as its year rolls over.
  */
 import { Fragment, type ReactNode } from "react";
 import { AMAZON, CONTACT, PHOTO_ALT, PROJECTS, type Work } from "../../content/copy";
@@ -17,8 +20,8 @@ export interface PanelDef {
   title: string;
   when?: string;
   blocks: ReactNode[];
-  /** Blocks that always start a page, each with its name in the URL (Amazon's summers: #amazon-2024…). */
-  breaks?: Record<number, string>;
+  /** Amazon: its summers, newest first, shown one at a time in the same place. */
+  years?: { year: string; blocks: ReactNode[] }[];
 }
 
 function photoFig(name: keyof typeof PHOTO_ALT, focus = "50% 35%", key = "ph") {
@@ -30,7 +33,7 @@ function photoFig(name: keyof typeof PHOTO_ALT, focus = "50% 35%", key = "ph") {
   );
 }
 
-/** One internship as blocks: what it is, then each thing done, then tools. */
+/** One internship as blocks: what it is, then each thing done (ranked, so the panel can drop the last ones when short), then tools. */
 function workBlocks(w: Work, year?: string): ReactNode[] {
   return [
     <div className="p-work-head" key="h">
@@ -42,8 +45,8 @@ function workBlocks(w: Work, year?: string): ReactNode[] {
       <p className="p-mono">{w.period}</p>
       <p className="p-what">{w.what}</p>
     </div>,
-    ...w.did.map((d) => (
-      <p className="p-did" key={d}>
+    ...w.did.map((d, i) => (
+      <p className="p-did" data-rank={i} key={d}>
         {emph(d)}
       </p>
     )),
@@ -54,7 +57,7 @@ function workBlocks(w: Work, year?: string): ReactNode[] {
 }
 
 export function panels(onPoker: () => void, copy: () => void, copied: boolean): PanelDef[] {
-  const years = [...AMAZON.work].sort((x, y) => Number(x.year) - Number(y.year));
+  const years = [...AMAZON.work].sort((x, y) => Number(y.year) - Number(x.year));
   const table = PROJECTS.find((p) => p.id === "hemosoo")!.notes[1];
   const mpn = PROJECTS.find((p) => p.id === "mypokernow")!;
   const user = PERSON.email.split("@");
@@ -79,16 +82,15 @@ export function panels(onPoker: () => void, copy: () => void, copied: boolean): 
     {
       title: AMAZON.employer,
       when: `${AMAZON.role}, ${AMAZON.place} · ${AMAZON.span}`,
-      blocks: years.flatMap((w) => workBlocks(w, w.year)),
-      // Each summer starts its own page, and its own checkpoint.
-      breaks: Object.fromEntries(years.map((w, i) => [years.slice(0, i).reduce((a, y) => a + workBlocks(y).length, 0), w.year])),
+      blocks: [],
+      years: years.map((w) => ({ year: w.year, blocks: workBlocks(w, w.year) })),
     },
     {
       title: "PennSori",
       blocks: [
         photoFig("acapella", "50% 40%"),
         <p className="p-lead" key="l">
-          Outside of work, I sing <strong>a cappella</strong>.
+          Penn's premier K-pop fusion <strong>a cappella</strong> group. I'm president and sing bass.
         </p>,
       ],
     },
@@ -96,13 +98,14 @@ export function panels(onPoker: () => void, copy: () => void, copied: boolean): 
       title: "Dunking",
       blocks: [
         photoFig("dunking", "50% 30%"),
-        <p className="p-lead" key="l">
-          I spend an unreasonable amount of time trying to{" "}
-          <a href={LINKS.dunks} target="_blank" rel="noreferrer">
-            dunk
-          </a>
-          .
-        </p>,
+        <div key="l">
+          <p className="p-lead">I'm on the road to dunking.</p>
+          <p className="p-actions">
+            <a className="p-btn" href={LINKS.dunks} target="_blank" rel="noreferrer">
+              Follow along on Instagram
+            </a>
+          </p>
+        </div>,
       ],
     },
     {
