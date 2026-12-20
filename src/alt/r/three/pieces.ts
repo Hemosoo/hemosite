@@ -11,6 +11,10 @@
  */
 import * as THREE from "three";
 import { cardBack } from "../../g/three/textures";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { ballMaps, brushedRoughness, chipMaps, colourTex, feltMaps, grilleAlpha, leatherMaps, parcelMaps, playingCard, projectUVs, stoneMaps, weaveNormal, woodMaps } from "./proc";
+import { AIR, SwayMaterial } from "./sway";
 import { CARD, GROUND_Y, rng } from "./world";
 
 const canvas = (w: number, h: number) => {
@@ -39,12 +43,6 @@ function noiseFill(x: CanvasRenderingContext2D, w: number, h: number, base: stri
     x.fillRect(r() * w, r() * h, 1 + r() * 2.5, 1 + r() * 2.5);
   }
 }
-
-const box = (w: number, h: number, d: number, m: THREE.Material, x = 0, y = 0, z = 0) => {
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
-  mesh.position.set(x, y, z);
-  return mesh;
-};
 
 export interface Piece {
   group: THREE.Group;
@@ -88,96 +86,225 @@ export interface StopState {
 }
 
 // ── Penn ───────────────────────────────────────────────────────────────────
+/**
+ * A banner's cloth: the colour, the letters set down its length, a gold
+ * fringe border, and a swallowtail cut at the foot (alpha, alpha-tested).
+ */
 function banner(text: string, colour: string) {
-  const [c, x] = canvas(256, 768);
-  noiseFill(x, 256, 768, colour, 0.12, text.length * 7);
-  x.fillStyle = "rgba(255,255,255,0.92)";
+  const W = 256;
+  const H = 896;
+  const [c, x] = canvas(W, H);
+  x.clearRect(0, 0, W, H);
+  // The cloth, with a swallowtail notch at the foot.
+  x.save();
+  x.beginPath();
+  x.moveTo(0, 0);
+  x.lineTo(W, 0);
+  x.lineTo(W, H);
+  x.lineTo(W / 2, H - 120);
+  x.lineTo(0, H);
+  x.closePath();
+  x.clip();
+  noiseFill(x, W, H, colour, 0.1, text.length * 7);
+  // Folds: soft vertical shading, as if the cloth hangs in gathers.
+  for (let i = 0; i < W; i++) {
+    const s = Math.sin((i / W) * Math.PI * 4) * 0.08;
+    x.fillStyle = s > 0 ? `rgba(255,255,255,${s})` : `rgba(0,0,0,${-s})`;
+    x.fillRect(i, 0, 1, H);
+  }
+  // Gold border and fringe.
+  x.strokeStyle = "rgba(214,180,119,0.85)";
+  x.lineWidth = 7;
+  x.beginPath();
+  x.moveTo(16, 16);
+  x.lineTo(W - 16, 16);
+  x.lineTo(W - 16, H - 40);
+  x.lineTo(W / 2, H - 150);
+  x.lineTo(16, H - 40);
+  x.closePath();
+  x.stroke();
+  x.fillStyle = "rgba(255,255,255,0.94)";
   x.textAlign = "center";
   x.textBaseline = "middle";
-  x.font = '700 120px "Schibsted Grotesk Variable", system-ui, sans-serif';
+  x.font = '700 124px "Schibsted Grotesk Variable", system-ui, sans-serif';
   const chars = text.split("");
-  chars.forEach((ch, i) => x.fillText(ch, 128, 140 + i * ((768 - 280) / Math.max(1, chars.length - 1))));
-  x.strokeStyle = "rgba(255,255,255,0.35)";
-  x.lineWidth = 6;
-  x.strokeRect(18, 18, 220, 732);
+  chars.forEach((ch, i) => x.fillText(ch, W / 2, 150 + i * ((H - 430) / Math.max(1, chars.length - 1))));
+  x.restore();
   return tex(c);
 }
 
+/**
+ * The Penn gate: a collegiate stone gate built course by course (each block
+ * its own part, so the gate rises stone by stone). Limestone with veins,
+ * pits and worn arrises; a lintel of three blocks with a proud keystone; a
+ * frieze with dentils, a cornice and a low pediment with a carved roundel.
+ * Red and blue banners hang from an iron rod in the opening and ripple in
+ * the grove's air.
+ */
 export function arch(): Piece {
   const g = new THREE.Group();
-  const [sc, sx] = canvas(512, 512);
-  noiseFill(sx, 512, 512, "#8c857b", 0.22, 4);
-  const stoneMap = tex(sc, [1, 2]);
-  const stone = new THREE.MeshStandardMaterial({ color: "#a39a8e", map: stoneMap, roughness: 0.88, metalness: 0 });
-  g.add(box(0.62, 3.7, 0.62, stone, -1.35, 0.15, 0));
-  g.add(box(0.62, 3.7, 0.62, stone, 1.35, 0.15, 0));
-  g.add(box(0.8, 0.22, 0.8, stone, -1.35, -1.8, 0));
-  g.add(box(0.8, 0.22, 0.8, stone, 1.35, -1.8, 0));
-  g.add(box(3.6, 0.46, 0.78, stone, 0, 2.2, 0));
-  g.add(box(3.9, 0.12, 0.86, stone, 0, 2.48, 0));
+  const sm = stoneMaps(4, 512);
+  const stone = new THREE.MeshStandardMaterial({
+    color: "#d8cfbf",
+    map: sm.map,
+    roughnessMap: sm.roughnessMap,
+    normalMap: sm.normalMap,
+    normalScale: new THREE.Vector2(1.1, 1.1),
+    roughness: 1,
+    metalness: 0,
+  });
+  // Plinths and the cornice: the same stone, a shade darker with weather.
+  const weathered = stone.clone();
+  weathered.color.set("#b6ac9b");
+  const r = rng(17);
+  const block = (w: number, h: number, d: number, x: number, y: number, z: number, mat = stone, rad = 0.035) => {
+    const geo = new RoundedBoxGeometry(w, h, d, 3, rad);
+    projectUVs(geo, 0.8, new THREE.Vector3(x * 1.7, y * 1.3, z));
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z);
+    m.castShadow = m.receiveShadow = true;
+    g.add(m);
+    return m;
+  };
+  for (const side of [-1, 1]) {
+    const x = side * 1.35;
+    block(0.92, 0.28, 0.92, x, -1.77, 0, weathered, 0.05);
+    block(0.76, 0.12, 0.76, x, -1.57, 0, stone, 0.04);
+    // The shaft, in five courses, each a hair off true.
+    const lo = -1.51;
+    const hi = 1.78;
+    const n = 5;
+    const step = (hi - lo) / n;
+    for (let k = 0; k < n; k++) {
+      const m = block(0.58, step - 0.016, 0.58, x + (r() - 0.5) * 0.012, lo + step * (k + 0.5), (r() - 0.5) * 0.012);
+      m.rotation.y = (r() - 0.5) * 0.02;
+    }
+    block(0.64, 0.06, 0.64, x, 1.81, 0, stone, 0.02);
+    block(0.84, 0.16, 0.84, x, 1.92, 0, weathered, 0.04);
+  }
+  // The lintel: two long blocks and a proud keystone between them.
+  block(1.35, 0.46, 0.72, -1.155, 2.23, 0);
+  block(1.35, 0.46, 0.72, 1.155, 2.23, 0);
+  block(0.9, 0.54, 0.8, 0, 2.24, 0, weathered, 0.04);
+  block(3.9, 0.07, 0.8, 0, 2.5, 0, stone, 0.015);
+  // Dentils under the cornice, front and back: one mesh.
+  {
+    const parts: THREE.BufferGeometry[] = [];
+    for (const zz of [0.43, -0.43])
+      for (let k = 0; k < 24; k++) {
+        const d = new THREE.BoxGeometry(0.07, 0.06, 0.06);
+        d.translate(-1.84 + k * 0.16, 2.5, zz);
+        parts.push(d);
+      }
+    const geo = mergeGeometries(parts)!;
+    parts.forEach((p) => p.dispose());
+    projectUVs(geo, 0.8);
+    const m = new THREE.Mesh(geo, stone);
+    m.castShadow = m.receiveShadow = true;
+    g.add(m);
+  }
+  block(4.06, 0.13, 0.94, 0, 2.6, 0, weathered, 0.03);
+  // A low pediment, and a carved roundel in its face.
+  {
+    const s = new THREE.Shape();
+    s.moveTo(-1.98, 0);
+    s.lineTo(1.98, 0);
+    s.lineTo(0, 0.42);
+    s.closePath();
+    const geo = new THREE.ExtrudeGeometry(s, { depth: 0.82, bevelEnabled: true, bevelSize: 0.02, bevelThickness: 0.02, bevelSegments: 2 });
+    geo.translate(0, 2.665, -0.41);
+    projectUVs(geo, 0.8);
+    const m = new THREE.Mesh(geo, stone);
+    m.castShadow = m.receiveShadow = true;
+    g.add(m);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.02, 10, 40), weathered);
+    ring.position.set(0, 2.82, 0.43);
+    ring.castShadow = true;
+    g.add(ring);
+    const ring2 = ring.clone();
+    ring2.position.z = -0.43;
+    g.add(ring2);
+  }
+  // The rod the banners hang from, with finials.
+  const iron = new THREE.MeshStandardMaterial({ color: "#1a1a1c", roughness: 0.45, metalness: 0.85 });
+  {
+    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 2.18, 12), iron);
+    rod.rotation.z = Math.PI / 2;
+    rod.position.set(0, 1.985, -0.42);
+    rod.castShadow = true;
+    g.add(rod);
+  }
   // Each banner is two single-sided faces back to back, so it reads the
-  // right way round from either side.
-  const bannerGeo = new THREE.PlaneGeometry(0.62, 2.1, 1, 8);
+  // right way round from either side; the cloth ripples in the air.
+  const bannerGeo = new THREE.PlaneGeometry(0.62, 2.1, 10, 36);
   bannerGeo.translate(0, -1.05, 0);
+  const weave = weaveNormal();
   const makeBanner = (text: string, colour: string, glow: number) => {
     const map = banner(text, colour);
-    const mat = new THREE.MeshStandardMaterial({ map, emissiveMap: map, emissive: new THREE.Color("#ffffff"), emissiveIntensity: glow, roughness: 0.8 });
+    const mat = new SwayMaterial(
+      { map, emissiveMap: map, emissive: new THREE.Color("#ffffff"), emissiveIntensity: glow, roughness: 0.82, normalMap: weave, normalScale: new THREE.Vector2(0.5, 0.5), alphaTest: 0.5 },
+      "banner",
+      0.07,
+      0,
+      2.1
+    );
     mat.userData.noInner = true;
     const b = new THREE.Group();
     const front = new THREE.Mesh(bannerGeo, mat);
     const back = new THREE.Mesh(bannerGeo, mat);
     back.rotation.y = Math.PI;
     back.position.z = -0.004;
+    front.castShadow = back.castShadow = true;
     b.add(front, back);
     return b;
   };
   // The name itself is in the scene as 3D letters; the banners carry the degree and the year.
-  const b1 = makeBanner("BSE", "#990000", 0.35);
+  const b1 = makeBanner("BSE", "#990000", 0.22);
   b1.name = "b1";
   b1.position.set(0.72, 1.96, -0.44);
-  const b2 = makeBanner("’27", "#011F5B", 0.45);
+  const b2 = makeBanner("’27", "#011F5B", 0.3);
   b2.name = "b2";
   b2.position.set(-0.72, 1.96, -0.44);
   g.add(b1, b2);
   return {
     group: g,
-    anchors: [new THREE.Vector3(0, 2.6, 0)],
+    anchors: [new THREE.Vector3(0, 2.7, 0)],
     lights: [],
     tick: (t, find) => {
-      find("b1").forEach((o) => (o.rotation.x = Math.sin(t * 0.9) * 0.07));
-      find("b2").forEach((o) => (o.rotation.x = Math.sin(t * 0.8 + 1) * 0.07));
+      AIR.uTime.value = t;
+      find("b1").forEach((o) => (o.rotation.x = Math.sin(t * 0.9) * 0.05));
+      find("b2").forEach((o) => (o.rotation.x = Math.sin(t * 0.8 + 1) * 0.05));
     },
   };
 }
 
 // ── Amazon ─────────────────────────────────────────────────────────────────
-function parcelTex() {
-  const [c, x] = canvas(256, 256);
-  noiseFill(x, 256, 256, "#232f3e", 0.1, 21);
-  x.fillStyle = "#ff9900";
-  x.fillRect(112, 0, 32, 256);
-  // Generic handling arrows, not a mark.
-  x.strokeStyle = "rgba(255,153,0,0.85)";
-  x.lineWidth = 6;
-  for (const ox of [36, 64]) {
-    x.beginPath();
-    x.moveTo(ox, 210);
-    x.lineTo(ox, 160);
-    x.moveTo(ox - 12, 174);
-    x.lineTo(ox, 160);
-    x.lineTo(ox + 12, 174);
-    x.stroke();
-  }
-  return tex(c);
-}
-
+/**
+ * The stack: parcels in the brand's dark ink with orange tape (colours and a
+ * generic box only: no logo). Beveled board, fibre and flutes in the normal
+ * map, glossy tape, a shipping label. The children's count and order are a
+ * contract with the Amazon routines (they cut parcels by index).
+ */
 export function parcels(): Piece {
   const g = new THREE.Group();
-  const map = parcelTex();
-  const mat = new THREE.MeshStandardMaterial({ map, emissiveMap: map, emissive: new THREE.Color("#ff9900"), emissiveIntensity: 0.0, roughness: 0.72 });
-  // The glow lives only in the tape: a second, emissive-only skin would double
-  // the geometry, so the tape is lit through the emissive map at low intensity.
-  mat.emissiveIntensity = 0.55;
+  const pm = parcelMaps(512);
+  const mat = new THREE.MeshStandardMaterial({
+    map: pm.map,
+    emissiveMap: pm.emissiveMap,
+    emissive: new THREE.Color("#ff9900"),
+    emissiveIntensity: 0.14,
+    roughnessMap: pm.roughnessMap,
+    roughness: 1,
+    normalMap: pm.normalMap,
+    normalScale: new THREE.Vector2(0.7, 0.7),
+    metalness: 0,
+  });
+  const parcel = (w: number, h: number, d: number, x: number, y: number, z: number) => {
+    const m = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 4, Math.min(w, h, d) * 0.045), mat);
+    m.position.set(x, y, z);
+    m.castShadow = m.receiveShadow = true;
+    return m;
+  };
   const r = rng(33);
   const anchors: THREE.Vector3[] = [];
   let y = -2.3;
@@ -193,7 +320,7 @@ export function parcels(): Piece {
     for (let k = 0; k < n; k++) {
       const w = s * (0.9 + r() * 0.2);
       const h = s * (0.75 + r() * 0.15);
-      const m = box(w, h, s * (0.85 + r() * 0.2), mat, (k - (n - 1) / 2) * w * 0.95 + (r() - 0.5) * 0.15, y + h / 2, (r() - 0.5) * 0.3);
+      const m = parcel(w, h, s * (0.85 + r() * 0.2), (k - (n - 1) / 2) * w * 0.95 + (r() - 0.5) * 0.15, y + h / 2, (r() - 0.5) * 0.3);
       m.rotation.y = (r() - 0.5) * 0.5;
       g.add(m);
       if ((li === 1 && k === 0) || (li === 3 && k === 0) || (li === 5 && k === 0)) anchors.push(m.position.clone().add(new THREE.Vector3(w * 0.5, h * 0.3, 0)));
@@ -205,7 +332,7 @@ export function parcels(): Piece {
   // Loose parcels drifting round the tower.
   for (let k = 0; k < 7; k++) {
     const s = 0.25 + r() * 0.3;
-    const m = box(s, s * 0.8, s, mat, Math.cos(k * 0.9) * (2.4 + r()), -1 + r() * 3.4, Math.sin(k * 0.9) * (2.4 + r()));
+    const m = parcel(s, s * 0.8, s, Math.cos(k * 0.9) * (2.4 + r()), -1 + r() * 3.4, Math.sin(k * 0.9) * (2.4 + r()));
     m.rotation.set(r() * 3, r() * 3, r() * 3);
     m.name = "loose";
     m.userData = { k, y: m.position.y, rx: m.rotation.x, ry: m.rotation.y };
@@ -226,145 +353,175 @@ export function parcels(): Piece {
   };
 }
 
-// ── Voice of Calling: a glass hand over a sensor bar ──────────────────────
-export function hand(stationY: number): Piece {
-  const g = new THREE.Group();
-  const ground = GROUND_Y - stationY;
-  const glass = new THREE.MeshPhysicalMaterial({
-    color: "#d8fff0",
-    roughness: 0.06,
-    metalness: 0,
-    transparent: true,
-    opacity: 0.42,
-    clearcoat: 1,
-    clearcoatRoughness: 0.05,
-    emissive: new THREE.Color("#33ff99"),
-    emissiveIntensity: 0.22,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-  });
-  const palm = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.95, 0.24, 3, 3, 1), glass);
-  palm.position.set(0, 0.05, 0);
-  g.add(palm);
-  const finger = (x: number, len: number, rz: number, y = 0.55) => {
-    const f = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, len, 6, 12), glass);
-    f.position.set(x, y + len / 2 + 0.08, 0);
-    f.rotation.z = rz;
-    g.add(f);
-  };
-  finger(-0.3, 0.42, 0.06);
-  finger(-0.1, 0.52, 0.02);
-  finger(0.1, 0.5, -0.02);
-  finger(0.3, 0.4, -0.06);
-  const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.09, 0.38, 6, 12), glass);
-  thumb.position.set(0.58, -0.05, 0);
-  thumb.rotation.z = -0.9;
-  g.add(thumb);
-  const wrist = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.3, 0.5, 20), glass);
-  wrist.position.set(0, -0.62, 0);
-  g.add(wrist);
-
-  const dark = new THREE.MeshStandardMaterial({ color: "#0d0f0e", roughness: 0.25, metalness: 0.6 });
-  const barY = ground + 0.95;
-  g.add(box(2.3, 0.12, 0.5, dark, 0, barY, 0));
-  const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.26, barY - ground, 20), dark);
-  ped.position.set(0, ground + (barY - ground) / 2, 0);
-  g.add(ped);
-  const led = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.3, 3, 1.2), toneMapped: false });
-  for (const x of [-0.6, 0, 0.6]) {
-    const d = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 10), led);
-    d.position.set(x, barY + 0.07, 0.18);
-    g.add(d);
-  }
-  // The sensor's field, rising to the hand.
-  const coneH = 0.0 - barY - 0.6;
-  const cone = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.75, 0.25, coneH, 32, 1, true),
-    new THREE.ShaderMaterial({
-      uniforms: { uTime: { value: 0 } },
-      vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }",
-      fragmentShader:
-        "varying vec2 vUv; uniform float uTime; void main(){ float a = (1.0 - vUv.y) * 0.05 + vUv.y * 0.22; a *= 0.75 + 0.25 * sin(vUv.y * 40.0 - uTime * 3.0); gl_FragColor = vec4(vec3(0.3, 1.0, 0.6) * a, a); }",
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-    })
-  );
-  cone.position.set(0, barY + 0.06 + coneH / 2, 0);
-  cone.name = "cone";
-  g.add(cone);
-  const light = new THREE.PointLight("#5dffb0", 10, 6, 2);
-  light.position.set(0, barY + 0.4, 0.6);
-  return {
-    group: g,
-    anchors: [new THREE.Vector3(0.45, 1.1, 0)],
-    lights: [light],
-    ground,
-    tick: (t, find) => {
-      find("cone").forEach((o) => (((o as THREE.Mesh).material as THREE.ShaderMaterial).uniforms.uTime.value = t));
-    },
-  };
-}
-
-// ── A cappella: a microphone on a stand under a spotlight ──────────────────
-function grilleTex() {
-  const [c, x] = canvas(256, 256);
-  x.fillStyle = "#9aa0a6";
-  x.fillRect(0, 0, 256, 256);
-  x.strokeStyle = "rgba(20,22,25,0.85)";
-  x.lineWidth = 3;
-  for (let i = -256; i < 512; i += 12) {
-    x.beginPath();
-    x.moveTo(i, 0);
-    x.lineTo(i + 256, 256);
-    x.moveTo(i + 256, 0);
-    x.lineTo(i, 256);
-    x.stroke();
-  }
-  return tex(c, [3, 2]);
-}
-
+// ── A cappella: a stage microphone on a stand, under a spotlight ───────────
+/**
+ * A classic stage mic, read in silhouette from across the grove: a mesh
+ * grille capsule over a dark core with a gold diaphragm, a gold band, a satin
+ * body with an on-air light, held in a shock-mount ring on elastic cords, on
+ * a yoke and a weighted stand. A cable curls from the connector to the floor.
+ * It stands on a low round stage edged with a strip of light, in a spotlight's
+ * visible beam.
+ */
 export function mic(stationY: number): Piece {
   const g = new THREE.Group();
   const ground = GROUND_Y - stationY;
-  const steel = new THREE.MeshStandardMaterial({ color: "#1b1c1f", roughness: 0.35, metalness: 0.85 });
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.55, 0.06, 40), steel);
-  base.position.y = ground + 0.03;
-  const poleTop = -1.2;
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, poleTop - ground, 16), steel);
-  pole.position.y = ground + (poleTop - ground) / 2;
-  g.add(base, pole);
-  const head = new THREE.Group();
-  const grille = new THREE.Mesh(
-    new THREE.SphereGeometry(0.3, 48, 36),
-    new THREE.MeshStandardMaterial({ map: grilleTex(), color: "#c9ced4", roughness: 0.35, metalness: 0.9 })
+  const brushed = brushedRoughness();
+  const steel = new THREE.MeshStandardMaterial({ color: "#2c2e33", roughness: 1, roughnessMap: brushed, metalness: 0.9 });
+  const chrome = new THREE.MeshStandardMaterial({ color: "#dde1e6", roughness: 0.12, metalness: 1 });
+  const gold = new THREE.MeshStandardMaterial({ color: "#c9a25a", roughness: 0.22, metalness: 1 });
+  const satin = new THREE.MeshStandardMaterial({ color: "#16171b", roughness: 0.34, metalness: 0.75 });
+  const rubber = new THREE.MeshStandardMaterial({ color: "#0b0b0c", roughness: 0.85, metalness: 0 });
+  const lacquer = new THREE.MeshStandardMaterial({ color: "#121015", roughness: 0.28, metalness: 0.2 });
+  const shadowy = (m: THREE.Mesh) => ((m.castShadow = m.receiveShadow = true), m);
+  // The stage: a low round riser, edged with a strip of light.
+  const stageH = 0.09;
+  const riser = shadowy(new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.3, stageH, 72), lacquer));
+  riser.position.y = ground + stageH / 2;
+  g.add(riser);
+  const strip = new THREE.Mesh(new THREE.TorusGeometry(1.27, 0.012, 8, 120), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.15, 0.3, 0.62), toneMapped: false }));
+  strip.rotation.x = Math.PI / 2;
+  strip.position.y = ground + stageH * 0.55;
+  g.add(strip);
+  const floor = ground + stageH;
+  // The stand: a weighted base, a lower tube, a clutch, an upper tube.
+  const base = shadowy(
+    new THREE.Mesh(
+      new THREE.LatheGeometry(
+        [
+          new THREE.Vector2(0, 0),
+          new THREE.Vector2(0.5, 0),
+          new THREE.Vector2(0.52, 0.018),
+          new THREE.Vector2(0.5, 0.045),
+          new THREE.Vector2(0.34, 0.085),
+          new THREE.Vector2(0.11, 0.12),
+          new THREE.Vector2(0.065, 0.16),
+          new THREE.Vector2(0, 0.16),
+        ],
+        64
+      ),
+      steel
+    )
   );
-  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.265, 0.265, 0.09, 40), new THREE.MeshStandardMaterial({ color: "#c8a35a", roughness: 0.3, metalness: 1 }));
-  band.position.y = -0.27;
-  const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.11, 0.95, 40), new THREE.MeshStandardMaterial({ color: "#121316", roughness: 0.4, metalness: 0.6 }));
-  handle.position.y = -0.78;
-  const clip = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.03, 10, 24), new THREE.MeshStandardMaterial({ color: "#2a2b2f", roughness: 0.4, metalness: 0.8 }));
-  clip.position.y = -1.05;
-  clip.rotation.x = Math.PI / 2;
-  head.add(clip);
-  head.add(grille, band, handle);
-  head.rotation.x = 0.28;
+  base.position.y = floor;
+  g.add(base);
+  const pivotY = -1.5;
+  const clutchY = floor + 0.16 + (pivotY - floor - 0.16) * 0.55;
+  const lower = shadowy(new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, clutchY - (floor + 0.16), 20), chrome));
+  lower.position.y = (clutchY + floor + 0.16) / 2;
+  g.add(lower);
+  const clutch = shadowy(new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 0.1, 24), satin));
+  clutch.position.y = clutchY;
+  g.add(clutch);
+  const upper = shadowy(new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.021, pivotY - clutchY, 16), chrome));
+  upper.position.y = (pivotY + clutchY) / 2;
+  g.add(upper);
+  // The head: everything above the yoke's pivot, tipped toward the room.
+  const head = new THREE.Group();
+  head.position.y = pivotY;
+  // Modelled about the yoke's pivot at a slim scale, then set a size up so it
+  // reads from across the grove.
+  const body = new THREE.Group();
+  body.scale.setScalar(1.45);
+  head.add(body);
+  const P = 0.95; // modelled with the pivot at y = -0.95
+  const hadd = (m: THREE.Mesh, y: number) => {
+    m.position.y += y + P;
+    shadowy(m);
+    body.add(m);
+    return m;
+  };
+  // The grille: a woven mesh over a dark core.
+  const grilleMat = new THREE.MeshStandardMaterial({ color: "#c9ced5", roughness: 0.3, metalness: 1, alphaMap: grilleAlpha(), alphaTest: 0.5, side: THREE.DoubleSide });
+  grilleMat.userData.noInner = true;
+  hadd(new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.3, 56, 1, true), grilleMat), 0.15);
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(0.19, 56, 24, 0, Math.PI * 2, 0, Math.PI / 2), grilleMat);
+  hadd(dome, 0.3);
+  const core = new THREE.Mesh(new THREE.CylinderGeometry(0.165, 0.165, 0.28, 32), new THREE.MeshStandardMaterial({ color: "#060607", roughness: 0.9 }));
+  hadd(core, 0.15);
+  const coreTop = new THREE.Mesh(new THREE.SphereGeometry(0.165, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2), core.material as THREE.Material);
+  hadd(coreTop, 0.29);
+  for (const yy of [0.0, 0.3]) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.008, 8, 56), chrome);
+    ring.rotation.x = Math.PI / 2;
+    hadd(ring, yy);
+  }
+  hadd(new THREE.Mesh(new THREE.CylinderGeometry(0.195, 0.195, 0.05, 56), gold), -0.02);
+  // The body, its badge and its on-air light.
+  hadd(new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.145, 0.55, 56), satin), -0.32);
+  const badge = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.11, 0.01), gold);
+  badge.position.z = 0.165;
+  hadd(badge, -0.2);
+  const led = new THREE.Mesh(new THREE.SphereGeometry(0.012, 12, 12), new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 0.5, 0.35), toneMapped: false }));
+  led.position.z = 0.168;
+  body.add(led);
+  led.position.y = -0.29 + P;
+  hadd(new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.1, 0.16, 48), satin), -0.67);
+  hadd(new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.08, 24), chrome), -0.79);
+  // The shock mount: a ring on elastic cords, on a yoke down to the stand.
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.017, 12, 72), steel);
+  ring.rotation.x = Math.PI / 2;
+  hadd(ring, -0.33);
+  const elastic = new THREE.MeshStandardMaterial({ color: "#26262b", roughness: 0.7 });
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * Math.PI * 2;
+    const from = new THREE.Vector3(Math.cos(a) * 0.27, -0.33 + (k % 2 ? 0.05 : -0.05) + P, Math.sin(a) * 0.27);
+    const to = new THREE.Vector3(Math.cos(a + 0.35) * 0.152, -0.33 + (k % 2 ? -0.07 : 0.07) + P, Math.sin(a + 0.35) * 0.152);
+    const len = from.distanceTo(to);
+    const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, len, 6), elastic);
+    cord.position.copy(from).add(to).multiplyScalar(0.5);
+    cord.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), to.clone().sub(from).normalize());
+    shadowy(cord);
+    body.add(cord);
+  }
+  for (const sx of [-1, 1]) {
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.62, 0.045), steel);
+    arm.position.x = sx * 0.27;
+    hadd(arm, -0.64);
+  }
+  hadd(new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.04, 0.045), steel), -0.95);
+  const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.06, 20), satin);
+  knob.rotation.z = Math.PI / 2;
+  knob.position.x = 0.32;
+  hadd(knob, -0.95);
+  head.rotation.x = 0.18;
   head.name = "head";
   g.add(head);
-  // The spot: a light, and the beam you can see in the haze.
+  // The cable, from the connector down behind the stand and across the stage.
+  {
+    const c = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, pivotY + 0.15, 0.06),
+      new THREE.Vector3(0.05, pivotY - 0.08, 0.13),
+      new THREE.Vector3(0.07, (pivotY + floor) / 2, 0.1),
+      new THREE.Vector3(0.09, floor + 0.45, 0.09),
+      new THREE.Vector3(0.3, floor + 0.05, 0.22),
+      new THREE.Vector3(0.75, floor + 0.02, 0.48),
+      new THREE.Vector3(1.2, floor + 0.02, 0.4),
+    ]);
+    const cable = shadowy(new THREE.Mesh(new THREE.TubeGeometry(c, 160, 0.016, 8, false), rubber));
+    g.add(cable);
+  }
+  // The spot: a light, and the beam you can see in the haze, with dust in it.
   const spot = new THREE.SpotLight("#ffd9cf", 40, 12, 0.32, 0.6, 1.5);
   spot.position.set(0, 4.5, 0.4);
   spot.target.position.set(0, 0, 0);
   g.add(spot.target);
   const beamH = 4.7 - ground;
   const beam = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.08, 1.6, beamH, 40, 1, true),
+    new THREE.CylinderGeometry(0.08, 1.6, beamH, 48, 1, true),
     new THREE.ShaderMaterial({
       uniforms: { uTime: { value: 0 } },
       vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }",
-      fragmentShader:
-        "varying vec2 vUv; uniform float uTime; void main(){ float a = mix(0.02, 0.13, vUv.y) * (0.85 + 0.15 * sin(uTime*0.7 + vUv.x*12.0)); gl_FragColor = vec4(vec3(1.0, 0.85, 0.8) * a, a); }",
+      fragmentShader: /* glsl */ `
+        varying vec2 vUv; uniform float uTime;
+        float h(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
+        void main(){
+          float edge = pow(sin(vUv.x * 3.14159 * 2.0) * 0.5 + 0.5, 0.6);
+          float a = mix(0.015, 0.11, vUv.y) * (0.8 + 0.2 * sin(uTime * 0.7 + vUv.x * 12.0));
+          vec2 g = vec2(vUv.x * 90.0, vUv.y * 60.0 + uTime * 0.6);
+          float dust = step(0.985, h(floor(g))) * 0.6;
+          a += dust * a;
+          gl_FragColor = vec4(vec3(1.0, 0.86, 0.82) * a * (0.7 + 0.3 * edge), a);
+        }`,
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
@@ -381,81 +538,146 @@ export function mic(stationY: number): Piece {
     ground,
     tick: (t, find) => {
       find("beam").forEach((o) => (((o as THREE.Mesh).material as THREE.ShaderMaterial).uniforms.uTime.value = t));
-      find("head").forEach((o) => (o.rotation.z = Math.sin(t * 0.5) * 0.03));
+      find("head").forEach((o) => (o.rotation.z = Math.sin(t * 0.5) * 0.025));
     },
   };
 }
 
 // ── Basketball: a hoop and ball ────────────────────────────────────────────
-function ballTex() {
-  const [c, x] = canvas(512, 256);
-  noiseFill(x, 512, 256, "#d4651f", 0.14, 8);
-  x.strokeStyle = "#1b0e08";
-  x.lineWidth = 7;
-  x.beginPath();
-  x.moveTo(0, 128);
-  x.lineTo(512, 128);
-  for (const cx of [128, 384]) {
-    x.moveTo(cx, 0);
-    x.lineTo(cx, 256);
-  }
-  x.stroke();
-  x.beginPath();
-  x.ellipse(256, 128, 70, 128, 0, 0, Math.PI * 2);
-  x.stroke();
-  return tex(c);
-}
-
+/**
+ * A regulation-look goal: glass backboard in an aluminium frame with its
+ * painted border and shooter's square, padding along the foot, a rim on a
+ * bracket with struts, a nylon net of real strands in the diamond weave that
+ * swings in the air, an arm back to a padded pole. The ball is pebbled
+ * leather with black channels.
+ */
 export function hoop(stationY: number): Piece {
   const g = new THREE.Group();
   const ground = GROUND_Y - stationY;
-  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.24, 40, 30), new THREE.MeshStandardMaterial({ map: ballTex(), roughness: 0.62 }));
+  const shadowy = (m: THREE.Mesh) => ((m.castShadow = m.receiveShadow = true), m);
+  const bm = ballMaps(1024);
+  const ball = shadowy(new THREE.Mesh(new THREE.SphereGeometry(0.24, 72, 48), new THREE.MeshStandardMaterial({ map: bm.map, roughnessMap: bm.roughnessMap, roughness: 1, normalMap: bm.normalMap, normalScale: new THREE.Vector2(0.8, 0.8) })));
   ball.name = "ball";
   g.add(ball);
   const rimY = -0.38;
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.025, 12, 48), new THREE.MeshStandardMaterial({ color: "#e0541c", roughness: 0.35, metalness: 0.7 }));
+  const rimZ = -0.05;
+  const rimR = 0.46;
+  const orange = new THREE.MeshStandardMaterial({ color: "#d9501a", roughness: 0.42, metalness: 0.35 });
+  const rim = shadowy(new THREE.Mesh(new THREE.TorusGeometry(rimR, 0.022, 16, 120), orange));
   rim.rotation.x = Math.PI / 2;
-  rim.position.set(0, rimY, -0.05);
+  rim.position.set(0, rimY, rimZ);
   g.add(rim);
-  // The net: cords from the rim, narrowing.
-  const netPts: number[] = [];
-  const rows = 5;
-  const cols = 16;
-  const ring = (k: number) => 0.46 * (1 - k * 0.09);
-  for (let k = 0; k < rows; k++) {
-    for (let j = 0; j < cols; j++) {
-      const a = (j / cols) * Math.PI * 2;
-      const a2 = ((j + 0.5) / cols) * Math.PI * 2;
-      const y1 = rimY - k * 0.15;
-      const y2 = rimY - (k + 1) * 0.15;
-      netPts.push(Math.cos(a) * ring(k), y1, Math.sin(a) * ring(k) - 0.05, Math.cos(a2) * ring(k + 1), y2, Math.sin(a2) * ring(k + 1) - 0.05);
-      netPts.push(Math.cos(a2 + Math.PI / cols) * ring(k), y1, Math.sin(a2 + Math.PI / cols) * ring(k) - 0.05, Math.cos(a2) * ring(k + 1), y2, Math.sin(a2) * ring(k + 1) - 0.05);
-    }
+  // The net: strands from hooks on the rim, crossing into diamonds, narrowing.
+  {
+    const rows = 4;
+    const cols = 12;
+    const node = (k: number, j: number) => {
+      const a = ((j + k * 0.5) / cols) * Math.PI * 2;
+      const rr = rimR * (1 - 0.13 * k) - 0.01;
+      return new THREE.Vector3(Math.cos(a) * rr, rimY - 0.02 - k * 0.15, Math.sin(a) * rr + rimZ);
+    };
+    const parts: THREE.BufferGeometry[] = [];
+    const strand = (a: THREE.Vector3, b: THREE.Vector3) => {
+      const len = a.distanceTo(b);
+      const s = new THREE.CylinderGeometry(0.0065, 0.0065, len, 5, 1, true);
+      const m = new THREE.Matrix4().compose(
+        a.clone().add(b).multiplyScalar(0.5),
+        new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize()),
+        new THREE.Vector3(1, 1, 1)
+      );
+      s.applyMatrix4(m);
+      parts.push(s);
+    };
+    for (let k = 0; k < rows; k++)
+      for (let j = 0; j < cols; j++) {
+        strand(node(k, j), node(k + 1, j));
+        strand(node(k, j), node(k + 1, j - 1));
+      }
+    // The bottom ring of the net, where it gathers.
+    for (let j = 0; j < cols; j++) strand(node(rows, j), node(rows, j + 1));
+    const geo = mergeGeometries(parts)!;
+    parts.forEach((p) => p.dispose());
+    const netMat = new SwayMaterial({ color: "#f1efe9", roughness: 0.9, side: THREE.DoubleSide }, "net", 0.035, rimY, 0.65);
+    netMat.userData.noInner = true;
+    const net = new THREE.Mesh(geo, netMat);
+    net.castShadow = true;
+    g.add(net);
   }
-  const netGeo = new THREE.BufferGeometry();
-  netGeo.setAttribute("position", new THREE.Float32BufferAttribute(netPts, 3));
-  const net = new THREE.LineSegments(netGeo, new THREE.LineBasicMaterial({ color: "#e9e7e2", transparent: true, opacity: 0.85 }));
-  g.add(net);
-  const [bc, bx] = canvas(512, 300);
-  bx.fillStyle = "rgba(200,220,235,0.18)";
-  bx.fillRect(0, 0, 512, 300);
-  bx.strokeStyle = "rgba(255,255,255,0.95)";
-  bx.lineWidth = 12;
-  bx.strokeRect(8, 8, 496, 284);
-  bx.lineWidth = 9;
-  bx.strokeRect(180, 120, 152, 120);
-  const board = new THREE.Mesh(
-    new THREE.BoxGeometry(1.9, 1.12, 0.05),
-    new THREE.MeshPhysicalMaterial({ map: tex(bc), transparent: true, roughness: 0.05, metalness: 0, clearcoat: 1, opacity: 0.9 })
+  // The backboard: glass, its painted lines, an aluminium frame, padding.
+  const boardY = rimY + 0.48;
+  const boardZ = 0.62;
+  const glass = new THREE.Mesh(
+    new THREE.BoxGeometry(1.8, 1.05, 0.03),
+    new THREE.MeshPhysicalMaterial({ color: "#d6e8f2", transparent: true, opacity: 0.2, roughness: 0.04, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.4 })
   );
-  board.position.set(0, rimY + 0.48, 0.62);
-  g.add(board);
+  glass.position.set(0, boardY, boardZ);
+  g.add(glass);
+  const [lc, lx] = canvas(900, 525);
+  lx.clearRect(0, 0, 900, 525);
+  lx.strokeStyle = "#ffffff";
+  lx.lineWidth = 20;
+  lx.strokeRect(14, 14, 872, 497);
+  lx.lineWidth = 15;
+  lx.strokeRect(318, 245, 264, 200);
+  const lines = tex(lc);
+  const lineMat = new THREE.MeshStandardMaterial({ map: lines, alphaTest: 0.5, roughness: 0.5 });
+  lineMat.userData.noInner = true;
+  const lineGeo = new THREE.PlaneGeometry(1.76, 1.02);
+  for (const s of [-1, 1]) {
+    const p = new THREE.Mesh(lineGeo, lineMat);
+    p.position.set(0, boardY, boardZ + s * 0.017);
+    if (s < 0) p.rotation.y = Math.PI;
+    g.add(p);
+  }
+  const alu = new THREE.MeshStandardMaterial({ color: "#a9afb6", roughness: 0.32, metalness: 0.9 });
+  const bar = (w: number, h: number, d: number, x: number, y: number, z: number, m: THREE.Material = alu) => {
+    const mesh = shadowy(new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 2, Math.min(w, h, d) * 0.3), m));
+    mesh.position.set(x, y, z);
+    g.add(mesh);
+    return mesh;
+  };
+  bar(1.9, 0.06, 0.06, 0, boardY + 0.555, boardZ);
+  bar(1.9, 0.06, 0.06, 0, boardY - 0.555, boardZ);
+  bar(0.06, 1.17, 0.06, -0.92, boardY, boardZ);
+  bar(0.06, 1.17, 0.06, 0.92, boardY, boardZ);
+  const pad = new THREE.MeshStandardMaterial({ color: "#14254a", roughness: 0.75 });
+  bar(1.94, 0.09, 0.1, 0, boardY - 0.61, boardZ, pad);
+  // The bracket: a housing on the board, struts to the rim.
   const steel = new THREE.MeshStandardMaterial({ color: "#20252b", roughness: 0.4, metalness: 0.7 });
-  const poleH = rimY + 0.4 - ground;
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, poleH, 16), steel);
-  pole.position.set(0, ground + poleH / 2, 1.5);
+  bar(0.26, 0.16, 0.06, 0, rimY + 0.03, boardZ - 0.045, orange);
+  for (const sx of [-1, 1]) {
+    const a = new THREE.Vector3(sx * 0.14, rimY - 0.005, rimZ + rimR - 0.02);
+    const b = new THREE.Vector3(sx * 0.1, rimY - 0.11, boardZ - 0.06);
+    const len = a.distanceTo(b);
+    const strut = shadowy(new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, len, 10), orange));
+    strut.position.copy(a).add(b).multiplyScalar(0.5);
+    strut.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+    g.add(strut);
+    const plate = new THREE.Vector3(sx * 0.12, rimY, rimZ + rimR - 0.01);
+    const tab = shadowy(new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.02, 0.08), orange));
+    tab.position.copy(plate);
+    g.add(tab);
+  }
+  // The arm back to the pole: two rails and a brace.
+  const poleZ = 1.5;
+  bar(0.06, 0.06, poleZ - boardZ, 0, rimY + 0.62, (poleZ + boardZ) / 2, steel);
+  bar(0.06, 0.06, poleZ - boardZ, 0, rimY + 0.3, (poleZ + boardZ) / 2, steel);
+  {
+    const a = new THREE.Vector3(0, rimY + 0.3, boardZ + 0.05);
+    const b = new THREE.Vector3(0, rimY + 0.62, poleZ - 0.05);
+    const brace = shadowy(new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, a.distanceTo(b), 10), steel));
+    brace.position.copy(a).add(b).multiplyScalar(0.5);
+    brace.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+    g.add(brace);
+  }
+  const poleH = rimY + 0.66 - ground;
+  const pole = shadowy(new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.095, poleH, 24), steel));
+  pole.position.set(0, ground + poleH / 2, poleZ);
   g.add(pole);
-  g.add(box(0.12, 0.12, 0.9, steel, 0, rimY + 0.4, 1.06));
+  const wrap = shadowy(new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 1.3, 32), pad));
+  wrap.position.set(0, ground + 0.65, poleZ);
+  g.add(wrap);
+  bar(0.7, 0.05, 0.7, 0, ground + 0.025, poleZ, steel);
   const light = new THREE.PointLight("#9fd0ff", 9, 7, 2);
   light.position.set(-1.2, 1.2, -1.2);
   return {
@@ -464,6 +686,7 @@ export function hoop(stationY: number): Piece {
     lights: [light],
     ground,
     tick: (t, find) => {
+      AIR.uTime.value = t;
       find("ball").forEach((o) => {
         o.rotation.y = t * 0.4;
         o.position.y = Math.sin(t * 1.3) * 0.03;
@@ -472,97 +695,208 @@ export function hoop(stationY: number): Piece {
   };
 }
 
-// ── Poker: a felt table with chips and cards ───────────────────────────────
-function feltTex() {
-  const [c, x] = canvas(512, 512);
-  const grd = x.createRadialGradient(256, 256, 0, 256, 256, 280);
-  grd.addColorStop(0, "#1f6a47");
-  grd.addColorStop(1, "#0e3a26");
-  x.fillStyle = grd;
-  x.fillRect(0, 0, 512, 512);
-  const r = rng(77);
-  for (let i = 0; i < 9000; i++) {
-    x.fillStyle = `rgba(${r() < 0.5 ? "0,0,0" : "255,255,255"},${r() * 0.07})`;
-    x.fillRect(r() * 512, r() * 512, 1.5, 1.5);
+// ── Poker: an oval card table under a pendant lamp ─────────────────────────
+/** A closed ellipse in the xz-plane at height y. */
+class Ellipse3 extends THREE.Curve<THREE.Vector3> {
+  rx: number;
+  rz: number;
+  y: number;
+  constructor(rx: number, rz: number, y: number) {
+    super();
+    this.rx = rx;
+    this.rz = rz;
+    this.y = y;
   }
-  x.strokeStyle = "rgba(236,232,223,0.18)";
-  x.lineWidth = 4;
-  x.beginPath();
-  x.arc(256, 256, 190, 0, Math.PI * 2);
-  x.stroke();
-  return tex(c);
+  getPoint(t: number, out = new THREE.Vector3()) {
+    const a = t * Math.PI * 2;
+    return out.set(Math.cos(a) * this.rx, this.y, Math.sin(a) * this.rz);
+  }
 }
+const ellipseShape = (rx: number, rz: number) => {
+  const s = new THREE.Shape();
+  s.absellipse(0, 0, rx, rz, 0, Math.PI * 2, false, 0);
+  return s;
+};
 
-function faceCard(rank: string) {
-  const [c, x] = canvas(250, 350);
-  x.fillStyle = "#f3efe6";
-  x.fillRect(0, 0, 250, 350);
-  x.fillStyle = "#141414";
-  x.font = '700 64px "Schibsted Grotesk Variable", system-ui, sans-serif';
-  x.fillText(rank, 22, 78);
-  x.font = '120px system-ui, sans-serif';
-  x.textAlign = "center";
-  x.fillText("♠", 125, 230);
-  return tex(c);
+/** A chip stack as one mesh: per-chip jitter baked in, rim and face from one atlas. */
+function chipStack(n: number, base: string, spot: string, topY: number) {
+  const cm = chipMaps(base, spot);
+  // One atlas: left half the rim strip, right half the face.
+  const [ac, ax] = canvas(512, 256);
+  ax.drawImage(cm.rim.image as HTMLCanvasElement, 0, 0, 256, 256);
+  ax.drawImage(cm.face.image as HTMLCanvasElement, 256, 0, 256, 256);
+  cm.rim.dispose();
+  cm.face.dispose();
+  const r = rng(n * 13 + base.length);
+  const parts: THREE.BufferGeometry[] = [];
+  for (let k = 0; k < n; k++) {
+    const c = new THREE.CylinderGeometry(0.13, 0.13, 0.028, 40);
+    // Groups: 0 the side, 1 the top, 2 the bottom; each owns its vertices.
+    const uv = c.attributes.uv as THREE.BufferAttribute;
+    const idx = c.index!;
+    const done = new Set<number>();
+    c.groups.forEach((gr, gi) => {
+      for (let q = gr.start; q < gr.start + gr.count; q++) {
+        const v = idx.getX(q);
+        if (done.has(v)) continue;
+        done.add(v);
+        uv.setXY(v, (gi === 0 ? 0 : 0.5) + uv.getX(v) * 0.5, uv.getY(v));
+      }
+    });
+    c.clearGroups();
+    c.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3((r() - 0.5) * 0.012, topY + 0.065 + k * 0.0295, (r() - 0.5) * 0.012), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), r() * 6), new THREE.Vector3(1, 1, 1)));
+    parts.push(c);
+  }
+  const geo = mergeGeometries(parts)!;
+  parts.forEach((p) => p.dispose());
+  const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: colourTex(ac), roughness: 0.42, metalness: 0.04 }));
+  m.castShadow = m.receiveShadow = true;
+  m.name = "chips";
+  return m;
 }
 
 export function table(stationY: number): Piece {
   const g = new THREE.Group();
   const ground = GROUND_Y - stationY;
   const topY = -0.52;
-  const top = new THREE.Mesh(new THREE.CylinderGeometry(2.0, 2.0, 0.1, 64), [
-    new THREE.MeshStandardMaterial({ color: "#123a28", roughness: 0.9 }),
-    new THREE.MeshStandardMaterial({ map: feltTex(), roughness: 1 }),
-    new THREE.MeshStandardMaterial({ color: "#0b1f15", roughness: 1 }),
-  ]);
-  top.position.y = topY;
-  const rail = new THREE.Mesh(new THREE.TorusGeometry(2.02, 0.11, 16, 72), new THREE.MeshStandardMaterial({ color: "#1d1512", roughness: 0.45, metalness: 0.1 }));
-  rail.rotation.x = Math.PI / 2;
-  rail.position.y = topY + 0.05;
-  const pedH = topY - ground;
-  const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.6, pedH, 24), new THREE.MeshStandardMaterial({ color: "#151110", roughness: 0.6, metalness: 0.3 }));
-  ped.position.y = ground + pedH / 2;
-  g.add(top, rail, ped);
-  // Chips: one tall tower where the line goes through, and stacks around it.
-  const chipGeo = new THREE.CylinderGeometry(0.13, 0.13, 0.03, 28);
-  const chipMats = ["#151515", "#efe9dc", "#b8955a", "#8c1d1d"].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.45, metalness: 0.05 }));
-  const r = rng(51);
-  const stack = (x: number, z: number, n: number, m: number) => {
-    for (let k = 0; k < n; k++) {
-      const chip = new THREE.Mesh(chipGeo, chipMats[(m + (k % 3 === 2 ? 1 : 0)) % chipMats.length]);
-      chip.position.set(x + (r() - 0.5) * 0.012, topY + 0.065 + k * 0.031, z + (r() - 0.5) * 0.012);
-      chip.rotation.y = r() * 6;
-      g.add(chip);
-    }
-  };
-  stack(0, 0, 26, 2);
-  stack(0.42, 0.25, 9, 0);
-  stack(-0.46, 0.3, 12, 1);
-  stack(0.3, -0.55, 7, 3);
-  stack(-0.7, -0.35, 5, 0);
+  const RX = 2.3;
+  const RZ = 1.55;
+  const shadowy = (m: THREE.Mesh) => ((m.castShadow = m.receiveShadow = true), m);
+  // The felt: nap, a pool of light, the betting line and the board's spots.
+  const fm = feltMaps(1024);
+  const feltGeo = new THREE.ShapeGeometry(ellipseShape(RX - 0.14, RZ - 0.14), 96);
+  {
+    const uv = feltGeo.attributes.uv as THREE.BufferAttribute;
+    const pos = feltGeo.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i) / (2 * RX) + 0.5, pos.getY(i) / (2 * RZ) + 0.5);
+  }
+  const felt = new THREE.Mesh(
+    feltGeo,
+    new THREE.MeshPhysicalMaterial({ map: fm.map, normalMap: fm.normalMap, normalScale: new THREE.Vector2(0.45, 0.45), roughness: 0.96, sheen: 1, sheenColor: new THREE.Color("#3aa577"), sheenRoughness: 0.65 })
+  );
+  felt.rotation.x = -Math.PI / 2;
+  felt.position.y = topY + 0.05;
+  felt.receiveShadow = true;
+  g.add(felt);
+  // The body under the felt: a dark wood apron.
+  const wm = woodMaps();
+  const wood = new THREE.MeshPhysicalMaterial({ map: wm.map, roughnessMap: wm.roughnessMap, normalMap: wm.normalMap, normalScale: new THREE.Vector2(0.4, 0.4), roughness: 1, clearcoat: 1, clearcoatRoughness: 0.12 });
+  {
+    const geo = new THREE.ExtrudeGeometry(ellipseShape(RX, RZ), { depth: 0.16, bevelEnabled: true, bevelSize: 0.02, bevelThickness: 0.02, bevelSegments: 3, curveSegments: 96 });
+    geo.rotateX(Math.PI / 2);
+    geo.translate(0, topY + 0.025, 0);
+    g.add(shadowy(new THREE.Mesh(geo, wood)));
+  }
+  // The racetrack: a ring of lacquered wood between felt and rail.
+  {
+    const s = ellipseShape(RX - 0.0, RZ - 0.0);
+    s.holes.push(new THREE.Path().absellipse(0, 0, RX - 0.15, RZ - 0.15, 0, Math.PI * 2, true, 0));
+    const geo = new THREE.ExtrudeGeometry(s, { depth: 0.02, bevelEnabled: false, curveSegments: 120 });
+    geo.rotateX(-Math.PI / 2);
+    geo.translate(0, topY + 0.052, 0);
+    g.add(shadowy(new THREE.Mesh(geo, wood)));
+  }
+  // The rail: padded leather all the way round.
+  const lm = leatherMaps();
+  const leather = new THREE.MeshPhysicalMaterial({ color: "#1d1512", roughnessMap: lm.roughnessMap, roughness: 1, normalMap: lm.normalMap, normalScale: new THREE.Vector2(0.6, 0.6), clearcoat: 0.3, clearcoatRoughness: 0.4 });
+  g.add(shadowy(new THREE.Mesh(new THREE.TubeGeometry(new Ellipse3(RX + 0.06, RZ + 0.06, topY + 0.1), 240, 0.12, 20, true), leather)));
+  // Two pedestals with feet.
+  const iron = new THREE.MeshStandardMaterial({ color: "#16110e", roughness: 0.5, metalness: 0.4 });
+  for (const sx of [-1, 1]) {
+    const h = topY - 0.12 - ground;
+    const ped = shadowy(
+      new THREE.Mesh(
+        new THREE.LatheGeometry(
+          [new THREE.Vector2(0.42, 0), new THREE.Vector2(0.44, 0.05), new THREE.Vector2(0.16, 0.14), new THREE.Vector2(0.1, h * 0.5), new THREE.Vector2(0.14, h - 0.06), new THREE.Vector2(0.3, h)],
+          40
+        ),
+        iron
+      )
+    );
+    ped.position.set(sx * 1.05, ground, 0);
+    g.add(ped);
+  }
+  // Chips: a tall tower where the line goes through, and stacks around it.
+  g.add(chipStack(26, "#b8955a", "#f3efe6", topY));
+  const stacks: [number, number, number, string, string][] = [
+    [0.42, 0.25, 9, "#151515", "#efe9dc"],
+    [-0.46, 0.3, 12, "#efe9dc", "#1a1a1a"],
+    [0.3, -0.55, 7, "#8c1d1d", "#f3efe6"],
+    [-0.7, -0.35, 5, "#151515", "#b8955a"],
+    [0.72, -0.2, 6, "#efe9dc", "#8c1d1d"],
+  ];
+  stacks.forEach(([x, z, n, b, s]) => {
+    const m = chipStack(n, b, s, topY);
+    m.position.set(x, 0, z);
+    g.add(m);
+  });
+  // The board: the site's royal flush in spades, dealt face up; two hole cards face down.
   const back = cardBack();
-  const cardGeo = new THREE.PlaneGeometry(0.36, 0.5);
-  const card = (m: THREE.Material, x: number, z: number, rz: number) => {
-    const c = new THREE.Mesh(cardGeo, m);
+  const cardW = 0.3;
+  const cardH = 0.42;
+  const edge = new THREE.MeshStandardMaterial({ color: "#efe9dc", roughness: 0.6 });
+  const backMat = new THREE.MeshStandardMaterial({ map: back, roughness: 0.55 });
+  backMat.userData.noInner = true;
+  const cardGeo = new THREE.PlaneGeometry(cardW, cardH);
+  const bodyGeo = new RoundedBoxGeometry(cardW - 0.01, cardH - 0.01, 0.003, 2, 0.0012);
+  const deal = (face: THREE.Material | null, x: number, z: number, rz: number) => {
+    const c = new THREE.Group();
+    const body = new THREE.Mesh(bodyGeo, edge);
+    body.castShadow = true;
+    const top = new THREE.Mesh(cardGeo, face ?? backMat);
+    top.position.z = 0.0026;
+    const bottom = new THREE.Mesh(cardGeo, backMat);
+    bottom.position.z = -0.0026;
+    bottom.rotation.y = Math.PI;
+    c.add(body, top, bottom);
     c.rotation.set(-Math.PI / 2, 0, rz);
-    c.position.set(x, topY + 0.056, z);
+    c.position.set(x, topY + 0.065, z);
     g.add(c);
   };
-  const backMat = new THREE.MeshStandardMaterial({ map: back, roughness: 0.6 });
-  card(backMat, -1.05, 0.55, 0.2);
-  card(backMat, -0.9, 0.6, -0.1);
-  card(new THREE.MeshStandardMaterial({ map: faceCard("A"), roughness: 0.6 }), 0.95, 0.6, -0.15);
-  card(new THREE.MeshStandardMaterial({ map: faceCard("K"), roughness: 0.6 }), 1.2, 0.5, 0.12);
-  // The lamp over the table.
-  const shade = new THREE.Mesh(
-    new THREE.ConeGeometry(0.6, 0.45, 32, 1, true),
-    new THREE.MeshStandardMaterial({ color: "#14100c", roughness: 0.5, metalness: 0.5, side: THREE.DoubleSide })
-  );
-  shade.position.set(0, 2.7, 0);
-  g.add(shade);
-  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.1, 16, 16), new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 3, 1.8), toneMapped: false }));
-  bulb.position.set(0, 2.5, 0);
-  g.add(bulb);
+  ["A", "K", "Q", "J", "10"].forEach((rank, i) => {
+    const mat = new THREE.MeshStandardMaterial({ map: playingCard(rank), roughness: 0.5, alphaTest: 0.5 });
+    mat.userData.noInner = true;
+    deal(mat, -0.68 + i * 0.34, 0.72, (i - 2) * 0.015);
+  });
+  deal(null, -1.25, -0.72, 0.25);
+  deal(null, -1.08, -0.78, -0.08);
+  // The dealer button.
+  {
+    const [dc, dx] = canvas(256, 256);
+    dx.fillStyle = "#f4f0e7";
+    dx.fillRect(0, 0, 256, 256);
+    dx.fillStyle = "#141414";
+    dx.font = '700 46px "Schibsted Grotesk Variable", system-ui, sans-serif';
+    dx.textAlign = "center";
+    dx.textBaseline = "middle";
+    dx.fillText("DEALER", 128, 128);
+    const btn = shadowy(new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.022, 40), [new THREE.MeshStandardMaterial({ color: "#e9e3d6", roughness: 0.4 }), new THREE.MeshStandardMaterial({ map: tex(dc), roughness: 0.4 }), new THREE.MeshStandardMaterial({ color: "#e9e3d6", roughness: 0.4 })]));
+    btn.position.set(1.1, topY + 0.072, 0.45);
+    g.add(btn);
+  }
+  // The lamp over the table: a pendant shade on its cord, a hot bulb.
+  {
+    const shadeMat = new THREE.MeshStandardMaterial({ color: "#123826", roughness: 0.35, metalness: 0.5, side: THREE.DoubleSide });
+    shadeMat.userData.noInner = true;
+    const shade = new THREE.Mesh(
+      new THREE.LatheGeometry([new THREE.Vector2(0.62, 0), new THREE.Vector2(0.58, 0.06), new THREE.Vector2(0.42, 0.26), new THREE.Vector2(0.16, 0.42), new THREE.Vector2(0.06, 0.46)], 48),
+      shadeMat
+    );
+    shade.position.set(0, 2.42, 0);
+    shade.castShadow = true;
+    g.add(shade);
+    const brass = new THREE.MeshStandardMaterial({ color: "#b8955a", roughness: 0.3, metalness: 1 });
+    const rimRing = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.012, 8, 64), brass);
+    rimRing.rotation.x = Math.PI / 2;
+    rimRing.position.set(0, 2.42, 0);
+    g.add(rimRing);
+    const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 3, 8), new THREE.MeshStandardMaterial({ color: "#0b0b0b", roughness: 0.7 }));
+    cord.position.set(0, 2.88 + 1.5, 0);
+    g.add(cord);
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.1, 16, 16), new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 3, 1.8), toneMapped: false }));
+    bulb.position.set(0, 2.5, 0);
+    g.add(bulb);
+  }
   const lamp = new THREE.PointLight("#ffd9a0", 26, 9, 1.6);
   lamp.position.set(0, 2.35, 0);
   return { group: g, anchors: [new THREE.Vector3(1.3, topY + 0.2, 0.3)], lights: [lamp], ground };
@@ -656,19 +990,58 @@ export function card(portraitUrl: string) {
   const face = cardFaceR(portraitUrl);
   const back = cardBack();
   const geo = new THREE.PlaneGeometry(CARD.w, CARD.h);
+  // Where the light catches: the photo window is glossy print, the border is
+  // paper with a little tooth to it.
+  const [rc, rx] = canvas(250, 350);
+  const id = rx.createImageData(250, 350);
+  for (let j = 0; j < 350; j++)
+    for (let i = 0; i < 250; i++) {
+      const photo = i >= 18 && i < 232 && j >= 18 && j < 268;
+      const v = photo ? 70 + Math.random() * 10 : 175 + Math.random() * 40;
+      const k = (j * 250 + i) * 4;
+      id.data[k] = id.data[k + 1] = id.data[k + 2] = v;
+      id.data[k + 3] = 255;
+    }
+  rx.putImageData(id, 0, 0);
+  const rough = new THREE.CanvasTexture(rc);
+  rough.colorSpace = THREE.NoColorSpace;
   // Lit, not glowing: a hint of self-light keeps it from going muddy in the
   // grove's dark, but the light that models it is the card's own key (see
   // PScene). Kept under the bloom threshold so the portrait and print stay crisp.
   const front = new THREE.Mesh(
     geo,
-    new THREE.MeshStandardMaterial({ map: face, emissiveMap: face, emissive: new THREE.Color("#ffffff"), emissiveIntensity: 0.07, roughness: 0.62, alphaTest: 0.5, toneMapped: false })
+    new THREE.MeshStandardMaterial({ map: face, emissiveMap: face, emissive: new THREE.Color("#ffffff"), emissiveIntensity: 0.07, roughness: 1, roughnessMap: rough, alphaTest: 0.5, toneMapped: false })
   );
-  const rear = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: back, roughness: 0.7, side: THREE.BackSide }));
+  // The stock: a rounded slab behind the face, so the card has an edge when it
+  // turns, and its back printed on the far side.
+  const R = CARD.w * 0.054;
+  const w2 = CARD.w / 2;
+  const h2 = CARD.h / 2;
+  const s = new THREE.Shape();
+  s.moveTo(-w2 + R, -h2);
+  s.lineTo(w2 - R, -h2);
+  s.quadraticCurveTo(w2, -h2, w2, -h2 + R);
+  s.lineTo(w2, h2 - R);
+  s.quadraticCurveTo(w2, h2, w2 - R, h2);
+  s.lineTo(-w2 + R, h2);
+  s.quadraticCurveTo(-w2, h2, -w2, h2 - R);
+  s.lineTo(-w2, -h2 + R);
+  s.quadraticCurveTo(-w2, -h2, -w2 + R, -h2);
+  const slabGeo = new THREE.ExtrudeGeometry(s, { depth: 0.011, bevelEnabled: false, curveSegments: 8 });
+  slabGeo.translate(0, 0, -0.012);
+  back.repeat.set(1 / CARD.w, 1 / CARD.h);
+  back.offset.set(0.5, 0.5);
+  const capMat = new THREE.MeshStandardMaterial({ map: back, roughness: 0.7 });
+  const edgeMat = new THREE.MeshStandardMaterial({ color: "#e7e0d2", roughness: 0.85 });
+  const rear = new THREE.Mesh(slabGeo, [capMat, edgeMat]);
   // Flat: when the opening cuts it, its back is its other face, not an inside.
   (front.material as THREE.Material).userData.noInner = true;
-  (rear.material as THREE.Material).userData.noInner = true;
+  capMat.userData.noInner = true;
+  edgeMat.userData.noInner = true;
+  front.castShadow = rear.castShadow = true;
+  front.receiveShadow = rear.receiveShadow = true;
   g.add(front, rear);
-  return { group: g, dispose: () => (geo.dispose(), face.dispose(), back.dispose()) };
+  return { group: g, dispose: () => (geo.dispose(), slabGeo.dispose(), face.dispose(), back.dispose(), rough.dispose()) };
 }
 
 // ── the cut ────────────────────────────────────────────────────────────────
