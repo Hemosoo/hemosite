@@ -26,6 +26,13 @@ const WIND_VERT = /* glsl */ `
   vec2 sway = vec2(sin(uWindT * 0.8 + ph) + 0.35 * sin(uWindT * 2.1 + ph * 1.9),
                    0.55 * cos(uWindT * 0.63 + ph * 1.3)) * 0.38 * gust * hgt * hgt;
   wPos.xz += sway;
+  // A song: rings of sound rolling out from the stage push the stalks back.
+  if (uRing.w > 0.001) {
+    vec2 rd = base - uRing.xy;
+    float rr = length(rd);
+    float wave = sin(rr * 0.85 - uRing.z * 3.2) * exp(-rr * 0.07) * smoothstep(1.5, 4.0, rr);
+    wPos.xz += (rd / max(rr, 0.001)) * wave * uRing.w * hgt * 0.55;
+  }
   vec4 mvPosition = viewMatrix * wPos;
   gl_Position = projectionMatrix * mvPosition;
 `;
@@ -35,15 +42,33 @@ const WIND_VERT = /* glsl */ `
  * the grove there is drawn as wireframe until the sword's front passes
  * (see compile.ts). `grid` is the mesh's own segment grid, for the wires.
  */
+/** The stage's sound rings (x, z, phase, strength), shared by every stalk. */
+export const RING = { value: new THREE.Vector4(0, 0, 0, 0) };
+
 function windy(mat: THREE.MeshStandardMaterial, uTime: { value: number }, grid: [number, number], key: string) {
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uWindT = uTime;
+    sh.uniforms.uRing = RING;
     sh.vertexShader = sh.vertexShader
-      .replace("#include <common>", "#include <common>\nuniform float uWindT;")
+      .replace("#include <common>", "#include <common>\nuniform float uWindT;\nuniform vec4 uRing;")
       .replace("#include <project_vertex>", WIND_VERT);
     injectCompile(sh, { worldPos: "wPos.xyz", line: uvGrid(grid[0], grid[1]) });
   };
   mat.customProgramCacheKey = () => `bamboo-wind-compile-${key}`;
+}
+
+/** The shadow a windy mesh casts, bending with it (and cut out like its leaves). */
+function windyDepth(uTime: { value: number }, map: THREE.Texture | null, alphaTest: number, key: string) {
+  const d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map, alphaTest, side: map ? THREE.DoubleSide : THREE.FrontSide });
+  d.onBeforeCompile = (sh) => {
+    sh.uniforms.uWindT = uTime;
+    sh.uniforms.uRing = RING;
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", "#include <common>\nuniform float uWindT;\nuniform vec4 uRing;")
+      .replace("#include <project_vertex>", WIND_VERT);
+  };
+  d.customProgramCacheKey = () => `bamboo-wind-depth-${key}`;
+  return d;
 }
 
 /** A stalk of unit height and radius: base at 0, swollen nodes, 7 segments. */
@@ -165,6 +190,8 @@ export function makeGrove(opts: {
   const leafTex = leafTexture();
   const leafMat = new THREE.MeshStandardMaterial({ map: leafTex, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.6, metalness: 0 });
   windy(leafMat, uTime, [7, 2], "leaf");
+  const stalkDepth = windyDepth(uTime, null, 0, lite ? "stalk-l" : "stalk");
+  const leafDepth = windyDepth(uTime, leafTex, 0.45, "leaf");
 
   // ── where stalks stand ──────────────────────────────────────────────────
   const P = new THREE.Vector3();
@@ -246,6 +273,11 @@ export function makeGrove(opts: {
     lm.instanceMatrix.needsUpdate = true;
     sm.computeBoundingSphere();
     lm.computeBoundingSphere();
+    // The grove throws its shadows too: stripes of stalks and dappled leaves on the floor.
+    sm.castShadow = lm.castShadow = true;
+    sm.receiveShadow = lm.receiveShadow = true;
+    sm.customDepthMaterial = stalkDepth;
+    lm.customDepthMaterial = leafDepth;
     group.add(sm, lm);
     meshes.push(sm, lm);
   });
@@ -298,6 +330,11 @@ export function makeGrove(opts: {
     x.instanceMatrix.needsUpdate = true;
     x.frustumCulled = false;
   });
+  [stumps, tops, topLeaves].forEach((x) => {
+    x.castShadow = x.receiveShadow = true;
+  });
+  stumps.customDepthMaterial = tops.customDepthMaterial = stalkDepth;
+  topLeaves.customDepthMaterial = leafDepth;
   group.add(stumps, tops, topLeaves, rings);
 
   const topM = new THREE.Matrix4();
@@ -345,6 +382,10 @@ export function makeGrove(opts: {
     set(time: number) {
       uTime.value = time;
     },
+    /** The stage's song: rings rolling out from (x, z), at this strength. */
+    setRing(x: number, z: number, phase: number, amt: number) {
+      RING.value.set(x, z, phase, amt);
+    },
     setCuts,
     dispose() {
       meshes.forEach((x) => x.dispose());
@@ -355,6 +396,8 @@ export function makeGrove(opts: {
       leafTex.dispose();
       stalkMat.dispose();
       leafMat.dispose();
+      stalkDepth.dispose();
+      leafDepth.dispose();
       (rings.material as THREE.Material).dispose();
       rings.geometry.dispose();
     },
@@ -380,9 +423,10 @@ export function makeLeafFall(lite: boolean) {
       uCenter: { value: new THREE.Vector3() },
       uTint: { value: new THREE.Color("#6f8f55") },
       uFog: { value: new THREE.Color("#000000") },
+      uAvoid: { value: new THREE.Vector4(0, 0, 0, 0) },
     },
     vertexShader: /* glsl */ `
-      attribute vec4 aSeed; uniform float uTime; uniform vec3 uCenter; varying vec2 vUv; varying float vD; varying float vShade;
+      attribute vec4 aSeed; uniform float uTime; uniform vec3 uCenter; uniform vec4 uAvoid; varying vec2 vUv; varying float vD; varying float vShade;
       void main(){
         vUv = uv;
         vec3 box = vec3(16.0, 9.0, 22.0);
@@ -390,6 +434,19 @@ export function makeLeafFall(lite: boolean) {
         p += vec3(sin(uTime * (0.3 + aSeed.w) + aSeed.x * 9.0) * 1.4 + uTime * 0.25, -uTime * (0.35 + 0.4 * aSeed.y), -uTime * 0.6);
         p = mod(p + box * 0.5, box) - box * 0.5;
         vec3 w = uCenter + p;
+        // On the landing no leaf drifts across the portrait: any that would
+        // cross the card's rectangle, as the lens sees it, slips to its side.
+        if (uAvoid.w > 0.001) {
+          float camZ = cameraPosition.z;
+          float depth = max(camZ - w.z, 0.3);
+          float k = depth / max(camZ - uAvoid.z, 0.3);
+          vec2 half_ = vec2(1.45, 1.95) * k;
+          vec2 d = w.xy - uAvoid.xy;
+          if (abs(d.x) < half_.x && abs(d.y) < half_.y && w.z > uAvoid.z - 0.4) {
+            float sx = d.x >= 0.0 ? 1.0 : -1.0;
+            w.x = mix(w.x, uAvoid.x + sx * (half_.x + abs(d.x) * 0.25), uAvoid.w);
+          }
+        }
         // Flutter: each leaf spins on two axes as it falls.
         float a = uTime * (1.5 + aSeed.z * 2.0) + aSeed.w * 6.28;
         float b = uTime * (0.9 + aSeed.x) + aSeed.y * 6.28;
@@ -418,6 +475,10 @@ export function makeLeafFall(lite: boolean) {
   mesh.frustumCulled = false;
   return {
     mesh,
+    /** Keep clear of the card at `at` (world), by this much (0 off, 1 on). */
+    avoid(at: THREE.Vector3, amt: number) {
+      (mat.uniforms.uAvoid.value as THREE.Vector4).set(at.x, at.y, at.z, amt);
+    },
     set(time: number, center: THREE.Vector3, fog: THREE.Color, tint: THREE.Color) {
       mat.uniforms.uTime.value = time;
       (mat.uniforms.uCenter.value as THREE.Vector3).copy(center);

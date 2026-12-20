@@ -30,12 +30,13 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Bloom, ChromaticAberration, DepthOfField, EffectComposer, Noise, ToneMapping, Vignette } from "@react-three/postprocessing";
 import { BlendFunction, ToneMappingMode } from "postprocessing";
 import type { BloomEffect, ChromaticAberrationEffect, DepthOfFieldEffect } from "postprocessing";
-import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { GradeEffect } from "../../g/three/grade";
-import { amazonAt, AMZ, AMZ_H, beatsOf, fuseT, N, OPENING_GRADE, OPENING_SWORD, pageAt, pj, PROJ, shown, slashesOf, slashWindow, smooth, span, STOPS, where, YEARS, type Beats, type Grade, type Kind, type Where } from "../script";
+import { amazonAt, AMZ, AMZ_H, beatsOf, fuseT, N, OPENING_GRADE, OPENING_SWORD, pageAt, PART, pj, PROJ, shown, slashesOf, slashWindow, smooth, span, STOPS, where, YEARS, type Beats, type Grade, type Kind, type Where } from "../script";
+import { secondsAt } from "../nav";
 import { arcMaterial, ribbonGeometry, ringMaterial, rockGeometry, smokeTexture, streakMaterial, toonRamp } from "./fx";
 import { setInk } from "./palette";
-import { CARD, glowTexture, GROUND_Y, LAST, LENGTH, makeEmbers, makeGround, makeLanding, makeMist, makeMotes, makeRidges, makeShafts, PATH, STATION_U, STATIONS } from "./world";
+import { CARD, glowTexture, GROUND_FX, GROUND_Y, LAST, LENGTH, makeEmbers, makeGround, makeLanding, makeMist, makeMotes, makeRidges, makeShafts, PATH, STATION_U, STATIONS } from "./world";
+import { debrisAt, enableShadows, makeBeam, makeBlobs, makeDebris, makeFireflies, makeKey, makeMoon, makeNotes, makePuffs, makeRoute, makeShotArc, makeSoundRings, nightEnvScene, smallBody, type DebrisBody } from "./world3";
 import { arch, card, hoop, makeSplit, mic, parcels, sparks, table, type Piece, type Split, type StopState } from "./pieces";
 import { forge } from "./forge";
 import { COMPILE } from "./compile";
@@ -186,6 +187,50 @@ COMPILE.uCmpS.value.copy(STATIONS[PROJ]);
 PATH.getTangentAt(STATION_U[PROJ], COMPILE.uCmpT.value).normalize();
 
 const colours = STOPS.map((s) => [new THREE.Color(s.sword[0]), new THREE.Color(s.sword[1])] as const);
+
+// ── Phase 3: light and weight ───────────────────────────────────────────────
+/** Which pieces fall as debris when cut, and how hard the blade throws them. */
+const DEBRIS: Partial<Record<Kind, number>> = { arch: 1.2, mic: 1.0, hoop: 1.0, table: 0.85 };
+/** A beat of stillness on the impact before anything moves (seconds). */
+const HIT_STOP = 0.07;
+/**
+ * Each chapter's light: its key (the one that casts the shadows), from how
+ * high (el, radians) and from where round the piece (az, from the hold
+ * camera's side: 0 is over the camera's shoulder, pi is straight behind the
+ * piece), and its rim. Motivated: Penn's last dusk, Amazon's sodium, the
+ * Projects screen-glow, PennSori's stage spot overhead, Dunking's cold
+ * floodlight, the poker lamp overhead, Contact's moon.
+ */
+const LIT: { key: string; ki: number; el: number; az: number; rim: string; ri: number }[] = [
+  { key: "#ff7650", ki: 2.6, el: 0.36, az: -1.45, rim: "#4c74ff", ri: 2.6 },
+  { key: "#ffbe78", ki: 2.3, el: 0.8, az: -1.2, rim: "#ff9900", ri: 1.6 },
+  { key: "#cdeeff", ki: 2.0, el: 0.95, az: -1.3, rim: "#46d6ff", ri: 2.0 },
+  { key: "#ffd6cc", ki: 2.0, el: 1.42, az: -0.6, rim: "#ff7aa8", ri: 2.6 },
+  { key: "#e2eaff", ki: 2.5, el: 1.0, az: -1.1, rim: "#ff6a2a", ri: 2.0 },
+  { key: "#ffd9a0", ki: 2.2, el: 1.48, az: -0.4, rim: "#3fd08a", ri: 1.4 },
+  { key: "#cbd8ff", ki: 1.7, el: 0, az: 0, rim: "#ffd9a0", ri: 1.8 },
+];
+const LIT_OPEN = { key: "#c9d4ff", ki: 0.5, el: 1.0, az: -1.2, rim: "#ffe6c8", ri: 0.4 };
+const litCol = LIT.map((l) => [new THREE.Color(l.key), new THREE.Color(l.rim)] as const);
+const litOpenCol = [new THREE.Color(LIT_OPEN.key), new THREE.Color(LIT_OPEN.rim)] as const;
+/** Depth of field per chapter: how strong the blur, how deep the sharp zone (Poker is lighter). */
+const BOKEH = [5.2, 5.2, 5, 5.6, 5.2, 3.2, 4.6];
+const FOCUS_RANGE = [3.6, 3.4, 3.2, 2.8, 3.0, 4.0, 3.2];
+/** Where the sword stands at the end, and the cracks run from. */
+const PLANT = PATH.getPointAt(1, new THREE.Vector3());
+/**
+ * The moon's direction: placed so the finale's frame holds it whole, upper
+ * left of the planted sword (a phone's narrow frame wants it nearer the middle).
+ */
+/** Dunking: the traced shot draws in late in the flight and drops through at this point of it. */
+const SHOT = [0.42, 0.8] as const;
+/** The rim's rattle as the shot drops through (radians). */
+const rimShake = (w: Where) => {
+  if (w.phase !== "travel" || w.s < SHOT[1]) return 0;
+  const x = w.s - SHOT[1];
+  return 0.028 * Math.exp(-x * 14) * Math.sin(x * 95);
+};
+const moonDir = (aspect: number, out: THREE.Vector3) => (aspect >= 1 ? out.set(-0.17, 0.235, -1) : out.set(-0.23, 0.12, -1)).normalize();
 
 // ── the names, woven through each piece ─────────────────────────────────────
 const alt = (front: number, back: number, base = 0) => (i: number) => base + (i % 2 === 0 ? -front : back);
@@ -382,6 +427,21 @@ function mixGrade(a: Grade, b: Grade, t: number, g: Record<string, THREE.Color |
   (g.highlights as THREE.Vector3).fromArray(a.highlights).lerp(new THREE.Vector3().fromArray(b.highlights), t);
 }
 
+/** A poker chip's face and edge: its colour, with the white inlays round the rim. */
+function chipTexture(colour: string) {
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 64;
+  const x = c.getContext("2d")!;
+  x.fillStyle = colour;
+  x.fillRect(0, 0, 256, 64);
+  x.fillStyle = "rgba(255,255,255,0.92)";
+  for (let i = 0; i < 8; i++) x.fillRect(i * 32 + 6, 0, 14, 64);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 function Director({ isLite }: { isLite: boolean }) {
   const { camera, scene, gl, invalidate, size } = useThree();
   const size_ = size;
@@ -404,7 +464,12 @@ function Director({ isLite }: { isLite: boolean }) {
   /** The landing: the card's halo, its sheen, its shadow on the floor, moonlight, leaves by the lens. */
   const landing = useMemo(() => makeLanding(isLite), [isLite]);
   useEffect(() => () => landing.dispose(), [landing]);
-  const katana = useMemo(() => makeKatana(), []);
+  const katana = useMemo(() => {
+    const kt = makeKatana();
+    // The blade throws its shadow on the floor as it flies low.
+    kt.group.traverse((o) => ((o as THREE.Mesh).isMesh ? (o.castShadow = true) : null));
+    return kt;
+  }, []);
   const trail = useMemo(() => makeTrail(isLite ? 40 : 56), [isLite]);
   // ── R: the grove, drifting leaves, the moon, the last name, the embers ──
   const grove = useMemo(() => {
@@ -425,11 +490,6 @@ function Director({ isLite }: { isLite: boolean }) {
     return makeGrove({ lite: isLite, clearings, fromU: 0.016, cuts });
   }, [isLite]);
   const leafFall = useMemo(() => makeLeafFall(isLite), [isLite]);
-  const moon = useMemo(() => {
-    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: new THREE.Color(1.15, 1.25, 1.5), fog: false, depthWrite: false, transparent: true, toneMapped: false }));
-    sp.renderOrder = -1;
-    return sp;
-  }, [glow]);
   const finale = useMemo(() => {
     const dustN = DUST(isLite);
     const C = STATIONS[N - 1];
@@ -778,6 +838,25 @@ function Director({ isLite }: { isLite: boolean }) {
         if (o.name) names.set(o.name, [...(names.get(o.name) ?? []), o]);
       });
       const lightBase = piece.lights.map((l) => l.intensity);
+      // Phase 3: everything solid casts and takes shadows; the pieces that
+      // fall get bodies (each cut region, with its weight and its throw).
+      enableShadows(split.root);
+      // Unlit trim bright enough to bloom (PennSori's LED strip) streaks into
+      // laser lines once cut and thrown: held just under the bloom threshold.
+      split.root.traverse((o) => {
+        const mm = (o as THREE.Mesh).material as THREE.MeshBasicMaterial | undefined;
+        if (!mm || !mm.isMeshBasicMaterial || mm.transparent || !(o as THREE.Mesh).isMesh) return;
+        if ((o as THREE.Mesh).geometry.type !== "TorusGeometry") return;
+        const mx = Math.max(mm.color.r, mm.color.g, mm.color.b);
+        if (mx > 0.85) mm.color.multiplyScalar(0.85 / mx);
+      });
+      if (piece.loose) enableShadows(piece.loose);
+      const power = DEBRIS[kindOf(k)];
+      const B = beatsOf(rolls.length);
+      const debris: DebrisBody[] | null = power ? makeDebris(src, split.regionOf, split.regions, normals, t.clone().normalize(), k + 1, power) : null;
+      // p at this stop's flash: the debris clock starts there.
+      const [sa, sb] = span(k);
+      const flashP = sa + (sb - sa) * (PART.travel + (PART.cut - PART.travel) * B.flash);
       return {
         piece,
         split,
@@ -789,9 +868,15 @@ function Director({ isLite }: { isLite: boolean }) {
         rolls,
         normals,
         inPlane,
-        B: beatsOf(rolls.length),
+        B,
         /** How far each region has moved, this frame (for the embers). */
         offsets: split.regions.map(() => new THREE.Vector3()),
+        /** Each region's whole placement this frame (moved and turned), for the embers. */
+        mats: split.regions.map(() => new THREE.Matrix4()),
+        debris,
+        flashT: secondsAt(flashP),
+        /** Seconds since its flash, this frame (−1 before). */
+        tau: -1,
         find: (name: string) => names.get(name) ?? [],
         U,
         samples,
@@ -805,6 +890,100 @@ function Director({ isLite }: { isLite: boolean }) {
       };
     });
   }, [glow, isLite]);
+
+  // ── Phase 3: the chapter's light, and the things only one chapter has ────
+  const extras = useMemo(() => {
+    const at = (kind: Kind) => STOPS.findIndex((x) => x.kind === kind);
+    const local = (k: number, x: number, y: number, z: number) => new THREE.Vector3(x, y, z).applyMatrix4(stage[k].piece.group.matrixWorld);
+    const keyL = makeKey(isLite);
+    const puffs = makePuffs(8, glow);
+    const blobs = makeBlobs(64);
+    // PennSori: the stage spot as a volume you can see, the song in rings, petals and notes.
+    const MIC = at("mic");
+    const micTop = local(MIC, 0, 4.5, 0.4);
+    const stageBeam = makeBeam(new THREE.Color("#ffcfbf"), micTop.y - GROUND_Y, 0.09, 1.8);
+    stageBeam.group.position.copy(micTop);
+    const notes = makeNotes(STATIONS[MIC], isLite ? 44 : 96);
+    const rings = makeSoundRings(4);
+    // Poker: the lamp's cone down onto the felt; the chips the cut sends flying.
+    const TAB = at("table");
+    const tp = stage[TAB].piece;
+    const topY = tp.anchors[0] ? tp.anchors[0].y - 0.2 : -0.5;
+    const lampTop = local(TAB, 0, 2.44, 0);
+    const lampBeam = makeBeam(new THREE.Color("#ffdcae"), 2.44 - topY - 0.03, 0.4, 1.3);
+    lampBeam.group.position.copy(lampTop);
+    const CHIPS = isLite ? 24 : 44;
+    const chipCols = ["#b8202f", "#1f47a8", "#16161a", "#e9e3d4"];
+    const chipGeo = new THREE.CylinderGeometry(0.072, 0.072, 0.026, 28);
+    const chipTex = chipCols.map((c) => chipTexture(c));
+    const chipMeshes = chipCols.map((_, ci) => {
+      const m = new THREE.InstancedMesh(chipGeo, new THREE.MeshStandardMaterial({ map: chipTex[ci], roughness: 0.42, metalness: 0.05 }), Math.ceil(CHIPS / 4));
+      m.castShadow = m.receiveShadow = true;
+      m.frustumCulled = false;
+      m.count = 0;
+      return m;
+    });
+    const chipHull: THREE.Vector3[] = [];
+    for (let i = 0; i < 8; i++) for (const y of [-0.013, 0.013]) chipHull.push(new THREE.Vector3(Math.cos((i / 8) * Math.PI * 2) * 0.072, y, Math.sin((i / 8) * Math.PI * 2) * 0.072));
+    const TT = stage[TAB].T;
+    const chipBodies = Array.from({ length: CHIPS }, (_, i) => {
+      const h = (x: number) => hash(i * 7.31 + x);
+      const a0 = h(1) * Math.PI * 2;
+      const r0 = 0.15 + 0.6 * Math.sqrt(h(2));
+      const c = local(TAB, Math.cos(a0) * r0, topY + 0.05 + (i % 6) * 0.027, Math.sin(a0) * r0);
+      // Outward from the table's middle, off the blade, and up: clear of the felt before they fall.
+      const out = c.clone().sub(STATIONS[TAB]).setY(0).normalize();
+      const v0 = out.multiplyScalar(2.4 + 1.8 * h(3)).addScaledVector(TT, 0.4 + 1.2 * h(4)).addScaledVector(UP, 1.6 + 1.6 * h(5));
+      const axis = new THREE.Vector3(h(6) - 0.5, h(7) - 0.5, h(8) - 0.5);
+      return smallBody(c, chipHull, v0, axis, (h(9) - 0.5) * 34, 0.36);
+    });
+    // Dunking: a court painted on the forest floor round the hoop, and a shot traced in light.
+    const HOOP = at("hoop");
+    const rim = local(HOOP, 0, -0.38, -0.05);
+    const HT = stage[HOOP].T;
+    GROUND_FX.uCourt.value.set(rim.x, rim.z, Math.atan2(-HT.x, -HT.z), 0.85);
+    const release = local(HOOP, -2.4, GROUND_Y - STATIONS[HOOP].y + 2.1, -5.8);
+    const shot = makeShotArc(release, rim, colours[HOOP][1]);
+    // Amazon: a route of light through the bamboo, toward the stack.
+    const route = makeRoute(STATION_U[AMZ] - du(64), STATION_U[AMZ] - du(1.5), colours[AMZ][0]);
+    // Contact: fireflies, and the moon.
+    const flies = makeFireflies(STATIONS[LAST], isLite ? 44 : 90, glow);
+    const cloud = smokeTexture();
+    const moon3 = makeMoon(glow, cloud);
+    const group = new THREE.Group();
+    group.add(keyL.light, keyL.light.target, keyL.rim, keyL.rim.target, puffs.points, blobs.mesh, stageBeam.group, notes.points, rings.group, lampBeam.group, shot.mesh, route.mesh, flies.points, moon3.group, ...chipMeshes);
+    return {
+      group,
+      keyL,
+      puffs,
+      blobs,
+      MIC,
+      stageBeam,
+      notes,
+      rings,
+      TAB,
+      lampBeam,
+      chipMeshes,
+      chipBodies,
+      HOOP,
+      shot,
+      route,
+      flies,
+      moon3,
+      dispose() {
+        [puffs, blobs, stageBeam, notes, rings, lampBeam, shot, route, flies, moon3].forEach((x) => x.dispose());
+        chipGeo.dispose();
+        chipTex.forEach((t) => t.dispose());
+        chipMeshes.forEach((m) => (m.material as THREE.Material).dispose());
+        cloud.dispose();
+        keyL.light.dispose();
+        keyL.rim.dispose();
+        GROUND_FX.uCourt.value.set(0, 0, 0, 0);
+        GROUND_FX.uCrack.value.set(0, 0, 0, 0);
+      },
+    };
+  }, [stage, glow, isLite]);
+  useEffect(() => () => extras.dispose(), [extras]);
 
   // Everything built for the journey is freed when the scene goes: the cut
   // copies and their cloned materials, every name, the opening card's pieces.
@@ -826,9 +1005,12 @@ function Director({ isLite }: { isLite: boolean }) {
   useEffect(() => {
     gl.localClippingEnabled = true;
     const pm = new THREE.PMREMGenerator(gl);
-    const env = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+    // The night the steel reflects: deep sky, a warm horizon, the moon.
+    const night = nightEnvScene();
+    const env = pm.fromScene(night.scene, 0.03).texture;
+    night.dispose();
     scene.environment = env;
-    scene.environmentIntensity = 0.3;
+    scene.environmentIntensity = 0.62;
     scene.fog = new THREE.FogExp2("#0b0a09", 0.04);
     scene.background = new THREE.Color("#0b0a09");
     // Every shader the journey will need, compiled now (with the fog, the
@@ -849,12 +1031,27 @@ function Director({ isLite }: { isLite: boolean }) {
       // or the programs won't be the ones the frames ask for.
       const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType });
       const prev = gl.getRenderTarget();
+      // The shadow pass's programs too: one warm render with the key's shadow
+      // camera opened over the whole path, so every caster is drawn into it.
+      const K = extras.keyL.light;
+      const sc = K.shadow.camera as THREE.OrthographicCamera;
+      const keep = [sc.left, sc.right, sc.top, sc.bottom, sc.far];
       try {
         gl.setRenderTarget(rt);
         gl.compile(scene, camera);
+        sc.left = sc.bottom = -170;
+        sc.right = sc.top = 170;
+        sc.far = 400;
+        sc.updateProjectionMatrix();
+        K.target.position.set(0, GROUND_Y, -125);
+        K.position.set(40, 120, -60);
+        K.target.updateMatrixWorld();
+        gl.render(scene, camera);
       } catch {
         /* compiling lazily, as before, is the fallback */
       }
+      [sc.left, sc.right, sc.top, sc.bottom, sc.far] = keep;
+      sc.updateProjectionMatrix();
       gl.setRenderTarget(prev);
       rt.dispose();
       hidden.forEach((o) => (o.visible = false));
@@ -868,7 +1065,7 @@ function Director({ isLite }: { isLite: boolean }) {
       [ground, mist, ridges, shafts, embers, motes, theCard, katana, trail].forEach((x) => x.dispose());
       glow.dispose();
     };
-  }, [gl, scene, camera, invalidate, ground, mist, ridges, shafts, embers, motes, theCard, katana, trail, glow]);
+  }, [gl, scene, camera, invalidate, ground, mist, ridges, shafts, embers, motes, theCard, katana, trail, glow, extras]);
 
   const hemi = useRef<THREE.HemisphereLight>(null);
   const key = useRef<THREE.DirectionalLight>(null);
@@ -968,6 +1165,13 @@ function Director({ isLite }: { isLite: boolean }) {
       /** The card's lean toward the pointer (a spring), and its floating transform. */
       tilt: { x: 0, y: 0, vx: 0, vy: 0 },
       cardM: new THREE.Matrix4(),
+      /** Phase 3: the lens's jolt as heavy debris lands; the chapter light's working values. */
+      land: 0,
+      kd: new THREE.Vector3(),
+      kd2: new THREE.Vector3(),
+      kc: new THREE.Vector3(),
+      kr: new THREE.Vector3(),
+      fr: 2.4,
     }),
     []
   );
@@ -1038,7 +1242,7 @@ function Director({ isLite }: { isLite: boolean }) {
       const a = clamp01((D - e) / (1 - e));
       if (j < N - 1) {
         const st = stage[j];
-        if (!holds[j].placed) q.add(st.offsets[st.region[i]]);
+        if (!holds[j].placed) q.applyMatrix4(st.mats[st.region[i]]);
         q.addScaledVector(st.T, a * a * 2.6 * (0.5 + h1));
         q.addScaledVector(st.Z, a * (h4 - 0.5) * 1.6);
       }
@@ -1105,7 +1309,7 @@ function Director({ isLite }: { isLite: boolean }) {
         if (k < N - 1 && i % 3 === 0 && cs > Bk.flash) {
           const t = seg(cs, Bk.flash, 1);
           const st = stage[k];
-          v.fromArray(st.samples, i * 3).add(st.offsets[st.region[i]]);
+          v.fromArray(st.samples, i * 3).applyMatrix4(st.mats[st.region[i]]);
           v.x += dirs[i * 3] * outCubic(t) * (0.8 + 2.2 * h1);
           v.y += dirs[i * 3 + 1] * outCubic(t) * (0.8 + 2.2 * h1) - 1.2 * t * t;
           v.z += dirs[i * 3 + 2] * outCubic(t) * (0.8 + 2.2 * h1);
@@ -1122,7 +1326,7 @@ function Director({ isLite }: { isLite: boolean }) {
         if (F < 1 && ti < 1 && H.placed) {
           // From where it was on the cut piece…
           v.fromArray(targetOf(k), i * 3);
-          if (k < N - 1) v.add(stage[k].offsets[stage[k].region[i]]);
+          if (k < N - 1) v.applyMatrix4(stage[k].mats[stage[k].region[i]]);
           // …to its place on the whole word.
           tg.fromArray(H.samples, i * 3);
           v.lerp(tg, ti).addScaledVector(UP, Math.sin(Math.PI * ti) * 0.45 * (0.5 + h2));
@@ -1140,7 +1344,7 @@ function Director({ isLite }: { isLite: boolean }) {
           const tt = am.t > 0 ? seg(am.t, 0.26, 0.78) : 0;
           if (tt > 0 && tt < 1) {
             const st = stage[k];
-            v.fromArray(st.samples, i * 3).add(st.offsets[st.region[i]]);
+            v.fromArray(st.samples, i * 3).applyMatrix4(st.mats[st.region[i]]);
             v.x += dirs[i * 3] * outCubic(tt) * (0.6 + 1.9 * h1);
             v.y += dirs[i * 3 + 1] * outCubic(tt) * (0.6 + 1.9 * h1) + 0.6 * tt - 1.1 * tt * tt;
             v.z += dirs[i * 3 + 2] * outCubic(tt) * (0.6 + 1.9 * h1);
@@ -1418,10 +1622,12 @@ function Director({ isLite }: { isLite: boolean }) {
     // in and through the strike, and sweeps on past at the flash.
     {
       const C = COMPILE;
-      C.uCmpOn.value = k >= PROJ - 1 && k <= PROJ ? 1 : 0;
+      C.uCmpOn.value = k >= PROJ - 1 && k <= PROJ + 1 ? 1 : 0;
       C.uCmpTime.value = s.vt;
       const along = (u - STATION_U[PROJ]) * LENGTH;
       const LEAD = 11;
+      /** At the hold the front rests past the stack, so the render is still visibly arriving behind it. */
+      const CMP_REST = 8.5;
       let front = -60;
       if (k === PROJ) {
         // It leads the blade by a few strides, so the chase camera sees the
@@ -1429,8 +1635,12 @@ function Director({ isLite }: { isLite: boolean }) {
         if (w.phase === "travel") front = along + LEAD;
         else if (w.phase === "cut") {
           const runIn = -APPROACH + LEAD + (PASS + 3 + APPROACH) * smooth(seg(cs, 0, B.dash));
-          front = cs < B.flash ? runIn : runIn + (34 - runIn) * smooth(seg(cs, B.flash, B.after));
-        } else front = 34;
+          front = cs < B.flash ? runIn : runIn + (CMP_REST - runIn) * smooth(seg(cs, B.flash, B.after));
+        } else front = CMP_REST + 0.8 * Math.sin(time * 0.35);
+      } else if (k === PROJ + 1) {
+        // While it holds, the far grove beyond the stack is still rendering in;
+        // leaving, the front runs on and the whole world completes.
+        front = w.phase === "travel" ? CMP_REST + (40 - CMP_REST) * smooth(seg(w.s, 0, 0.35)) : 40;
       }
       C.uCmpFront.value = front;
     }
@@ -1656,7 +1866,7 @@ function Director({ isLite }: { isLite: boolean }) {
         const hold = j === k ? w.s : 1;
         // Projects: the render completes, and the parted stack closes back into one card.
         const closed = BUILD[j] === "own" ? 1 - smooth(seg(hold, 0.02, 0.2)) : 1;
-        for (let jj = 0; jj < m; jj++) opens[jj] = (0.3 + 0.4 * outQ(hold) + breathe) * closed;
+        for (let jj = 0; jj < m; jj++) opens[jj] = st.debris ? (jj < m - 1 ? 0.07 : 0) : (0.3 + 0.4 * outQ(hold) + breathe) * closed;
         hot = 2.4 * (1 - 0.6 * smooth(hold));
         spark = u > U ? clamp01((u - U) / du(PASS * 1.5)) : 0;
       } else if (j === k && isCut) {
@@ -1665,18 +1875,55 @@ function Director({ isLite }: { isLite: boolean }) {
           const [a0, b0] = slashWindow(Bj, jj);
           const end = a0 + (b0 - a0) * (jj < m - 1 ? 0.55 : 1);
           const pre = jj < m - 1 ? 0.07 * smooth(seg(cs, end, end + 0.04)) : 0;
-          const post = cs < Bj.flash ? 0 : 0.3 * smooth(seg(cs, Bj.flash, Bj.after));
-          opens[jj] = pre + post + breathe * seg(cs, Bj.flash, Bj.after);
+          const post = cs < Bj.flash || st.debris ? 0 : 0.3 * smooth(seg(cs, Bj.flash, Bj.after));
+          opens[jj] = pre + post + (st.debris ? 0 : breathe * seg(cs, Bj.flash, Bj.after));
           if (cs > end) hot = Math.max(hot, 1.4);
         }
         if (cs >= Bj.flash) hot = 2.4 * smooth(seg(cs, Bj.flash, Bj.flash + 0.04));
         spark = cs < Bj.flash ? 0 : (2 / 3) * seg(cs, Bj.flash, 1);
       }
+      // The pieces that fall: seconds since the flash, held a beat on the
+      // impact (the hit-stop), then gravity. A pure function of p.
+      let tau = -1;
+      if (st.debris) {
+        if (j < k) tau = 9;
+        else if (j === k && (w.phase === "hold" || (isCut && cs >= Bj.flash))) tau = THREE.MathUtils.clamp(secondsAt(p) - st.flashT, 0, 9);
+      }
+      st.tau = tau;
+      const te = tau < 0 ? -1 : Math.max(0, tau - HIT_STOP);
+      // Dunking: the shot rattles the rim before the blade comes.
+      const wob = j === k && kindOf(j) === "hoop" ? rimShake(w) : 0;
+      const rims = kindOf(j) === "hoop" ? st.find("rim") : null;
       st.split.regions.forEach((rg, r) => {
         const o = st.offsets[r].set(0, 0, 0);
         for (let jj = 0; jj < m; jj++) o.addScaledVector(st.normals[jj], rg.signs[jj] * opens[jj]);
-        st.split.place(r, s.om.makeTranslation(o.x, o.y, o.z));
+        const M = st.mats[r];
+        if (st.debris && te >= 0) {
+          const b = st.debris[r];
+          const ds = debrisAt(b, te);
+          // About its own centre: T(c + o + p) R T(-c).
+          M.makeRotationFromQuaternion(ds.q);
+          s.dv.copy(b.c).applyQuaternion(ds.q);
+          M.setPosition(b.c.x + o.x + ds.p.x - s.dv.x, b.c.y + o.y + ds.p.y - s.dv.y, b.c.z + o.z + ds.p.z - s.dv.z);
+          o.add(ds.p);
+        } else M.makeTranslation(o.x, o.y, o.z);
+        if (wob && !rims?.length) {
+          // No rim of its own to shake: the whole hoop nods on its pole.
+          s.dw.crossVectors(UP, st.T).normalize();
+          s.om.makeRotationAxis(s.dw, wob);
+          s.dv.copy(STATIONS[j]).addScaledVector(st.T, 1.5);
+          s.oM.makeTranslation(-s.dv.x, -s.dv.y, -s.dv.z).premultiply(s.om);
+          s.om.makeTranslation(s.dv.x, s.dv.y, s.dv.z);
+          s.oM.premultiply(s.om);
+          M.premultiply(s.oM);
+        }
+        st.split.place(r, M);
       });
+      if (rims && rims.length)
+        rims.forEach((o) => {
+          o.userData.rx ??= o.rotation.x;
+          o.rotation.x = (o.userData.rx as number) + wob * 3;
+        });
       st.split.glow(hot);
       st.spark.set(spark);
       st.piece.tick?.(time, st.find);
@@ -1775,6 +2022,124 @@ function Director({ isLite }: { isLite: boolean }) {
         o.rotation.y = Math.sin(time * 0.45 + j) * 0.025;
       });
     });
+    // ── Phase 3: weight, light, and each chapter's own world ─────────────
+    s.land = 0;
+    {
+      const X = extras;
+      // Dust where each piece of this stop lands, contact shadows under all of them,
+      // and a jolt in the lens when a heavy one hits.
+      X.blobs.begin();
+      let puffed = false;
+      stage.forEach((st, j) => {
+        if (!st.debris || j < k - 1 || j > k + 1) return;
+        const te = st.tau < 0 ? -1 : Math.max(0, st.tau - HIT_STOP);
+        st.debris.forEach((b, r) => {
+          const ds = b.st;
+          const cy = b.c.y + (te >= 0 ? ds.p.y : 0);
+          const cx = b.c.x + (te >= 0 ? ds.p.x : 0);
+          const cz = b.c.z + (te >= 0 ? ds.p.z : 0);
+          const flying = te > 0 && !b.grounded;
+          const lo = flying ? Math.max(0, cy - GROUND_Y - Math.min(b.ext.y, Math.max(b.ext.x, b.ext.z))) : Math.max(0, b.c.y - b.ext.y - GROUND_Y);
+          const near = 1 - smooth(clamp01(lo / 1.8));
+          const wide = flying ? Math.max(b.ext.x, b.ext.z) * 2.4 : 0;
+          if (b.hull.length) X.blobs.add(cx, cz, (flying ? wide : b.ext.x * 2.3) * (1 + 0.35 * lo), (flying ? wide : b.ext.z * 2.3) * (1 + 0.35 * lo), 0, (flying ? 0.55 : 0.42) * near);
+          if (j !== k || r >= 8) return;
+          if (te >= 0 && ds.contact >= 0 && te >= ds.contact) {
+            const age = te - ds.contact;
+            X.puffs.set(r, ds.at, age);
+            puffed = true;
+            const heft = THREE.MathUtils.clamp((b.ext.x + b.ext.y + b.ext.z) / 1.4, 0.3, 1.6);
+            if (age < 0.4) s.land = Math.max(s.land, Math.min(0.16, 0.022 * ds.impact * heft) * Math.exp(-age * 13));
+          } else X.puffs.set(r, ds.at, -1);
+        });
+      });
+      X.blobs.end();
+      if (!puffed) X.puffs.clear();
+      X.puffs.commit(s.dc.set("#8b8172").lerp(colours[Math.max(0, k)][0], 0.12));
+      X.puffs.points.visible = puffed;
+
+      // Poker: the chips the cut throws, scattering across the floor.
+      {
+        const st = stage[X.TAB];
+        const near = X.TAB >= k - 1 && X.TAB <= k + 1;
+        const te = near && st.tau >= 0 ? Math.max(0, st.tau - HIT_STOP) : -1;
+        const per = X.chipMeshes[0].instanceMatrix.count;
+        X.chipMeshes.forEach((m) => (m.count = 0));
+        if (te > 0)
+          X.chipBodies.forEach((b, i) => {
+            const ds = debrisAt(b, te);
+            const m = X.chipMeshes[i % 4];
+            const n = m.count;
+            if (n >= per) return;
+            s.oM.compose(s.dv.copy(b.c).add(ds.p), ds.q, s.dw.set(1, 1, 1));
+            m.setMatrixAt(n, s.oM);
+            m.count = n + 1;
+          });
+        X.chipMeshes.forEach((m) => {
+          m.visible = m.count > 0;
+          m.instanceMatrix.needsUpdate = true;
+        });
+      }
+
+      /** How present stop i's own world is now: in late on the flight there, out early on the next. */
+      const around = (i: number, from = 0.55) => (k === i ? (w.phase === "travel" ? smooth(seg(w.s, from, 1)) : 1) : k === i + 1 && w.phase === "travel" ? 1 - smooth(seg(w.s, 0, 0.35)) : 0);
+      const flashOf = (i: number) => (k === i && isCut ? (cs >= B.flash ? Math.exp(-(cs - B.flash) * 9) : 0) : 0);
+
+      // PennSori: the spot as a volume, the song pushing the stalks in rings, petals and notes.
+      {
+        const a = around(X.MIC);
+        X.stageBeam.set(time, a * (1 + 1.4 * flashOf(X.MIC)));
+        stage[X.MIC].find("beam").forEach((o) => (o.visible = false));
+        const beat = 0.55 + 0.45 * Math.pow(Math.sin(time * 1.9), 2);
+        const ring = a * (k === X.MIC && w.phase === "hold" ? beat : 0.35) + 1.6 * flashOf(X.MIC);
+        const S = STATIONS[X.MIC];
+        grove.setRing(S.x, S.z, time, ring);
+        X.rings.set(S, time, ring, s.dd.copy(colours[X.MIC][0]).lerp(colours[X.MIC][1], 0.4));
+        X.notes.set(time, a * (k === X.MIC && w.phase === "hold" ? 1 : 0.4));
+      }
+      // Poker: the lamp's cone over the felt.
+      X.lampBeam.set(time, around(X.TAB) * 0.85);
+      // Dunking: the shot traced in light late in the flight in; it drops through, the rim rattles,
+      // then the blade. It lingers faintly, a memory over the wreck.
+      {
+        let draw = 0;
+        let amt = 1;
+        if (k === X.HOOP) {
+          if (w.phase === "travel") draw = smooth(seg(w.s, SHOT[0], SHOT[1]));
+          else {
+            draw = 1;
+            amt = w.phase === "cut" ? 1 - 0.75 * smooth(seg(cs, B.flash, B.after)) : 0.25;
+          }
+        } else if (k === X.HOOP + 1 && w.phase === "travel") {
+          draw = 1;
+          amt = 0.25 * (1 - seg(w.s, 0, 0.3));
+        }
+        X.shot.set(draw, time, amt);
+      }
+      // Amazon: the route of light through the bamboo, toward the stack.
+      {
+        let a = 0;
+        if (k === AMZ) a = w.phase === "travel" ? smooth(seg(w.s, 0.05, 0.4)) : w.phase === "cut" ? 1 - 0.7 * smooth(seg(cs, 0, B.flash)) : 0.3;
+        else if (k === AMZ + 1 && w.phase === "travel") a = 0.3 * (1 - seg(w.s, 0, 0.3));
+        X.route.set(time, a);
+      }
+      // Contact: fireflies, and the ground cracking open from where the sword stands.
+      X.flies.set(time, around(LAST, 0.4));
+      {
+        let rad = 0;
+        let heat = 0;
+        if (k === LAST && w.phase === "cut" && cs >= B.dash) {
+          const t = seg(cs, B.dash, B.dash + 0.32);
+          rad = 3.8 * outCubic(t);
+          heat = 0.5 + 1.8 * Math.exp(-(cs - B.dash) * 7);
+        } else if (k === LAST && w.phase === "hold") {
+          rad = 3.8 + 0.4 * smooth(w.s);
+          heat = 0.5 + 0.16 * Math.sin(time * 1.3);
+        }
+        GROUND_FX.uCrack.value.set(PLANT.x, PLANT.z, rad, heat);
+      }
+    }
+
     {
       const F = finale.U;
       F.uTime.value = time;
@@ -1907,6 +2272,8 @@ function Director({ isLite }: { isLite: boolean }) {
       }
     }
 
+    // Heavy debris landing jolts the lens.
+    shake = Math.max(shake, s.land);
     // Never quite still: a weighty, handheld drift.
     s.cam.x += Math.sin(time * 0.47) * 0.05 + Math.sin(time * 1.21) * 0.008;
     s.cam.y += Math.sin(time * 0.39 + 1.3) * 0.04;
@@ -1946,8 +2313,12 @@ function Director({ isLite }: { isLite: boolean }) {
     grove.setCuts(u, du);
     camera.getWorldDirection(s.v);
     leafFall.set(time, s.c.copy(camera.position).addScaledVector(s.v, 5), (scene.fog as THREE.FogExp2).color, s.cb.set("#5f7f4a").lerp(colours[Math.max(0, k)][0], 0.12));
-    moon.position.copy(camera.position).add(s.v.set(-0.42, 0.42, -1).normalize().multiplyScalar(70));
-    moon.scale.setScalar(16);
+    // The moon, at infinity; whole and framed at the finale, cloud drifting across it.
+    // Only where the sky opens: the finale's clearing (in the grove it would hang over the pieces).
+    const moonAmt = k === LAST ? (w.phase === "travel" ? smooth(seg(w.s, 0.3, 0.8)) : 1) : 0;
+    extras.moon3.set(camera.position, moonDir(size.width / Math.max(1, size.height), s.v), 3.3, time, 1, moonAmt);
+    // On the landing, no leaf crosses the portrait.
+    leafFall.avoid(s.v.set(0, 0, 0), k < 0 ? 1 - smooth(seg(os, 0.12, 0.3)) : 0);
 
     // The card leans a little toward the pointer: a spring, so it settles rather than snaps.
     {
@@ -2012,6 +2383,67 @@ function Director({ isLite }: { isLite: boolean }) {
       key.current.position.copy(s.cam).add(s.v.set(-5, 7, 2));
       key.current.target.position.copy(s.look);
       key.current.target.updateMatrixWorld();
+    }
+    // The chapter's key (it casts the shadows) and its rim, blended across the
+    // flight like the grade. The key is set in the world, not on the camera,
+    // so shadows hold still; the rim stays behind whatever the lens looks at.
+    {
+      const KL = extras.keyL;
+      const ia = k <= 0 ? -1 : k - 1;
+      const ib = k < 0 ? -1 : k;
+      const lightDir = (i: number, out: THREE.Vector3) => {
+        if (i === LAST) {
+          // From the moon's side of the sky, but high enough that its glare on
+          // the wet floor falls below the frame, not across the planted sword.
+          moonDir(size.width / Math.max(1, size.height), out).setY(0).normalize();
+          return out.multiplyScalar(Math.cos(0.68)).addScaledVector(UP, Math.sin(0.68)).normalize();
+        }
+        const L = i < 0 ? LIT_OPEN : LIT[i];
+        const sd = i < 0 ? 1 : STOPS[i].side;
+        const T = i < 0 ? s.v.set(0, 0, -1) : stage[i].T;
+        out.copy(T).negate().setY(0).normalize().applyAxisAngle(UP, sd * (0.75 + L.az));
+        return out.multiplyScalar(Math.cos(L.el)).addScaledVector(UP, Math.sin(L.el)).normalize();
+      };
+      lightDir(ia, s.kd);
+      lightDir(ib, s.kd2);
+      s.kd.lerp(s.kd2, gt).normalize();
+      const La = ia < 0 ? LIT_OPEN : LIT[ia];
+      const Lb = ib < 0 ? LIT_OPEN : LIT[ib];
+      const ca = ia < 0 ? litOpenCol : litCol[ia];
+      const cb = ib < 0 ? litOpenCol : litCol[ib];
+      KL.light.color.copy(ca[0]).lerp(cb[0], gt);
+      KL.rim.color.copy(ca[1]).lerp(cb[1], gt);
+      // A flare of the key on the impact, as if the cut threw light.
+      KL.light.intensity = (La.ki + (Lb.ki - La.ki) * gt) * (1 + 0.5 * impact);
+      KL.rim.intensity = La.ri + (Lb.ri - La.ri) * gt;
+      // What the shadows cover: the card's floor; on the flight, round the blade;
+      // at a stop, the piece and where its pieces fall.
+      let R = 8;
+      if (k < 0) s.kc.set(0, GROUND_Y, -2.5);
+      else {
+        const Rk = k < N - 1 ? FRAME[k].d * 0.55 + 3.6 : 8.5;
+        s.v.copy(STATIONS[k]);
+        if (w.phase === "travel") {
+          s.kc.copy(s.tip);
+          if (k > 0) s.kc.lerpVectors(STATIONS[k - 1], s.tip, inOut(seg(w.s, 0, 0.38)));
+          const e = smooth(seg(w.s, 0.55, 1));
+          s.kc.lerp(s.v, e);
+          R = 8 + (Rk - 8) * e;
+        } else {
+          s.kc.copy(s.v);
+          R = Rk;
+        }
+      }
+      // Behind what the lens looks at, up a little.
+      s.kr.copy(camera.position).sub(s.look).setY(0).normalize().negate().addScaledVector(UP, 0.7).normalize();
+      KL.aim(s.kc, s.kd, s.kr, R);
+    }
+    // Depth of field, per chapter: Poker's is lighter.
+    {
+      const ia = k <= 0 ? 0 : k - 1;
+      const ib = k < 0 ? 0 : k;
+      s.fr = FOCUS_RANGE[ia] + (FOCUS_RANGE[ib] - FOCUS_RANGE[ia]) * gt;
+      if (dof.current) dof.current.bokehScale = BOKEH[ia] + (BOKEH[ib] - BOKEH[ia]) * gt;
     }
 
     // Focus: the card, the blade, then the piece.
@@ -2093,7 +2525,7 @@ function Director({ isLite }: { isLite: boolean }) {
           const wgt = form * (1 - dis);
           s.focus.lerp(s.tc.copy(H.holder.position).lerp(at, 0.5), wgt);
           dof.current.target?.copy(s.focus);
-          dof.current.cocMaterial.focusRange = 2.4 + (dAt - D) * 1.1 * wgt;
+          dof.current.cocMaterial.focusRange = s.fr + (dAt - D) * 1.1 * wgt;
           focusSet = true;
         }
         // Amazon's summer, under its name: it rolls over to the next year between checkpoints.
@@ -2117,7 +2549,7 @@ function Director({ isLite }: { isLite: boolean }) {
           });
         }
       });
-      if (!focusSet && dof.current) dof.current.cocMaterial.focusRange = 2.4;
+      if (!focusSet && dof.current) dof.current.cocMaterial.focusRange = s.fr;
     }
 
     // ── the overlays ──────────────────────────────────────────────────────
@@ -2343,7 +2775,9 @@ function Director({ isLite }: { isLite: boolean }) {
           dm.position.copy(s.c).addScaledVector(s.v, dd);
           dm.position.y = Math.max(GROUND_Y + 0.08, dm.position.y - 1.6 * t * t * size);
           dm.rotation.set(t * 9 + i, t * 7 + i * 2, 0);
-          dm.scale.setScalar((0.06 + 0.1 * hash(i + 9.9)) * size * (1 - 0.5 * t));
+          // They clear away before the hold settles (and between Amazon's summers), not all at once.
+          const clear = holding ? 1 - smooth(seg(w.s, 0.22 + 0.1 * hash(i + 3.7), 0.4)) : 1;
+          dm.scale.setScalar(Math.max(0.0001, (0.06 + 0.1 * hash(i + 9.9)) * size * (1 - 0.5 * t) * clear));
           dm.updateMatrix();
           fx.shardFill.setMatrixAt(i, dm.matrix);
           dm.scale.multiplyScalar(1.12);
@@ -2457,7 +2891,8 @@ function Director({ isLite }: { isLite: boolean }) {
   return (
     <>
       <hemisphereLight ref={hemi} args={["#3a332a", "#0a0908", 0.5]} />
-      <directionalLight ref={key} intensity={1.4} position={[-4, 6, 6]} />
+      {/* A soft fill from over the lens's shoulder; the chapter's key (extras) casts the shadows. */}
+      <directionalLight ref={key} intensity={0.75} position={[-4, 6, 6]} />
       <pointLight ref={bladeLight} intensity={5} distance={6} decay={1.6} />
       <spotLight ref={finaleLight} color="#ffd9a0" intensity={0} distance={16} angle={0.32} penumbra={0.7} decay={1.2} position={[1.2, GROUND_Y + 9, -244]} />
       <spotLight ref={cardKey} color="#ffe6c8" intensity={0} distance={14} angle={0.42} penumbra={0.9} decay={0} position={[-2.8, 3.4, 5.6]} />
@@ -2482,13 +2917,12 @@ function Director({ isLite }: { isLite: boolean }) {
       <primitive object={fx.group} />
       <primitive object={grove.group} />
       <primitive object={leafFall.mesh} />
-      <primitive object={moon} />
+      <primitive object={extras.group} />
       <primitive object={finale.root} />
       {holds.map((h, i) => (
         <primitive key={`hold${i}`} object={h.holder} />
       ))}
       <primitive object={dust.points} />
-      <directionalLight color="#9db4ff" intensity={0.55} position={[-30, 60, 40]} />
       <EffectComposer multisampling={isLite ? 0 : 4} enableNormalPass={false}>
         {/* Bloom only where light earns it: fire, the trail, embers, sparks. The card, the names and the HUD sit below the threshold. */}
         <Bloom ref={bloom} mipmapBlur luminanceThreshold={0.92} luminanceSmoothing={0.18} intensity={0.8} radius={0.74} />
@@ -2544,6 +2978,7 @@ export default function PScene() {
       dpr={isLite ? [1, 1.25] : [1, 1.6]}
       camera={{ fov: 36, near: 0.05, far: 180, position: [0, 0, 6] }}
       gl={{ antialias: false, powerPreference: "high-performance", stencil: false }}
+      shadows="percentage"
     >
       <Director isLite={isLite} />
       <Idle isLite={isLite} />

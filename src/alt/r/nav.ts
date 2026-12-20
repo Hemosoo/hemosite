@@ -95,6 +95,17 @@ function timeMap() {
   return { tOf: (p: number) => lerp(ps, ts, p), pOf: (t: number) => lerp(ts, ps, t) };
 }
 
+let _map: ReturnType<typeof timeMap> | null = null;
+/**
+ * Seconds from the start at progress p, on the nominal timeline: what the
+ * scene uses to run things in real seconds (debris falling under gravity)
+ * while staying a pure function of p.
+ */
+export function secondsAt(p: number) {
+  _map ??= timeMap();
+  return _map.tOf(p);
+}
+
 const smooth = (x: number) => x * x * (3 - 2 * x);
 /** Mostly linear, so a strike's beats keep their rhythm; soft at both ends. */
 const ease = (t: number) => t + (smooth(t) - t) * 0.4;

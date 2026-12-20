@@ -138,6 +138,85 @@ function cloudTexture(size: number, seed: number, soft = 1) {
 }
 
 // ── ground: wet stone, catching every light ────────────────────────────────
+/**
+ * The floor's chapter marks: a basketball court painted near Dunking
+ * (uCourt: centre x/z, the court's facing, how strongly it shows) and the
+ * cracks that open from where the sword plants at the finale (uCrack:
+ * centre x/z, how far they have run, how hot they glow).
+ */
+export const GROUND_FX = {
+  uCourt: { value: new THREE.Vector4(0, 0, 0, 0) },
+  uCrack: { value: new THREE.Vector4(0, 0, 0, 0) },
+};
+const GROUND_PARS = /* glsl */ `
+uniform vec4 uCourt;
+uniform vec4 uCrack;
+float gPaint = 0.0;
+float gCrack = 0.0;
+float gSdBox(vec2 p, vec2 b){ vec2 d = abs(p) - b; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0); }
+vec2 gHash2(vec2 p){ p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3))); return fract(sin(p) * 43758.5453); }
+float gVoronoiEdge(vec2 x){
+  vec2 n = floor(x); vec2 f = fract(x);
+  float d1 = 8.0; float d2 = 8.0;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 g = vec2(float(i), float(j));
+    vec2 o = gHash2(n + g);
+    float d = length(g + o - f);
+    if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) { d2 = d; }
+  }
+  return d2 - d1;
+}
+`;
+const COURT_FRAG = /* glsl */ `
+{
+  // The court.
+  if (uCourt.w > 0.001) {
+    vec2 d = vCW.xz - uCourt.xy;
+    float ca = cos(uCourt.z); float sa = sin(uCourt.z);
+    vec2 p = vec2(ca * d.x - sa * d.y, sa * d.x + ca * d.y);
+    if (length(p) < 11.0) {
+      float w = 0.045;
+      float fw = max(fwidth(p.x), fwidth(p.y)) * 1.2;
+      float dl = 1e3;
+      dl = min(dl, abs(gSdBox(p - vec2(0.0, 1.7), vec2(2.45, 2.9))));
+      dl = min(dl, abs(length(p - vec2(0.0, 4.6)) - 1.8));
+      dl = min(dl, p.y > 0.0 ? abs(length(p) - 1.25) : 1e3);
+      dl = min(dl, p.y > 0.9 ? abs(length(p) - 6.75) : 1e3);
+      dl = min(dl, (p.y < 0.9 && p.y > -1.2) ? abs(abs(p.x) - 6.6) : 1e3);
+      dl = min(dl, abs(p.x) < 7.5 ? abs(p.y + 1.2) : 1e3);
+      float wear = 0.7 + 0.3 * fract(sin(dot(floor(vCW.xz * 6.0), vec2(12.9898, 78.233))) * 43758.5453);
+      float cov = (1.0 - smoothstep(w, w + fw, dl)) * wear * uCourt.w * smoothstep(10.5, 7.5, length(p));
+      gPaint = cov;
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.57, 0.48), cov);
+    }
+  }
+  // The cracks, from where the sword stands: long fissures running out from
+  // the blade, forking as they go, finer and fainter the farther they reach.
+  if (uCrack.z > 0.001) {
+    vec2 d = vCW.xz - uCrack.xy;
+    float r = length(d);
+    if (r < uCrack.z + 0.6 && r > 0.02) {
+      float ang = atan(d.y, d.x);
+      // Polar cells stretched along the radius: their edges are mostly spokes.
+      vec2 q = vec2(ang * 3.0, log(r + 0.25) * 0.75);
+      float e1 = gVoronoiEdge(q * vec2(1.0, 1.0) + 0.5);
+      float e2 = gVoronoiEdge(q * vec2(2.3, 2.6) + 3.1);
+      float width = mix(0.09, 0.02, clamp(r / 4.5, 0.0, 1.0));
+      float c1 = 1.0 - smoothstep(0.0, width, e1);
+      float c2 = (1.0 - smoothstep(0.0, width * 0.6, e2)) * smoothstep(0.6, 2.0, r) * 0.6;
+      // The crushed ring right at the blade.
+      float crush = smoothstep(0.55, 0.1, r) * (0.5 + 0.5 * gHash2(floor(vCW.xz * 14.0)).x);
+      float front = smoothstep(uCrack.z + 0.4, uCrack.z - 0.4, r);
+      gCrack = clamp(max(max(c1, c2), crush) * front * smoothstep(uCrack.z + 0.6, uCrack.z * 0.3, r), 0.0, 1.0);
+      diffuseColor.rgb *= 1.0 - 0.8 * gCrack;
+    }
+  }
+}
+`;
+const CRACK_FRAG = /* glsl */ `
+totalEmissiveRadiance += vec3(1.0, 0.6, 0.22) * gCrack * uCrack.w * 3.0;
+`;
+
 export function makeGround(lite: boolean) {
   const group = new THREE.Group();
   const c = document.createElement("canvas");
@@ -170,12 +249,22 @@ export function makeGround(lite: boolean) {
     envMapIntensity: 1.4,
   });
   // Near the Projects station the floor is a blueprint grid until the
-  // sword's render front passes (compile.ts).
-  mat.onBeforeCompile = (sh) => injectCompile(sh, { worldPos: "(modelMatrix * vec4(transformed, 1.0)).xyz", line: worldGrid });
-  mat.customProgramCacheKey = () => "ground-compile";
+  // sword's render front passes (compile.ts). Near Dunking a court is painted
+  // on it; at the finale it cracks open from where the sword is planted.
+  mat.onBeforeCompile = (sh) => {
+    injectCompile(sh, { worldPos: "(modelMatrix * vec4(transformed, 1.0)).xyz", line: worldGrid });
+    Object.assign(sh.uniforms, GROUND_FX);
+    sh.fragmentShader = sh.fragmentShader
+      .replace("#include <common>", `#include <common>\n${GROUND_PARS}`)
+      .replace("#include <color_fragment>", `#include <color_fragment>\n${COURT_FRAG}`)
+      .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.32, gPaint);`)
+      .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>\n${CRACK_FRAG}`);
+  };
+  mat.customProgramCacheKey = () => "ground-compile-fx";
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(140, 300, lite ? 1 : 2, lite ? 1 : 2), mat);
   ground.rotation.x = -Math.PI / 2;
   ground.position.set(0, GROUND_Y, -130);
+  ground.receiveShadow = true;
   group.add(ground);
   return {
     group,
@@ -472,7 +561,7 @@ void main() {
   vec2 p = (vUv - 0.5) * 2.0;
   float r = length(p);
   float a = uAmt * smoothstep(1.0, 0.0, r) * (0.55 + 0.45 * smoothstep(0.7, 0.0, r));
-  gl_FragColor = vec4(0.0, 0.0, 0.0, a * 0.62);
+  gl_FragColor = vec4(0.0, 0.0, 0.0, a * 0.86);
 }`;
 
 function leafTexture() {
@@ -550,7 +639,7 @@ export function makeLanding(lite: boolean) {
   const pool = add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), poolMat), 0);
   pool.rotation.x = -Math.PI / 2;
   pool.position.set(0.35, GROUND_Y + 0.03, -4.6);
-  pool.scale.set(4.6, 3.0, 1);
+  pool.scale.set(5.2, 3.4, 1);
   // Moonlight through the stalks beyond the card.
   const shaftMat = new THREE.ShaderMaterial({
     uniforms: { uTime: { value: 0 }, uColor: { value: new THREE.Color(0.62, 0.72, 1.0) }, uStrength: { value: 0 } },
