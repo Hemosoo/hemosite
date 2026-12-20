@@ -8,7 +8,7 @@
  *
  * The scene is still a function of one progress value (pj.p); this drives it
  * through a time map, so each phase plays at its own pace however long its
- * share of p is: the opening ~4.4s, a flight ~1.7s, a strike longer the more
+ * share of p is: the opening ~2.4s, a flight ~1.7s (Penn's 1.15s), a strike longer the more
  * slashes it has, the panel ~0.7s, Amazon's summers 2.0s and 2.3s.
  *
  * Input: one wheel gesture (a burst of wheel events with no pause longer than
@@ -48,10 +48,12 @@ export function checkpoints(): Checkpoint[] {
 function phaseTimes(k: number) {
   const m = STOPS[k].slashes.length;
   return {
-    travel: k === 0 ? 1.9 : 1.7,
-    cut: m === 0 ? 2.4 : 1.15 + 0.5 * m,
+    // Penn comes straight off the opening: a shorter flight and a tighter
+    // strike, so the first real content lands about five seconds in.
+    travel: k === 0 ? 1.15 : 1.7,
+    cut: m === 0 ? 2.4 : k === 0 ? 0.95 + 0.38 * m : 1.15 + 0.5 * m,
     /** From the cut to the first checkpoint: the panel arrives, the name re-forms. */
-    arrive: 0.75,
+    arrive: k === 0 ? 0.55 : 0.7,
     /** Between Amazon's summers: each its own sword routine, the second the bigger. */
     between: [...AMZ_STEP_DUR],
     leave: 0.55,
@@ -60,8 +62,11 @@ function phaseTimes(k: number) {
 
 /** p → seconds from the start, as a piecewise-linear map, and back. */
 function timeMap() {
-  const ps: number[] = [0, OPENING];
-  const ts: number[] = [0, 4.4];
+  // The opening, retimed by beat rather than sped up evenly: the sword's
+  // arrival (to 0.2 of the opening), the three cuts (to 0.56), the burn into
+  // embers (to 0.84), then the turn into the chase.
+  const ps: number[] = [0, OPENING * 0.2, OPENING * 0.56, OPENING * 0.84, OPENING];
+  const ts: number[] = [0, 0.45, 1.6, 2.15, 2.4];
   const push = (p: number, dt: number) => {
     ps.push(p);
     ts.push(ts[ts.length - 1] + dt);
@@ -179,7 +184,7 @@ export function createNav(hooks: { onArrive(cp: Checkpoint, i: number, n: number
 
   /** A fresh input: a step, or during one, a skip and one queued step. */
   const intent = (dir: number) => {
-    if (pj.locked) return;
+    if (pj.locked || pj.paused) return;
     pj.lastInput = performance.now();
     if (!tween) return step(dir);
     const elapsed = (performance.now() - tween.t0) / 1000;
@@ -193,7 +198,7 @@ export function createNav(hooks: { onArrive(cp: Checkpoint, i: number, n: number
   let acc = 0;
   let consumed = false;
   const onWheel = (e: WheelEvent) => {
-    if (pj.locked) return;
+    if (pj.locked || pj.paused) return;
     const now = performance.now();
     if (now - lastWheel > 240) {
       acc = 0;
@@ -224,7 +229,7 @@ export function createNav(hooks: { onArrive(cp: Checkpoint, i: number, n: number
     if (Math.abs(dy) > 40 && Math.abs(dy) > Math.abs(dx)) intent(dy > 0 ? 1 : -1);
   };
   const onKey = (e: KeyboardEvent) => {
-    if (pj.locked || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (pj.locked || pj.paused || e.metaKey || e.ctrlKey || e.altKey) return;
     const el = e.target as HTMLElement | null;
     const typing = !!el?.closest?.("input, textarea, select, [contenteditable]");
     if (typing) return;

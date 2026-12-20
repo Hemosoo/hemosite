@@ -418,3 +418,248 @@ export function makeMotes(lite: boolean, map: THREE.Texture) {
   points.frustumCulled = false;
   return { points, mat, dispose: () => (g.dispose(), mat.dispose()) };
 }
+
+// ── the landing: the card as an object in the grove ─────────────────────────
+/**
+ * What makes the opening card read as a thing in the grove rather than a
+ * picture pasted over it: a soft halo of moonlight round its edge (a designed
+ * glow, under the bloom threshold, instead of bloom washing the print), a
+ * foil sheen that sweeps it now and then (the cue that it can be acted on), a
+ * soft shadow pooled on the forest floor behind it, moonlight shafts through
+ * the stalks beyond, and a few bamboo leaves out of focus right by the lens.
+ */
+const LAND_VERT = "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }";
+const ROUND_RECT = /* glsl */ `
+float sdRR(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }`;
+const HALO_FRAG = /* glsl */ `
+varying vec2 vUv;
+uniform vec2 uSize;
+uniform vec2 uCard;
+uniform vec3 uColor;
+uniform float uAmt;
+${ROUND_RECT}
+void main() {
+  vec2 p = (vUv - 0.5) * uSize;
+  float d = sdRR(p, uCard * 0.5, 0.13);
+  if (d < 0.0) discard;
+  float a = uAmt * (exp(-d * 9.0) * 0.4 + exp(-d * 2.6) * 0.15);
+  gl_FragColor = vec4(uColor * a, a);
+}`;
+const SHEEN_FRAG = /* glsl */ `
+varying vec2 vUv;
+uniform vec2 uCard;
+uniform float uPhase;
+uniform float uAmt;
+${ROUND_RECT}
+void main() {
+  vec2 p = (vUv - 0.5) * uCard;
+  if (sdRR(p, uCard * 0.5, 0.13) > 0.0) discard;
+  // A diagonal band of light, foil-like, sweeping corner to corner.
+  float x = vUv.x * 0.62 + vUv.y * 0.48;
+  float b = mix(-0.35, 1.45, uPhase);
+  float band = exp(-pow((x - b) / 0.07, 2.0)) + 0.35 * exp(-pow((x - b + 0.12) / 0.03, 2.0));
+  float a = band * uAmt * 0.2;
+  gl_FragColor = vec4(vec3(1.0, 0.96, 0.88) * a, a);
+}`;
+const POOL_FRAG = /* glsl */ `
+varying vec2 vUv;
+uniform float uAmt;
+void main() {
+  vec2 p = (vUv - 0.5) * 2.0;
+  float r = length(p);
+  float a = uAmt * smoothstep(1.0, 0.0, r) * (0.55 + 0.45 * smoothstep(0.7, 0.0, r));
+  gl_FragColor = vec4(0.0, 0.0, 0.0, a * 0.62);
+}`;
+
+function leafTexture() {
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 80;
+  const x = c.getContext("2d")!;
+  x.translate(8, 40);
+  x.beginPath();
+  x.moveTo(0, 0);
+  x.bezierCurveTo(60, -30, 170, -26, 240, 0);
+  x.bezierCurveTo(170, 24, 60, 30, 0, 0);
+  x.closePath();
+  const g = x.createLinearGradient(0, -30, 0, 30);
+  g.addColorStop(0, "#2c4a2a");
+  g.addColorStop(0.5, "#1a2e19");
+  g.addColorStop(1, "#0d180d");
+  x.fillStyle = g;
+  x.fill();
+  x.strokeStyle = "rgba(120,160,110,0.35)";
+  x.lineWidth = 2;
+  x.beginPath();
+  x.moveTo(4, 0);
+  x.lineTo(232, 0);
+  x.stroke();
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+export interface LandingState {
+  /** The card's floating transform (its cuts excluded). */
+  card: THREE.Matrix4;
+  time: number;
+  cam: THREE.PerspectiveCamera;
+  /** Distance from the lens to the card. */
+  dist: number;
+  halo: number;
+  sheen: number;
+  pool: number;
+  shafts: number;
+  leaves: number;
+}
+
+export function makeLanding(lite: boolean) {
+  const group = new THREE.Group();
+  const add = (m: THREE.Mesh, order: number) => {
+    m.frustumCulled = false;
+    m.renderOrder = order;
+    group.add(m);
+    return m;
+  };
+  const haloSize = new THREE.Vector2(CARD.w + 1.6, CARD.h + 1.6);
+  const haloMat = new THREE.ShaderMaterial({
+    uniforms: { uSize: { value: haloSize }, uCard: { value: new THREE.Vector2(CARD.w, CARD.h) }, uColor: { value: new THREE.Color(0.86, 0.9, 1.0) }, uAmt: { value: 0 } },
+    vertexShader: LAND_VERT,
+    fragmentShader: HALO_FRAG,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    toneMapped: false,
+  });
+  const halo = add(new THREE.Mesh(new THREE.PlaneGeometry(haloSize.x, haloSize.y), haloMat), 1);
+  const sheenMat = new THREE.ShaderMaterial({
+    uniforms: { uCard: { value: new THREE.Vector2(CARD.w, CARD.h) }, uPhase: { value: 0 }, uAmt: { value: 0 } },
+    vertexShader: LAND_VERT,
+    fragmentShader: SHEEN_FRAG,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    toneMapped: false,
+  });
+  const sheen = add(new THREE.Mesh(new THREE.PlaneGeometry(CARD.w, CARD.h), sheenMat), 3);
+  const poolMat = new THREE.ShaderMaterial({ uniforms: { uAmt: { value: 0 } }, vertexShader: LAND_VERT, fragmentShader: POOL_FRAG, transparent: true, depthWrite: false });
+  const pool = add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), poolMat), 0);
+  pool.rotation.x = -Math.PI / 2;
+  pool.position.set(0.35, GROUND_Y + 0.03, -4.6);
+  pool.scale.set(4.6, 3.0, 1);
+  // Moonlight through the stalks beyond the card.
+  const shaftMat = new THREE.ShaderMaterial({
+    uniforms: { uTime: { value: 0 }, uColor: { value: new THREE.Color(0.62, 0.72, 1.0) }, uStrength: { value: 0 } },
+    vertexShader: LAND_VERT,
+    fragmentShader: SHAFT_FRAG,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    toneMapped: false,
+  });
+  const shaftGeo = new THREE.CylinderGeometry(0.45, 2.4, 15, 40, 1, true);
+  const shaftAt: [number, number, number, number][] = [
+    [-3.6, -9.5, 0.22, 1],
+    [1.4, -13, 0.16, 0.8],
+    [5.2, -16, 0.26, 0.65],
+  ];
+  const shafts = shaftAt.map(([sx, sz, rz]) => {
+    const m = add(new THREE.Mesh(shaftGeo, shaftMat), 0);
+    m.position.set(sx, GROUND_Y + 7.5, sz);
+    m.rotation.z = rz;
+    return m;
+  });
+  // Leaves out of focus right by the lens: placed in the camera's own frame.
+  const leafTex = leafTexture();
+  const leafGeo = new THREE.PlaneGeometry(1, 0.3125);
+  const leafSpec: [number, number, number, number, number][] = lite
+    ? [
+        [-0.95, 0.82, 0.32, 1.6, 0.4],
+        [0.92, -0.78, 0.38, 1.9, -0.5],
+        [0.85, 0.9, 0.42, 1.4, 2.6],
+      ]
+    : [
+        [-0.96, 0.84, 0.3, 1.7, 0.4],
+        [-0.82, -0.9, 0.36, 2.0, -0.35],
+        [0.94, -0.8, 0.33, 2.2, -0.6],
+        [0.9, 0.92, 0.4, 1.5, 2.7],
+        [-0.99, 0.15, 0.26, 1.3, 0.9],
+        [0.99, 0.28, 0.45, 1.2, 2.2],
+      ];
+  const leafMats: THREE.MeshBasicMaterial[] = [];
+  const leaves = leafSpec.map(([nx, ny, depth, size, rot], i) => {
+    const mat = new THREE.MeshBasicMaterial({ map: leafTex, transparent: true, depthWrite: false, fog: false, opacity: 0, color: new THREE.Color(0.75, 0.85, 0.75) });
+    leafMats.push(mat);
+    const m = new THREE.Mesh(leafGeo, mat);
+    m.frustumCulled = false;
+    m.renderOrder = 8;
+    m.userData = { nx, ny, depth, size, rot, ph: i * 1.7 };
+    group.add(m);
+    return m;
+  });
+  const q = new THREE.Quaternion();
+  const v = new THREE.Vector3();
+  const r = new THREE.Vector3();
+  const u = new THREE.Vector3();
+  const f = new THREE.Vector3();
+  const e = new THREE.Euler();
+  const q2 = new THREE.Quaternion();
+  const back = new THREE.Matrix4().makeTranslation(0, 0, -0.025);
+  const front = new THREE.Matrix4().makeTranslation(0, 0, 0.006);
+  return {
+    group,
+    set(st: LandingState) {
+      halo.matrixAutoUpdate = false;
+      sheen.matrixAutoUpdate = false;
+      halo.matrix.copy(st.card).multiply(back);
+      sheen.matrix.copy(st.card).multiply(front);
+      halo.visible = st.halo > 0.001;
+      sheen.visible = st.sheen > 0.001;
+      haloMat.uniforms.uAmt.value = st.halo;
+      sheenMat.uniforms.uAmt.value = st.sheen;
+      // A sweep every five and a half seconds, the band crossing in about one.
+      const cyc = (st.time % 5.5) / 1.1;
+      sheenMat.uniforms.uPhase.value = Math.min(1, cyc);
+      if (cyc > 1) sheen.visible = false;
+      pool.visible = st.pool > 0.001;
+      poolMat.uniforms.uAmt.value = st.pool;
+      shaftMat.uniforms.uTime.value = st.time;
+      shaftMat.uniforms.uStrength.value = st.shafts * 1.6;
+      shafts.forEach((m) => (m.visible = st.shafts > 0.001));
+      // Leaves by the lens.
+      const cam = st.cam;
+      cam.getWorldQuaternion(q);
+      r.set(1, 0, 0).applyQuaternion(q);
+      u.set(0, 1, 0).applyQuaternion(q);
+      f.set(0, 0, -1).applyQuaternion(q);
+      const tanH = Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2);
+      leaves.forEach((m, i) => {
+        const d = m.userData as { nx: number; ny: number; depth: number; size: number; rot: number; ph: number };
+        const D = st.dist * d.depth;
+        const hh = D * tanH;
+        const ww = hh * cam.aspect;
+        const sway = Math.sin(st.time * 0.6 + d.ph);
+        v.copy(cam.position)
+          .addScaledVector(f, D)
+          .addScaledVector(r, d.nx * ww + sway * 0.04 * ww)
+          .addScaledVector(u, d.ny * hh + Math.cos(st.time * 0.45 + d.ph) * 0.03 * hh);
+        m.position.copy(v);
+        m.quaternion.copy(q);
+        e.set(0.3 * sway, 0.5 * Math.sin(st.time * 0.3 + d.ph), d.rot + 0.12 * sway);
+        m.quaternion.multiply(q2.setFromEuler(e));
+        m.scale.setScalar(d.size * hh * 0.55);
+        leafMats[i].opacity = st.leaves * 0.92;
+        m.visible = st.leaves > 0.001;
+      });
+    },
+    dispose() {
+      [halo, sheen, pool].forEach((m) => m.geometry.dispose());
+      [haloMat, sheenMat, poolMat, shaftMat].forEach((m) => m.dispose());
+      shaftGeo.dispose();
+      leafGeo.dispose();
+      leafTex.dispose();
+      leafMats.forEach((m) => m.dispose());
+    },
+  };
+}

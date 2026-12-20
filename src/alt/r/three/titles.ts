@@ -93,7 +93,7 @@ export function makeTitle(spec: TitleSpec, colour: THREE.Color, samples: number,
     roughness: 0.32,
     metalness: 0.2,
     emissive: colour.clone().multiplyScalar(0.5),
-    emissiveIntensity: 0.35,
+    emissiveIntensity: 0.2,
     side: THREE.DoubleSide,
   });
   face.userData.noInner = true;

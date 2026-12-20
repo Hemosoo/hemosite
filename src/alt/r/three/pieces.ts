@@ -10,7 +10,7 @@
  * and read as one object; after, they slide apart along the plane's normal.
  */
 import * as THREE from "three";
-import { cardBack, cardFace } from "../../g/three/textures";
+import { cardBack } from "../../g/three/textures";
 import { CARD, GROUND_Y, rng } from "./world";
 
 const canvas = (w: number, h: number) => {
@@ -543,14 +543,99 @@ export function table(stationY: number): Piece {
 }
 
 // ── the card ───────────────────────────────────────────────────────────────
+const CARD_SANS = '"Schibsted Grotesk Variable", system-ui, sans-serif';
+
+/**
+ * The card's face, printed for the landing: the portrait in its window, the
+ * name set firm and dark, and "Penn ’27" big and dark enough to read at a
+ * glance (the shared face prints it small and grey, which the light washed
+ * out). Corners are cut with alpha; the material alpha-tests them.
+ */
+function cardFaceR(portraitUrl: string) {
+  const W = 1000;
+  const H = 1400;
+  const [c, x] = canvas(W, H);
+  const img = new Image();
+  img.decoding = "async";
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  const draw = () => {
+    x.clearRect(0, 0, W, H);
+    x.save();
+    x.beginPath();
+    x.roundRect(0, 0, W, H, 54);
+    x.clip();
+    // Warm stock, a touch darker than paper-white so the light can model it.
+    x.fillStyle = "#ece6da";
+    x.fillRect(0, 0, W, H);
+    const id = x.getImageData(0, 0, W, H);
+    const d = id.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const n = (Math.random() - 0.5) * 7;
+      d[i] += n;
+      d[i + 1] += n;
+      d[i + 2] += n;
+    }
+    x.putImageData(id, 0, 0);
+    x.strokeStyle = "rgba(20,18,14,0.26)";
+    x.lineWidth = 4;
+    x.beginPath();
+    x.roundRect(30, 30, W - 60, H - 60, 32);
+    x.stroke();
+    const p = { l: 70, t: 70, w: W - 140, h: 1000 };
+    x.save();
+    x.beginPath();
+    x.roundRect(p.l, p.t, p.w, p.h, 18);
+    x.clip();
+    x.fillStyle = "#2a2723";
+    x.fillRect(p.l, p.t, p.w, p.h);
+    if (img.complete && img.naturalWidth) {
+      const sc = Math.max(p.w / img.naturalWidth, p.h / img.naturalHeight);
+      const dw = img.naturalWidth * sc;
+      const dh = img.naturalHeight * sc;
+      x.drawImage(img, p.l + (p.w - dw) * 0.5, p.t + (p.h - dh) * 0.3, dw, dh);
+    }
+    // A faint inner shadow: the photo sits into the card.
+    const sh = x.createLinearGradient(0, p.t, 0, p.t + 60);
+    sh.addColorStop(0, "rgba(0,0,0,0.28)");
+    sh.addColorStop(1, "rgba(0,0,0,0)");
+    x.fillStyle = sh;
+    x.fillRect(p.l, p.t, p.w, 60);
+    x.restore();
+    x.fillStyle = "#14120f";
+    x.textBaseline = "alphabetic";
+    x.font = `680 84px ${CARD_SANS}`;
+    x.fillText("Hemosoo Woo", 72, 1196);
+    x.fillStyle = "#3a362f";
+    x.font = `560 54px ${CARD_SANS}`;
+    x.fillText("Penn \u201927", 74, 1276);
+    // The suit pip, in the site's gold, bottom right.
+    x.fillStyle = "#a8823f";
+    x.font = `600 64px ${CARD_SANS}`;
+    x.textAlign = "right";
+    x.fillText("\u2660", W - 76, 1272);
+    x.restore();
+    t.needsUpdate = true;
+  };
+  draw();
+  img.onload = () => (document.fonts ? document.fonts.ready.then(draw) : draw());
+  img.src = portraitUrl;
+  document.fonts?.ready.then(draw);
+  return t;
+}
+
 export function card(portraitUrl: string) {
   const g = new THREE.Group();
-  const face = cardFace(portraitUrl);
+  const face = cardFaceR(portraitUrl);
   const back = cardBack();
   const geo = new THREE.PlaneGeometry(CARD.w, CARD.h);
+  // Lit, not glowing: a hint of self-light keeps it from going muddy in the
+  // grove's dark, but the light that models it is the card's own key (see
+  // PScene). Kept under the bloom threshold so the portrait and print stay crisp.
   const front = new THREE.Mesh(
     geo,
-    new THREE.MeshStandardMaterial({ map: face, emissiveMap: face, emissive: new THREE.Color("#ffffff"), emissiveIntensity: 0.32, roughness: 0.55, alphaTest: 0.5, toneMapped: false })
+    new THREE.MeshStandardMaterial({ map: face, emissiveMap: face, emissive: new THREE.Color("#ffffff"), emissiveIntensity: 0.07, roughness: 0.62, alphaTest: 0.5, toneMapped: false })
   );
   const rear = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: back, roughness: 0.7, side: THREE.BackSide }));
   // Flat: when the opening cuts it, its back is its other face, not an inside.

@@ -35,7 +35,7 @@ import { GradeEffect } from "../../g/three/grade";
 import { amazonAt, AMZ, AMZ_H, beatsOf, fuseT, N, OPENING_GRADE, OPENING_SWORD, pj, shown, slashesOf, slashWindow, smooth, span, STOPS, where, YEARS, type Beats, type Grade, type Where } from "../script";
 import { arcMaterial, ribbonGeometry, ringMaterial, rockGeometry, smokeTexture, streakMaterial, toonRamp } from "./fx";
 import { setInk } from "./palette";
-import { CARD, glowTexture, GROUND_Y, LAST, LENGTH, makeEmbers, makeGround, makeMist, makeMotes, makeRidges, makeShafts, PATH, STATION_U, STATIONS } from "./world";
+import { CARD, glowTexture, GROUND_Y, LAST, LENGTH, makeEmbers, makeGround, makeLanding, makeMist, makeMotes, makeRidges, makeShafts, PATH, STATION_U, STATIONS } from "./world";
 import { arch, card, hoop, makeSplit, mic, parcels, sparks, table, type Piece, type Split } from "./pieces";
 import { makeKatana, TIP } from "./katana";
 import { makeTrail } from "./trail";
@@ -60,6 +60,29 @@ const hash = (x: number) => {
   return v - Math.floor(v);
 };
 /** Smoke puffs and debris per strike. */
+/** Frees everything a subtree holds on the GPU: geometry, materials and their textures. */
+function disposeTree(root: THREE.Object3D) {
+  const seen = new Set<unknown>();
+  const free = (x: { dispose?: () => void } | null | undefined) => {
+    if (!x || seen.has(x)) return;
+    seen.add(x);
+    x.dispose?.();
+  };
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    free(m.geometry);
+    const mats = m.material ? (Array.isArray(m.material) ? m.material : [m.material]) : [];
+    mats.forEach((mat) => {
+      Object.values(mat as unknown as Record<string, unknown>).forEach((v) => {
+        if ((v as THREE.Texture)?.isTexture) free(v as THREE.Texture);
+      });
+      const u = (mat as THREE.ShaderMaterial).uniforms;
+      if (u) Object.values(u).forEach((uv) => (uv?.value as THREE.Texture)?.isTexture && free(uv.value as THREE.Texture));
+      free(mat);
+    });
+  });
+}
+
 const SMOKE = 9;
 const SHARDS = 22;
 const SNAP = typeof location !== "undefined" && new URLSearchParams(location.search).has("snap");
@@ -349,6 +372,9 @@ function Director({ isLite }: { isLite: boolean }) {
   }), [isLite, glow]);
   const motes = useMemo(() => makeMotes(isLite, glow), [isLite, glow]);
   const theCard = useMemo(() => card(photo("portrait")), []);
+  /** The landing: the card's halo, its sheen, its shadow on the floor, moonlight, leaves by the lens. */
+  const landing = useMemo(() => makeLanding(isLite), [isLite]);
+  useEffect(() => () => landing.dispose(), [landing]);
   const katana = useMemo(() => makeKatana(), []);
   const trail = useMemo(() => makeTrail(isLite ? 40 : 56), [isLite]);
   // ── R: the grove, drifting leaves, the moon, the last name, the embers ──
@@ -425,7 +451,7 @@ function Director({ isLite }: { isLite: boolean }) {
         (mm as THREE.MeshStandardMaterial).fog = false;
         // A little more light from within than the woven name: it has to read at a glance.
         const std = mm as THREE.MeshStandardMaterial;
-        if (std.isMeshStandardMaterial) std.emissiveIntensity = 0.45;
+        if (std.isMeshStandardMaterial) std.emissiveIntensity = 0.24;
         dissolve(mm, U);
       });
       title.root.rotation.y = Math.PI;
@@ -679,13 +705,17 @@ function Director({ isLite }: { isLite: boolean }) {
           });
         });
       });
+      // The piece's lights live outside its cut copies, so hiding a far stop's
+      // copies never changes how many lights the scene has (which would make
+      // every material recompile).
+      const rig = new THREE.Group();
       piece.lights.forEach((l) => {
         l.position.applyMatrix4(src.matrixWorld);
         if ((l as THREE.SpotLight).isSpotLight) {
           (l as THREE.SpotLight).target.position.copy(S);
-          split.root.add((l as THREE.SpotLight).target);
+          rig.add((l as THREE.SpotLight).target);
         }
-        split.root.add(l);
+        rig.add(l);
       });
       const spark = sparks(S, colours[k][1].clone().lerp(new THREE.Color("#ffffff"), 0.3), glow);
       split.root.add(spark.points);
@@ -697,6 +727,7 @@ function Director({ isLite }: { isLite: boolean }) {
       return {
         piece,
         split,
+        rig,
         spark,
         T: t.clone().normalize(),
         Z: Z.clone(),
@@ -719,6 +750,22 @@ function Director({ isLite }: { isLite: boolean }) {
     });
   }, [glow, isLite]);
 
+  // Everything built for the journey is freed when the scene goes: the cut
+  // copies and their cloned materials, every name, the opening card's pieces.
+  useEffect(
+    () => () => {
+      stage.forEach((st) => {
+        disposeTree(st.split.root);
+        disposeTree(st.piece.group);
+        disposeTree(st.rig);
+      });
+      holds.forEach((h) => disposeTree(h.holder));
+      disposeTree(finale.root);
+      disposeTree(opening.split.root);
+    },
+    [stage, holds, finale, opening]
+  );
+
   useEffect(() => {
     gl.localClippingEnabled = true;
     const pm = new THREE.PMREMGenerator(gl);
@@ -727,6 +774,34 @@ function Director({ isLite }: { isLite: boolean }) {
     scene.environmentIntensity = 0.3;
     scene.fog = new THREE.FogExp2("#0b0a09", 0.04);
     scene.background = new THREE.Color("#0b0a09");
+    // Every shader the journey will need, compiled now (with the fog, the
+    // environment and clipping in place, so they're the very programs the
+    // frames will use), while the loading screen is up: no chapter stutters
+    // the first time it appears. Hidden things are shown for the one
+    // synchronous compile call and hidden again before any frame is drawn.
+    {
+      const hidden: THREE.Object3D[] = [];
+      scene.traverse((o) => {
+        if (!o.visible) {
+          hidden.push(o);
+          o.visible = true;
+        }
+      });
+      // The frames render into the post stack's half-float buffer, not the
+      // canvas (no tone mapping, linear output), so compile against one too,
+      // or the programs won't be the ones the frames ask for.
+      const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType });
+      const prev = gl.getRenderTarget();
+      try {
+        gl.setRenderTarget(rt);
+        gl.compile(scene, camera);
+      } catch {
+        /* compiling lazily, as before, is the fallback */
+      }
+      gl.setRenderTarget(prev);
+      rt.dispose();
+      hidden.forEach((o) => (o.visible = false));
+    }
     pj.wake = invalidate;
     invalidate();
     return () => {
@@ -736,12 +811,21 @@ function Director({ isLite }: { isLite: boolean }) {
       [ground, mist, ridges, shafts, embers, motes, theCard, katana, trail].forEach((x) => x.dispose());
       glow.dispose();
     };
-  }, [gl, scene, invalidate, ground, mist, ridges, shafts, embers, motes, theCard, katana, trail, glow]);
+  }, [gl, scene, camera, invalidate, ground, mist, ridges, shafts, embers, motes, theCard, katana, trail, glow]);
 
   const hemi = useRef<THREE.HemisphereLight>(null);
   const key = useRef<THREE.DirectionalLight>(null);
   const bladeLight = useRef<THREE.PointLight>(null);
   const finaleLight = useRef<THREE.SpotLight>(null);
+  /** The card's own key: soft, warm, from above and to the left of the lens. */
+  const cardKey = useRef<THREE.SpotLight>(null);
+  useEffect(() => {
+    const l = cardKey.current;
+    if (!l) return;
+    l.target.position.set(0, -0.1, 0);
+    scene.add(l.target);
+    return () => void scene.remove(l.target);
+  }, [scene]);
   useEffect(() => {
     const l = finaleLight.current;
     if (!l) return;
@@ -824,6 +908,9 @@ function Director({ isLite }: { isLite: boolean }) {
       dance: { tip: new THREE.Vector3(), vel: new THREE.Vector3(), grip: new THREE.Vector3(), hist: Array.from({ length: 48 }, () => new THREE.Vector3()), n: 0 },
       tvw: new THREE.Vector3(),
       inkK: -9,
+      /** The card's lean toward the pointer (a spring), and its floating transform. */
+      tilt: { x: 0, y: 0, vx: 0, vy: 0 },
+      cardM: new THREE.Matrix4(),
     }),
     []
   );
@@ -1092,12 +1179,16 @@ function Director({ isLite }: { isLite: boolean }) {
     out.multiply(s.om);
     s.om.makeTranslation(v.x, v.y, v.z);
     out.premultiply(s.om);
-    // Floating, until the sword arrives.
+    // Floating, and leaning toward the pointer, until the sword arrives.
+    out.premultiply(cardFloat(o, time, s.om));
+    return out;
+  };
+  /** The card's float and its lean toward the pointer, fading as the sword arrives. */
+  const cardFloat = (o: number, time: number, out: THREE.Matrix4) => {
     const fl = 1 - smooth(seg(o, 0.06, 0.2));
-    s.om.makeRotationY(Math.sin(time * 0.4) * 0.1 * fl);
-    out.premultiply(s.om);
-    s.om.makeTranslation(0, Math.sin(time * 0.7) * 0.05 * fl, 0);
-    out.premultiply(s.om);
+    s.e3.set(-s.tilt.y * fl, Math.sin(time * 0.4) * 0.1 * fl + s.tilt.x * fl, 0);
+    out.makeRotationFromEuler(s.e3);
+    out.setPosition(0, Math.sin(time * 0.7) * 0.05 * fl, 0);
     return out;
   };
   /** Ember i of the card: on its piece, until the burn reaches it, then rising. */
@@ -1206,6 +1297,8 @@ function Director({ isLite }: { isLite: boolean }) {
   );
 
   useFrame((_state, delta) => {
+    // Covered by Quick View or the poker table: nothing to draw for.
+    if (pj.paused) return;
     if (!amzFx.current) {
       const st = stage[AMZ];
       const src = st.piece.group;
@@ -1449,6 +1542,17 @@ function Director({ isLite }: { isLite: boolean }) {
 
     // ── the pieces ────────────────────────────────────────────────────────
     stage.forEach((st, j) => {
+      // Only this stop and its neighbours are drawn: the others are far down
+      // the path, behind the grove and lost in the fog. Pure per frame, so
+      // nothing is missed when one comes back into range.
+      const near = j >= k - 1 && j <= k + 1;
+      st.split.root.visible = near;
+      if (!near) {
+        // Its lights keep exactly the level they would have (they sit outside the copies).
+        const af = clamp01((u - (STATION_U[j] - du(34))) / du(34 - APPROACH - 2));
+        st.piece.lights.forEach((l, i) => (l.intensity = st.lightBase[i] * af));
+        return;
+      }
       const U = STATION_U[j];
       const Bj = st.B;
       const m = st.rolls.length;
@@ -1689,6 +1793,23 @@ function Director({ isLite }: { isLite: boolean }) {
     camera.lookAt(s.look);
     if (roll) camera.rotateZ(roll);
 
+    // The landing's light: the card's halo, the sheen that invites a scroll, its shadow, moonlight, leaves by the lens.
+    landing.group.visible = k < 0;
+    if (k < 0) {
+      cardFloat(os, time, s.cardM);
+      landing.set({
+        card: s.cardM,
+        time,
+        cam: camera as THREE.PerspectiveCamera,
+        dist: camera.position.length(),
+        halo: 1 - smooth(seg(os, 0.13, 0.2)),
+        sheen: (1 - smooth(seg(os, 0, 0.04))) * (pj.locked ? 0 : 1),
+        pool: 1 - smooth(seg(os, 0.45, 0.7)),
+        shafts: 1 - smooth(seg(os, 0.7, 1)),
+        leaves: 1 - smooth(seg(os, 0.55, 0.85)),
+      });
+    }
+
     // The grove's wind, the stalks the blade has passed, the leaves, the moon.
     grove.set(time);
     grove.setCuts(u, du);
@@ -1697,6 +1818,20 @@ function Director({ isLite }: { isLite: boolean }) {
     moon.position.copy(camera.position).add(s.v.set(-0.42, 0.42, -1).normalize().multiplyScalar(70));
     moon.scale.setScalar(16);
 
+    // The card leans a little toward the pointer: a spring, so it settles rather than snaps.
+    {
+      const want = pj.mouse.has && !pj.mouse.touch && k < 0 ? 1 : 0;
+      const tx = pj.mouse.x * 0.16 * want;
+      const ty = pj.mouse.y * 0.11 * want;
+      const dt = Math.min(delta, 0.05);
+      const K = 38;
+      const D = 2 * Math.sqrt(K) * 0.9;
+      s.tilt.vx += (K * (tx - s.tilt.x) - D * s.tilt.vx) * dt;
+      s.tilt.vy += (K * (ty - s.tilt.y) - D * s.tilt.vy) * dt;
+      s.tilt.x += s.tilt.vx * dt;
+      s.tilt.y += s.tilt.vy * dt;
+    }
+    if (cardKey.current) cardKey.current.intensity = k < 0 ? 2.1 * (1 - smooth(seg(os, 0.55, 0.85))) : 0;
     // The card: floats, is cut three ways, its pieces part, tumble and burn away into embers.
     const ocard = opening.split;
     ocard.root.visible = k < 0;
@@ -1735,7 +1870,7 @@ function Director({ isLite }: { isLite: boolean }) {
           : 0;
     grade.saturation = 1.06 + 0.36 * cine + 0.2 * impact;
     grade.contrast = 0.2 + 0.14 * cine;
-    if (bloom.current) bloom.current.intensity = 1.1 + 0.6 * cine + 0.9 * impact;
+    if (bloom.current) bloom.current.intensity = 0.8 + 0.55 * cine + 1.25 * impact;
     if (ca.current) ca.current.offset.set(0.0007 + 0.006 * impact, 0.0004 + 0.0036 * impact);
     if (hemi.current) {
       hemi.current.color.copy(s.g.sky);
@@ -2174,6 +2309,8 @@ function Director({ isLite }: { isLite: boolean }) {
       <directionalLight ref={key} intensity={1.4} position={[-4, 6, 6]} />
       <pointLight ref={bladeLight} intensity={5} distance={6} decay={1.6} />
       <spotLight ref={finaleLight} color="#ffd9a0" intensity={0} distance={16} angle={0.32} penumbra={0.7} decay={1.2} position={[1.2, GROUND_Y + 9, -244]} />
+      <spotLight ref={cardKey} color="#ffe6c8" intensity={0} distance={14} angle={0.42} penumbra={0.9} decay={0} position={[-2.8, 3.4, 5.6]} />
+      <primitive object={landing.group} />
       <primitive object={katana.group} />
       <primitive object={glint} />
       <primitive object={trail.mesh} />
@@ -2188,6 +2325,9 @@ function Director({ isLite }: { isLite: boolean }) {
       {stage.map((st, i) => (
         <primitive key={i} object={st.split.root} />
       ))}
+      {stage.map((st, i) => (
+        <primitive key={`rig${i}`} object={st.rig} />
+      ))}
       <primitive object={fx.group} />
       <primitive object={grove.group} />
       <primitive object={leafFall.mesh} />
@@ -2199,34 +2339,49 @@ function Director({ isLite }: { isLite: boolean }) {
       <primitive object={dust.points} />
       <directionalLight color="#9db4ff" intensity={0.55} position={[-30, 60, 40]} />
       <EffectComposer multisampling={isLite ? 0 : 4} enableNormalPass={false}>
-        <Bloom ref={bloom} mipmapBlur luminanceThreshold={0.7} luminanceSmoothing={0.25} intensity={1.1} radius={0.78} />
+        {/* Bloom only where light earns it: fire, the trail, embers, sparks. The card, the names and the HUD sit below the threshold. */}
+        <Bloom ref={bloom} mipmapBlur luminanceThreshold={0.92} luminanceSmoothing={0.18} intensity={0.8} radius={0.74} />
         {isLite ? null : <DepthOfField ref={dof} target={[0, 0, 0]} worldFocusRange={2.4} focalLength={0.05} bokehScale={6} />}
         <ToneMapping mode={ToneMappingMode.NEUTRAL} />
         <primitive object={grade} dispose={null} />
         <ChromaticAberration ref={ca} radialModulation modulationOffset={0.35} offset={new THREE.Vector2(0.0007, 0.0004)} />
         <Vignette offset={0.3} darkness={0.45} />
-        <Noise blendFunction={BlendFunction.SOFT_LIGHT} opacity={0.16} />
+        <Noise blendFunction={BlendFunction.SOFT_LIGHT} opacity={0.07} />
       </EffectComposer>
     </>
   );
 }
 
-/** The slow clock: keeps the world alive when the scroll is still. */
+/**
+ * The slow clock: keeps the world alive when the scroll is still. It does no
+ * work at all while the tab is hidden, the canvas is off screen, or the page
+ * has paused the scene (Quick View, the poker table). Otherwise full rate.
+ */
 function Idle({ isLite }: { isLite: boolean }) {
   const invalidate = useThree((st) => st.invalidate);
+  const el = useThree((st) => st.gl.domElement);
   useEffect(() => {
     let raf = 0;
     let n = 0;
+    let onScreen = true;
+    const io = new IntersectionObserver((es) => {
+      onScreen = es.some((e) => e.isIntersecting);
+      if (onScreen) invalidate();
+    });
+    io.observe(el);
     const loop = () => {
       raf = requestAnimationFrame(loop);
-      if (document.hidden) return;
+      if (document.hidden || !onScreen || pj.paused) return;
       // Phones: thirty frames a second is plenty for a breathing world.
       if (isLite && n++ % 2) return;
       invalidate();
     };
     raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
-  }, [invalidate, isLite]);
+    return () => {
+      cancelAnimationFrame(raf);
+      io.disconnect();
+    };
+  }, [invalidate, isLite, el]);
   return null;
 }
 
