@@ -17,7 +17,7 @@
  * (~0.4s) and queues one more step; earlier ones are ignored. Each arrival
  * writes its name to the URL (#penn, #amazon-2026…) for deep links and back.
  */
-import { AMZ, AMZ_STEP_DUR, holdPoints, N, OPENING, PART, pj, span, STOPS, YEARS } from "./script";
+import { AMZ, AMZ_STEP_DUR, holdPoints, N, OPENING, PART, pageHash, pj, span, STOPS } from "./script";
 
 export interface Checkpoint {
   p: number;
@@ -38,8 +38,8 @@ const holdP = (k: number, h: number) => {
 /** Every resting point, in order: the card, then each stop (Amazon three times). */
 export function checkpoints(): Checkpoint[] {
   const out: Checkpoint[] = [{ p: 0, hash: "", k: -1, page: 0 }];
-  STOPS.forEach((st, k) => {
-    holdPoints(k).forEach((h, i) => out.push({ p: holdP(k, h), hash: k === AMZ ? `${st.slug}-${YEARS[i]}` : st.slug, k, page: i }));
+  STOPS.forEach((_st, k) => {
+    holdPoints(k).forEach((h, i) => out.push({ p: holdP(k, h), hash: pageHash(k, i), k, page: i }));
   });
   return out;
 }
@@ -55,7 +55,7 @@ function phaseTimes(k: number) {
     /** From the cut to the first checkpoint: the panel arrives, the name re-forms. */
     arrive: k === 0 ? 0.55 : 0.7,
     /** Between Amazon's summers: each its own sword routine, the second the bigger. */
-    between: [...AMZ_STEP_DUR],
+    between: k === AMZ ? [...AMZ_STEP_DUR] : [2.4],
     leave: 0.55,
   };
 }

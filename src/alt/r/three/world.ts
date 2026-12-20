@@ -7,6 +7,7 @@
  * built once; the scene moves uniforms and a few matrices per frame.
  */
 import * as THREE from "three";
+import { injectCompile, worldGrid } from "./compile";
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
@@ -16,6 +17,7 @@ export const GROUND_Y = -4.4;
 export const STATIONS = [
   V(2, -2.5, -30), // Penn
   V(-3, -2.1, -66), // Amazon
+  V(1, -2.9, -104), // Projects
   V(-2, -3.0, -138), // PennSori
   V(2.4, -2.7, -172), // Dunking
   V(-1, -3.3, -206), // Poker
@@ -28,8 +30,6 @@ const START = V(CARD.w / 2 + 0.25, 0, 0.1);
 
 function controlPoints() {
   const S = STATIONS;
-  /** Where the old fourth stop stood: the path still runs through it. */
-  const MID = V(1, -2.9, -104);
   return [
     START,
     V(1.9, -0.6, -6),
@@ -43,16 +43,16 @@ function controlPoints() {
     V(-2.5, -2.3, -75),
     V(-0.6, -2.6, -85),
     V(1.0, -2.8, -95),
-    MID,
+    S[2],
     V(0.6, -3.0, -115),
     V(-1.2, -3.1, -127),
-    S[2],
+    S[3],
     V(-1.4, -3.0, -151),
     V(0.8, -2.8, -162),
-    S[3],
+    S[4],
     V(2.2, -2.9, -185),
     V(0.5, -3.2, -196),
-    S[4],
+    S[5],
     V(-1.4, -3.0, -219),
     V(-0.6, -1.4, -231),
     // Up, over, and down: the sword plants itself point first.
@@ -169,6 +169,10 @@ export function makeGround(lite: boolean) {
     metalness: 0.2,
     envMapIntensity: 1.4,
   });
+  // Near the Projects station the floor is a blueprint grid until the
+  // sword's render front passes (compile.ts).
+  mat.onBeforeCompile = (sh) => injectCompile(sh, { worldPos: "(modelMatrix * vec4(transformed, 1.0)).xyz", line: worldGrid });
+  mat.customProgramCacheKey = () => "ground-compile";
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(140, 300, lite ? 1 : 2, lite ? 1 : 2), mat);
   ground.rotation.x = -Math.PI / 2;
   ground.position.set(0, GROUND_Y, -130);

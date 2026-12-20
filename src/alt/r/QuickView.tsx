@@ -4,13 +4,15 @@
  * open the scene is paused (pj.paused) and hidden, and "Back to the
  * experience" returns to exactly the checkpoint the visitor left.
  *
- * Everything comes from the plain data (content/copy.ts, content/profile.ts)
- * plus the two lines the user wrote for PennSori and Dunking (content.tsx).
+ * Everything comes from the plain data (content/copy.ts, content/profile.ts),
+ * the two lines the user wrote for PennSori and Dunking (content.tsx), and
+ * the Projects chapter's notes on how this site is built (projects.ts).
  */
 import { useEffect, useRef } from "react";
 import { AMAZON, CONTACT, PROJECTS, type Work } from "../../content/copy";
 import { EDUCATION, PERSON, photo } from "../../content/profile";
 import { emph, PERSONAL } from "./content";
+import { R_PROJECTS } from "./projects";
 import "./quick.css";
 
 const list = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
@@ -119,7 +121,29 @@ export default function QuickView({
 
         <section className="qv-sec" aria-labelledby="qv-proj">
           <h2 id="qv-proj">Projects</h2>
-          {[site, mpn].map((p) => (
+          {/* The film's Projects chapter: this site, and how it's built (projects.ts). */}
+          {R_PROJECTS.map((p) => (
+            <article className="qv-row" key={p.slug}>
+              <p className="qv-strong">
+                {p.name} <span className="qv-meta">· {p.tag}</span>
+              </p>
+              <p className="qv-what">{p.lead}</p>
+              <ul className="qv-notes">
+                {p.notes.map((x) => (
+                  <li key={x.key}>
+                    <b>{x.key}.</b> {x.text}
+                  </li>
+                ))}
+              </ul>
+              <p className="qv-tools">
+                {list(p.tools)} ·{" "}
+                <a href={p.source} target="_blank" rel="noreferrer">
+                  Source
+                </a>
+              </p>
+            </article>
+          ))}
+          {[mpn].map((p) => (
             <article className="qv-row" key={p.id}>
               <p className="qv-strong">
                 <a href={p.live ?? p.source} target="_blank" rel="noreferrer">

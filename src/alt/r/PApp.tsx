@@ -9,7 +9,7 @@
  *
  * A blade-drawing loading screen cuts open onto a single trading card in the
  * dark. A modelled katana sets off from it, low over wet ground through mist,
- * past seven stops: Penn, Amazon, Voice of Calling, A cappella, Basketball,
+ * past seven stops: Penn, Amazon, Projects, PennSori, Dunking,
  * Poker and Contact. At each it slashes through a set piece, which parts
  * along the blade; a title card lands and the panel pages through the real
  * copy. At Contact the sword plants itself in the ground.
@@ -23,7 +23,7 @@ import Hud from "./Hud";
 import Panel from "./Panel";
 import { panels } from "./content";
 import { INTRO as OPENING_LINE } from "../../content/copy";
-import { loadScene, pj, STOPS } from "./script";
+import { loadScene, pj, span, STOPS, where } from "./script";
 import { checkpoints, createNav, type Nav } from "./nav";
 import { startAura } from "./aura";
 import { speedLinesURL } from "./lines";
@@ -140,7 +140,7 @@ export default function PApp() {
     });
     nav.current = n;
     // For frame-exact screenshots in development: set pj.p by hand at rest.
-    if (import.meta.env.DEV) Object.assign(window, { __pj: pj, __nav: n, __cps: () => checkpoints() });
+    if (import.meta.env.DEV) Object.assign(window, { __pj: pj, __nav: n, __cps: () => checkpoints(), __where: where, __span: span });
     return () => {
       n.dispose();
       nav.current = null;

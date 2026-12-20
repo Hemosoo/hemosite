@@ -54,6 +54,10 @@
 .qv-strong { font-weight: 650; font-size: 16.5px; }
 .qv-what { margin-top: 6px !important; color: var(--soft); }
 .qv-tools { margin-top: 8px !important; font-size: 14px; color: var(--dim); }
+.qv-notes { margin: 10px 0 0; padding-left: 18px; color: var(--soft); }
+.qv-notes li { margin: 6px 0; padding-left: 4px; }
+.qv-notes li::marker { color: rgba(70, 214, 255, 0.85); }
+.qv-notes b { color: var(--ink); font-weight: 650; }
 .qv-job { padding: 20px 0 18px; border-top: 1px solid rgba(234, 232, 227, 0.06); }
 .qv-job:first-of-type { border-top: 0; }
 .qv-year { display: block; font: 900 22px/1 var(--wide); font-stretch: 125%; color: #ff9900; margin-bottom: 8px; }

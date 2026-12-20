@@ -12,6 +12,7 @@
  */
 import * as THREE from "three";
 import { GROUND_Y, PATH, rng } from "./world";
+import { injectCompile, uvGrid } from "./compile";
 
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -29,14 +30,20 @@ const WIND_VERT = /* glsl */ `
   gl_Position = projectionMatrix * mvPosition;
 `;
 
-function windy(mat: THREE.MeshStandardMaterial, uTime: { value: number }) {
+/**
+ * The wind, and (near the Projects station) the render pipeline's stages:
+ * the grove there is drawn as wireframe until the sword's front passes
+ * (see compile.ts). `grid` is the mesh's own segment grid, for the wires.
+ */
+function windy(mat: THREE.MeshStandardMaterial, uTime: { value: number }, grid: [number, number], key: string) {
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uWindT = uTime;
     sh.vertexShader = sh.vertexShader
       .replace("#include <common>", "#include <common>\nuniform float uWindT;")
       .replace("#include <project_vertex>", WIND_VERT);
+    injectCompile(sh, { worldPos: "wPos.xyz", line: uvGrid(grid[0], grid[1]) });
   };
-  mat.customProgramCacheKey = () => "bamboo-wind";
+  mat.customProgramCacheKey = () => `bamboo-wind-compile-${key}`;
 }
 
 /** A stalk of unit height and radius: base at 0, swollen nodes, 7 segments. */
@@ -152,12 +159,12 @@ export function makeGrove(opts: {
   const stalkGeo = stalkGeometry(lite);
   const stalkTex = stalkTexture();
   const stalkMat = new THREE.MeshStandardMaterial({ map: stalkTex, roughness: 0.45, metalness: 0.05 });
-  windy(stalkMat, uTime);
+  windy(stalkMat, uTime, [lite ? 6 : 8, lite ? 10 : 16], lite ? "stalk-l" : "stalk");
   const leafGeo = new THREE.PlaneGeometry(1, 0.38);
   leafGeo.translate(0.5, 0, 0);
   const leafTex = leafTexture();
   const leafMat = new THREE.MeshStandardMaterial({ map: leafTex, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.6, metalness: 0 });
-  windy(leafMat, uTime);
+  windy(leafMat, uTime, [7, 2], "leaf");
 
   // ── where stalks stand ──────────────────────────────────────────────────
   const P = new THREE.Vector3();

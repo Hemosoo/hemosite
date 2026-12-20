@@ -32,11 +32,13 @@ import { BlendFunction, ToneMappingMode } from "postprocessing";
 import type { BloomEffect, ChromaticAberrationEffect, DepthOfFieldEffect } from "postprocessing";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { GradeEffect } from "../../g/three/grade";
-import { amazonAt, AMZ, AMZ_H, beatsOf, fuseT, N, OPENING_GRADE, OPENING_SWORD, pj, shown, slashesOf, slashWindow, smooth, span, STOPS, where, YEARS, type Beats, type Grade, type Where } from "../script";
+import { amazonAt, AMZ, AMZ_H, beatsOf, fuseT, N, OPENING_GRADE, OPENING_SWORD, pageAt, pj, PROJ, shown, slashesOf, slashWindow, smooth, span, STOPS, where, YEARS, type Beats, type Grade, type Kind, type Where } from "../script";
 import { arcMaterial, ribbonGeometry, ringMaterial, rockGeometry, smokeTexture, streakMaterial, toonRamp } from "./fx";
 import { setInk } from "./palette";
 import { CARD, glowTexture, GROUND_Y, LAST, LENGTH, makeEmbers, makeGround, makeLanding, makeMist, makeMotes, makeRidges, makeShafts, PATH, STATION_U, STATIONS } from "./world";
-import { arch, card, hoop, makeSplit, mic, parcels, sparks, table, type Piece, type Split } from "./pieces";
+import { arch, card, hoop, makeSplit, mic, parcels, sparks, table, type Piece, type Split, type StopState } from "./pieces";
+import { forge } from "./forge";
+import { COMPILE } from "./compile";
 import { makeKatana, TIP } from "./katana";
 import { makeTrail } from "./trail";
 import { dissolve, makeTitle, titleUniforms, type TitleSpec } from "./titles";
@@ -153,14 +155,35 @@ const AMZ_BASE = new THREE.Vector3();
 
 const lite = () => window.matchMedia("(pointer: coarse)").matches || window.innerWidth < 760 || (navigator.hardwareConcurrency || 8) <= 2;
 
-/** How each stop's piece is framed while it holds: distance, height, look offset. */
-const FRAME = [
-  { d: 10, h: 0.5, y: 0.6 },
-  { d: 8.2, h: 1.3, y: 0.3 },
-  { d: 4.1, h: 0.3, y: -0.3 },
-  { d: 4.4, h: 0.5, y: -0.1 },
-  { d: 6.6, h: 2.1, y: -0.5 },
-];
+/**
+ * Projects' card, framed whole with room round it. On a phone the camera
+ * stands back far enough for the card's width, and looks low so the card sits
+ * above the panel.
+ */
+function forgeFrame() {
+  const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+  const t = Math.tan(THREE.MathUtils.degToRad(18));
+  if (aspect >= 1) return { d: 9.2, h: 0.7, y: 0.35 };
+  // Whole in width, and in height within the space above the panel (about 42% of the screen).
+  const d = Math.max(9.2, 1.5 / (0.86 * t * aspect), 4.0 / (0.84 * t));
+  return { d, h: 0.7, y: 0.42 - 0.4 * t * d };
+}
+/** How each kind of piece is framed while it holds: distance, height, look offset. */
+const FRAMES: Record<Exclude<Kind, "plant" | "hand">, { d: number; h: number; y: number }> = {
+  arch: { d: 10, h: 0.5, y: 0.6 },
+  parcels: { d: 8.2, h: 1.3, y: 0.3 },
+  forge: forgeFrame(),
+  mic: { d: 4.1, h: 0.3, y: -0.3 },
+  hoop: { d: 4.4, h: 0.5, y: -0.1 },
+  table: { d: 6.6, h: 2.1, y: -0.5 },
+};
+const kindOf = (k: number) => STOPS[k].kind as keyof typeof FRAMES;
+/** Each stop's frame, in stop order (every stop but the finale). */
+const FRAME = STOPS.slice(0, N - 1).map((st) => FRAMES[st.kind as keyof typeof FRAMES]);
+
+// Projects' compile front is measured from its station, along the path there.
+COMPILE.uCmpS.value.copy(STATIONS[PROJ]);
+PATH.getTangentAt(STATION_U[PROJ], COMPILE.uCmpT.value).normalize();
 
 const colours = STOPS.map((s) => [new THREE.Color(s.sword[0]), new THREE.Color(s.sword[1])] as const);
 
@@ -181,23 +204,28 @@ function titleSpec(k: number, b: THREE.Box3): TitleSpec {
   // Every letter in front of the piece, as the approach sees it, so nothing
   // covers the word before the cut: only a slight stagger in depth.
   const front = (gap: number) => (i: number) => b.min.z - gap - 0.1 * (i % 2);
-  switch (k) {
-    case 0: {
+  switch (kindOf(k)) {
+    case "arch": {
       // PENN, across the gate's face, before the banners.
       const lines = ["PENN"];
       return { lines, cap: capFor(lines, w * 1.2), y: b.min.y + h * 0.5, z: front(0.22), turn: 0.06 };
     }
-    case 1: {
+    case "parcels": {
       // AMAZON, across the front of the stack.
       const lines = ["AMAZON"];
       return { lines, cap: capFor(lines, 4.6), y: 0.2, z: front(0.3), turn: 0.07 };
     }
-    case 2: {
+    case "forge": {
+      // PROJECTS, along the foot of the exploded stack, before its lowest pane.
+      const lines = ["PROJECTS"];
+      return { lines, cap: capFor(lines, 3.6), y: -1.2, z: front(0.3), turn: 0.06 };
+    }
+    case "mic": {
       // PENNSORI, before the microphone.
       const lines = ["PENNSORI"];
       return { lines, cap: capFor(lines, 3.0), y: -0.3, z: front(0.18), turn: 0.05 };
     }
-    case 3: {
+    case "hoop": {
       // DUNKING, under the rim.
       const lines = ["DUNKING"];
       return { lines, cap: capFor(lines, 3.2), y: -1.0, z: front(0.2), turn: 0.05 };
@@ -227,7 +255,8 @@ function solidBounds(g: THREE.Object3D) {
   return b;
 }
 /** How each piece builds itself as the sword nears. */
-const BUILD: ("rise" | "drop" | "grow" | "fly")[] = ["rise", "drop", "grow", "fly", "drop"];
+const BUILDS: Record<keyof typeof FRAMES, "rise" | "drop" | "grow" | "fly" | "own"> = { arch: "rise", parcels: "drop", forge: "own", mic: "grow", hoop: "fly", table: "drop" };
+const BUILD = STOPS.slice(0, N - 1).map((st) => BUILDS[st.kind as keyof typeof FRAMES]);
 /** Embers per title. */
 const DUST = (lite: boolean) => (lite ? 1400 : 3200);
 
@@ -390,7 +419,7 @@ function Director({ isLite }: { isLite: boolean }) {
       for (let i = 0; i < per; i++) {
         const uu = from + ((to - from) * (i + 0.5 + (hash(i * 3.1 + j) - 0.5) * 0.5)) / per;
         colourAt(uu, a, b);
-        cuts.push({ u: uu, side: j % 2 === 0 ? -1 : 1, colour: a.clone() });
+        cuts.push({ u: uu, side: -STOPS[j].side, colour: a.clone() });
       }
     }
     return makeGrove({ lite: isLite, clearings, fromU: 0.016, cuts });
@@ -640,7 +669,25 @@ function Director({ isLite }: { isLite: boolean }) {
   useEffect(() => () => fx.dispose(), [fx]);
 
   const stage = useMemo(() => {
-    const builders: (() => Piece)[] = [arch, parcels, () => mic(STATIONS[2].y), () => hoop(STATIONS[3].y), () => table(STATIONS[4].y)];
+    const builderOf = (k: number): Piece => {
+      const y = STATIONS[k].y;
+      switch (kindOf(k)) {
+        case "arch":
+          return arch();
+        case "parcels":
+          return parcels();
+        // The stack faces the hold's camera (swung round to the stop's side).
+        case "forge":
+          return forge(y, photo("portrait"), STOPS[k].side * 0.74);
+        case "mic":
+          return mic(y);
+        case "hoop":
+          return hoop(y);
+        default:
+          return table(y);
+      }
+    };
+    const builders = FRAME.map((_, k) => () => builderOf(k));
     const t = new THREE.Vector3();
     const dustN = DUST(isLite);
     return builders.map((build, k) => {
@@ -688,7 +735,7 @@ function Director({ isLite }: { isLite: boolean }) {
       });
       // The parts it builds itself from, in every cut copy, and where each rests.
       const parts: { o: THREE.Object3D; pos: THREE.Vector3; scl: THREE.Vector3; key: number; dir: THREE.Vector3 }[] = [];
-      split.regions.forEach((rg) => {
+      if (BUILD[k] !== "own") split.regions.forEach((rg) => {
         const copy = rg.group.children[0];
         const kids = copy.children.filter((o) => o.name !== "titleRoot");
         const ys = kids.map((o) => o.position.y);
@@ -717,6 +764,13 @@ function Director({ isLite }: { isLite: boolean }) {
         }
         rig.add(l);
       });
+      // Its parts that are never cut ride with it, drawn once.
+      if (piece.loose) {
+        piece.loose.position.copy(S);
+        piece.loose.rotation.y = src.rotation.y;
+        piece.loose.visible = false;
+        rig.add(piece.loose);
+      }
       const spark = sparks(S, colours[k][1].clone().lerp(new THREE.Color("#ffffff"), 0.3), glow);
       split.root.add(spark.points);
       const names = new Map<string, THREE.Object3D[]>();
@@ -746,6 +800,8 @@ function Director({ isLite }: { isLite: boolean }) {
         parts,
         lightBase,
         built: -1,
+        /** What its own animation is told each frame (the Projects stack). */
+        state: { time: 0, build: 0, collapse: 0, pulses: rolls.map(() => 0), complete: 0, hold: 0, current: false } as StopState,
       };
     });
   }, [glow, isLite]);
@@ -758,6 +814,7 @@ function Director({ isLite }: { isLite: boolean }) {
         disposeTree(st.split.root);
         disposeTree(st.piece.group);
         disposeTree(st.rig);
+        st.piece.dispose?.();
       });
       holds.forEach((h) => disposeTree(h.holder));
       disposeTree(finale.root);
@@ -1124,30 +1181,40 @@ function Director({ isLite }: { isLite: boolean }) {
     if (lat.lengthSq() < 1e-4) lat.set(1, 0, 0);
     lat.normalize();
     const TAU = Math.PI * 2;
-    switch (k) {
-      case 0: // a dive and pull-up, rolling over as it climbs
+    switch (STOPS[k].kind) {
+      case "arch": // a dive and pull-up, rolling over as it climbs
         out.addScaledVector(UP, -1.3 * env).addScaledVector(lat, 0.5 * Math.sin(TAU * t) * env);
         spin.x = TAU * smooth(seg(t, 0.35, 0.75));
         break;
-      case 1: {
+      case "parcels": {
         // a loop round a stalk, flipping end over end twice
         const f = TAU * inOut(seg(t, 0.2, 0.75));
         out.addScaledVector(lat, 1.15 * Math.sin(f)).addScaledVector(UP, 1.15 * (1 - Math.cos(f)));
         spin.z = 2 * TAU * inOut(seg(t, 0.2, 0.75));
         break;
       }
-      case 2: {
+      case "forge": {
+        // a raster: it sweeps side to side like a scanline, dropping a row at
+        // each turn and snapping a third of a roll there (a whole roll by the end)
+        const sweep = 3 * Math.PI * seg(t, 0.08, 0.86);
+        const rows = smooth(clamp01(sweep / Math.PI - Math.floor(sweep / Math.PI))) + Math.floor(sweep / Math.PI);
+        out.addScaledVector(lat, 1.25 * Math.sin(sweep) * env).addScaledVector(UP, (0.95 - 0.62 * rows) * env);
+        spin.x = ((2 * Math.PI) / 3) * rows;
+        spin.y = 0.35 * Math.sin(sweep * 2) * env;
+        break;
+      }
+      case "mic": {
         // a corkscrew with two barrel rolls
         const f = 2 * TAU * t;
         out.addScaledVector(lat, Math.sin(f) * 0.85 * env).addScaledVector(UP, (1 - Math.cos(f)) * 0.42 * env);
         spin.x = 2 * TAU * smooth(seg(t, 0.15, 0.85));
         break;
       }
-      case 3: // a high arc, two front flips
+      case "hoop": // a high arc, two front flips
         out.addScaledVector(UP, 1.7 * env).addScaledVector(lat, 0.4 * Math.sin(TAU * t) * env);
         spin.z = -2 * TAU * smooth(seg(t, 0.25, 0.8));
         break;
-      case 4: // a figure of eight, spinning flat like a rotor
+      case "table": // a figure of eight, spinning flat like a rotor
         out.addScaledVector(lat, 1.2 * Math.sin(TAU * t) * env).addScaledVector(UP, 0.6 * Math.sin(2 * TAU * t) * env);
         spin.y = 3 * TAU * smooth(seg(t, 0.2, 0.8));
         break;
@@ -1308,7 +1375,7 @@ function Director({ isLite }: { isLite: boolean }) {
       const frames = AMZ_H.slice(0, ROUTINES.length).map((h) => {
         const cam = new THREE.Vector3();
         const look = new THREE.Vector3();
-        holdPose(AMZ, h, AMZ % 2 === 0 ? 1 : -1, cam, look);
+        holdPose(AMZ, h, STOPS[AMZ].side, cam, look);
         return { cam, look };
       });
       amzFx.current = makeAmazonSteps(src, kids, frames, colours[AMZ][0], glow, (kids[0] as THREE.Mesh).material as THREE.Material);
@@ -1345,6 +1412,28 @@ function Director({ isLite }: { isLite: boolean }) {
     // ── the sword ─────────────────────────────────────────────────────────
     const u = tipAt(p, beatsFor);
     s.uNow = u;
+    // Projects: the world near its station renders as the sword reaches it.
+    // Ahead of the front it is raw wireframe; behind it, albedo, then normals,
+    // then the finished frame. The front rides just ahead of the tip on the way
+    // in and through the strike, and sweeps on past at the flash.
+    {
+      const C = COMPILE;
+      C.uCmpOn.value = k >= PROJ - 1 && k <= PROJ ? 1 : 0;
+      C.uCmpTime.value = s.vt;
+      const along = (u - STATION_U[PROJ]) * LENGTH;
+      const LEAD = 11;
+      let front = -60;
+      if (k === PROJ) {
+        // It leads the blade by a few strides, so the chase camera sees the
+        // world render in ahead of it: wire, then albedo, normals, the frame.
+        if (w.phase === "travel") front = along + LEAD;
+        else if (w.phase === "cut") {
+          const runIn = -APPROACH + LEAD + (PASS + 3 + APPROACH) * smooth(seg(cs, 0, B.dash));
+          front = cs < B.flash ? runIn : runIn + (34 - runIn) * smooth(seg(cs, B.flash, B.after));
+        } else front = 34;
+      }
+      C.uCmpFront.value = front;
+    }
     s.off.set(0, 0, 0);
     s.spin.set(0, 0, 0);
     let swing = 0;
@@ -1547,6 +1636,7 @@ function Director({ isLite }: { isLite: boolean }) {
       // nothing is missed when one comes back into range.
       const near = j >= k - 1 && j <= k + 1;
       st.split.root.visible = near;
+      if (st.piece.loose) st.piece.loose.visible = near;
       if (!near) {
         // Its lights keep exactly the level they would have (they sit outside the copies).
         const af = clamp01((u - (STATION_U[j] - du(34))) / du(34 - APPROACH - 2));
@@ -1564,7 +1654,9 @@ function Director({ isLite }: { isLite: boolean }) {
       if (j < k || (j === k && w.phase === "hold")) {
         // Parted, and opening a little further while it holds.
         const hold = j === k ? w.s : 1;
-        for (let jj = 0; jj < m; jj++) opens[jj] = 0.3 + 0.4 * outQ(hold) + breathe;
+        // Projects: the render completes, and the parted stack closes back into one card.
+        const closed = BUILD[j] === "own" ? 1 - smooth(seg(hold, 0.02, 0.2)) : 1;
+        for (let jj = 0; jj < m; jj++) opens[jj] = (0.3 + 0.4 * outQ(hold) + breathe) * closed;
         hot = 2.4 * (1 - 0.6 * smooth(hold));
         spark = u > U ? clamp01((u - U) / du(PASS * 1.5)) : 0;
       } else if (j === k && isCut) {
@@ -1615,6 +1707,45 @@ function Director({ isLite }: { isLite: boolean }) {
         st.built = a >= 1 ? 1 : 0;
       }
       st.piece.lights.forEach((l, i) => (l.intensity = st.lightBase[i] * a));
+      if (st.piece.loose) st.piece.loose.visible = true;
+
+      // Projects: the stack is told where the strike is. Each slash locks a
+      // layer (the stack closes up a step); the last slams it nearly shut, and
+      // as the hold begins it closes into the one finished card and the warm
+      // light of the completed render comes up.
+      if (st.piece.drive) {
+        const S = st.state;
+        S.time = time;
+        S.build = a;
+        S.current = j === k;
+        S.pulses.fill(0);
+        if (j < k) {
+          S.collapse = 1;
+          S.complete = 1;
+          S.hold = 1;
+        } else if (j > k || w.phase === "travel") {
+          S.collapse = 0;
+          S.complete = 0;
+          S.hold = 0;
+        } else if (isCut) {
+          let c = 0;
+          for (let jj = 0; jj < m; jj++) {
+            const [a0, b0] = slashWindow(Bj, jj);
+            const end = a0 + (b0 - a0) * (jj < m - 1 ? 0.55 : 1);
+            if (jj < m - 1) c += 0.24 * outBack(smooth(seg(cs, end, end + 0.05)));
+            S.pulses[jj] = cs > end ? Math.exp(-(cs - end) * 18) : 0;
+          }
+          c += (0.78 - 0.24 * (m - 1)) * outBack(smooth(seg(cs, Bj.flash, Bj.flash + 0.08)));
+          S.collapse = c;
+          S.complete = 0;
+          S.hold = 0;
+        } else {
+          S.hold = w.s;
+          S.collapse = 0.78 + 0.22 * outBack(smooth(seg(w.s, 0, 0.14)));
+          S.complete = smooth(seg(w.s, 0.08, 0.22));
+        }
+        st.piece.drive(S, st.find);
+      }
 
       // Amazon, between its summers: the routine cuts parcels in half, they
       // tumble and spill, then drop back onto the stack (see amazonSteps).
@@ -1668,7 +1799,7 @@ function Director({ isLite }: { isLite: boolean }) {
     shafts.set(time, (i) => 0.35 + 0.65 * Math.max(shown(i, p), i === LAST && k === LAST ? 1 : 0));
 
     // ── the camera ────────────────────────────────────────────────────────
-    const sideOf = (i: number) => (i % 2 === 0 ? 1 : -1);
+    const sideOf = (i: number) => STOPS[i].side;
     if (k < 0) {
       cardPose(s.cam, s.look);
       // A punch in while the cuts land, then away after the sword.
@@ -2081,6 +2212,26 @@ function Director({ isLite }: { isLite: boolean }) {
           el.style.transform = `translateY(${(yi === am.i ? -10 * e : 10 * (1 - e)).toFixed(1)}px)`;
         });
       }
+    }
+
+    // Any other stop's pages (Projects, once it has several): cross-faded
+    // midway through each move between its checkpoints.
+    for (const kk in pj.pageEls) {
+      const j = Number(kk);
+      const els = pj.pageEls[j];
+      if (!els || els.length < 2) continue;
+      const pg = k === j && w.phase === "hold" ? pageAt(j, w.s) : k > j ? { i: els.length - 1, t: 0 } : { i: 0, t: 0 };
+      const e = smooth(seg(pg.t, 0.3, 0.7));
+      const key = pg.i * 1000 + Math.round(e * 100);
+      if (d.page[j] === key) continue;
+      d.page[j] = key;
+      els.forEach((el, yi) => {
+        if (!el) return;
+        const o = yi === pg.i ? 1 - e : yi === pg.i + 1 ? e : 0;
+        el.style.opacity = o.toFixed(3);
+        el.style.visibility = o > 0.01 ? "visible" : "hidden";
+        el.style.transform = `translateY(${(yi === pg.i ? -10 * e : 10 * (1 - e)).toFixed(1)}px)`;
+      });
     }
 
     // ── the anime strike: fire, smoke, debris, speed lines, the frames ──────

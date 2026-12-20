@@ -1,6 +1,6 @@
 /**
- * Alternative R's script: six stops (Penn, Amazon, PennSori, Dunking, Poker,
- * Contact), each with its own combination of slashes, and the checkpoints the
+ * Alternative R's script: seven stops (Penn, Amazon, Projects, PennSori,
+ * Dunking, Poker, Contact), each with its own combination of slashes, and the checkpoints the
  * visitor steps between (see nav.ts): the journey no longer scrubs with the
  * scroll; each step plays its whole sequence and then rests.
  *
@@ -18,8 +18,9 @@
  *
  * Contact has no piece: the sword comes down and plants itself in the ground.
  */
+import { R_PROJECTS } from "./projects";
 
-export type Kind = "arch" | "parcels" | "hand" | "mic" | "hoop" | "table" | "plant";
+export type Kind = "arch" | "parcels" | "forge" | "hand" | "mic" | "hoop" | "table" | "plant";
 
 export interface Grade {
   /** Fog and sky. */
@@ -51,6 +52,14 @@ export interface Stop {
   kind: Kind;
   /** Share of the scroll, relative to the others. */
   weight: number;
+  /**
+   * Its sub-checkpoints in the hold, if more than one panel page: Amazon's
+   * summers, each project. Each gets its own hash (#amazon-2026,
+   * #projects-hemosoo). Absent: one checkpoint, hashed by the slug alone.
+   */
+  pages?: readonly string[];
+  /** The side the hold camera stands on (+1 / −1), fixed per stop. */
+  side: 1 | -1;
   /** The cut's angle around the line, from vertical. */
   theta: number;
   grade: Grade;
@@ -72,17 +81,20 @@ export const OPENING_SWORD: [string, string] = ["#d6b477", "#fff1d0"];
 /** Each stop's grade and light come from its own colours. */
 export const STOPS: Stop[] = [
   // Penn: crimson and navy. Two crossing cuts.
-  { id: "about", slug: "penn", label: "Penn", kind: "arch", weight: 1.15, theta: 0.55, slashes: [0, 1.35], sword: ["#d4142a", "#3d6bff"], grade: G("#08070f", [0.0, 0.0, 0.05], [0.07, 0.0, 0.0], "#ffd8d0", "#1d2550", "#0a0508") },
+  { id: "about", slug: "penn", label: "Penn", kind: "arch", side: 1, weight: 1.15, theta: 0.55, slashes: [0, 1.35], sword: ["#d4142a", "#3d6bff"], grade: G("#08070f", [0.0, 0.0, 0.05], [0.07, 0.0, 0.0], "#ffd8d0", "#1d2550", "#0a0508") },
   // Amazon: squid ink and orange. All three summers, and three rapid cuts.
-  { id: "work", slug: "amazon", label: "Amazon", kind: "parcels", weight: 1.6, theta: -0.75, slashes: [-0.15, 0.95, -1.3], sword: ["#ff9900", "#ffcf70"], grade: G("#0a0d12", [0.0, 0.01, 0.03], [0.08, 0.04, -0.01], "#ffd7a0", "#232f3e", "#07080a") },
+  { id: "work", slug: "amazon", label: "Amazon", kind: "parcels", side: -1, pages: ["2026", "2025", "2024"], weight: 1.6, theta: -0.75, slashes: [-0.15, 0.95, -1.3], sword: ["#ff9900", "#ffcf70"], grade: G("#0a0d12", [0.0, 0.01, 0.03], [0.08, 0.04, -0.01], "#ffd7a0", "#232f3e", "#07080a") },
+  // Projects: the site, compiling. Deep blue-black and cyan line-light, with a
+  // warm accent when the render completes. Three cuts, one per locked layer.
+  { id: "projects", slug: "projects", label: "Projects", kind: "forge", side: 1, pages: R_PROJECTS.map((x) => x.slug), weight: 1.25, theta: 0.35, slashes: [0.2, -1.1, 1.2], sword: ["#46d6ff", "#e6fbff"], grade: G("#04070e", [0.0, 0.012, 0.05], [0.0, 0.035, 0.07], "#d4ecff", "#0d2036", "#03050a") },
   // PennSori: a stage, plum shadows and amber light. One long cut.
-  { id: "pennsori", slug: "pennsori", label: "PennSori", kind: "mic", weight: 1, theta: -0.95, slashes: [0], sword: ["#ff7aa8", "#ffd2a1"], grade: G("#0f0710", [0.02, 0.0, 0.03], [0.07, 0.035, 0.01], "#ffe1c4", "#3a1e3d", "#0a050a") },
+  { id: "pennsori", slug: "pennsori", label: "PennSori", kind: "mic", side: 1, weight: 1, theta: -0.95, slashes: [0], sword: ["#ff7aa8", "#ffd2a1"], grade: G("#0f0710", [0.02, 0.0, 0.03], [0.07, 0.035, 0.01], "#ffe1c4", "#3a1e3d", "#0a050a") },
   // Dunking: a court at night, and the ball's orange. Two cuts.
-  { id: "dunking", slug: "dunking", label: "Dunking", kind: "hoop", weight: 1, theta: 1.2, slashes: [0.25, -1.05], sword: ["#ff5a1f", "#ffb36b"], grade: G("#060a14", [0.0, 0.01, 0.04], [0.08, 0.03, -0.01], "#d8e6ff", "#14284a", "#05070c") },
+  { id: "dunking", slug: "dunking", label: "Dunking", kind: "hoop", side: -1, weight: 1, theta: 1.2, slashes: [0.25, -1.05], sword: ["#ff5a1f", "#ffb36b"], grade: G("#060a14", [0.0, 0.01, 0.04], [0.08, 0.03, -0.01], "#d8e6ff", "#14284a", "#05070c") },
   // Poker: felt green and chip gold. Three cuts.
-  { id: "poker", slug: "poker", label: "Poker", kind: "table", weight: 1.15, theta: -0.4, slashes: [0.1, 1.25, -0.95], sword: ["#e8c26a", "#3fd08a"], grade: G("#04100a", [0.0, 0.025, 0.01], [0.06, 0.045, 0.0], "#ffe4b8", "#173a24", "#030806") },
+  { id: "poker", slug: "poker", label: "Poker", kind: "table", side: 1, weight: 1.15, theta: -0.4, slashes: [0.1, 1.25, -0.95], sword: ["#e8c26a", "#3fd08a"], grade: G("#04100a", [0.0, 0.025, 0.01], [0.06, 0.045, 0.0], "#ffe4b8", "#173a24", "#030806") },
   // Contact: the site's gold, the sword at rest.
-  { id: "contact", slug: "contact", label: "Contact", kind: "plant", weight: 1.05, theta: 0, slashes: [], sword: ["#d6b477", "#fff1d0"], grade: G("#0c0b09", [0.005, 0.003, 0.0], [0.05, 0.04, 0.015], "#ffe8c4", "#3a3326", "#090807") },
+  { id: "contact", slug: "contact", label: "Contact", kind: "plant", side: -1, weight: 1.05, theta: 0, slashes: [], sword: ["#d6b477", "#fff1d0"], grade: G("#0c0b09", [0.005, 0.003, 0.0], [0.05, 0.04, 0.015], "#ffe8c4", "#3a3326", "#090807") },
 ];
 
 export const N = STOPS.length;
@@ -193,12 +205,27 @@ export function shown(k: number, p: number) {
 /** Amazon: its stop index, and its three summers, newest first, each a checkpoint in the hold. */
 export const AMZ = 1;
 export const YEARS = ["2026", "2025", "2024"] as const;
-/** Where in a hold (0..1) its checkpoints sit: one for every stop, three for Amazon. */
+/** Projects: its stop index. Its projects are its pages (see content.tsx). */
+export const PROJ = STOPS.findIndex((s) => s.kind === "forge");
+/** Where in a hold (0..1) its checkpoints sit: one for most stops, one per page for the rest. */
 export const AMZ_H = [0.16, 0.52, 0.88] as const;
 export const HOLD_H = 0.47;
 /** Seconds each move between Amazon's summers plays (each its own sword routine; see three/amazonSteps). */
 export const AMZ_STEP_DUR = [2.8, 3.1] as const;
-export const holdPoints = (k: number): readonly number[] => (k === AMZ ? AMZ_H : [HOLD_H]);
+/** Stop k's pages (sub-checkpoints): its own list, or one. */
+export const pagesOf = (k: number): readonly string[] => STOPS[k].pages ?? [STOPS[k].slug];
+const spread = (n: number): readonly number[] =>
+  n <= 1 ? [HOLD_H] : n === 3 ? AMZ_H : Array.from({ length: n }, (_, i) => 0.16 + (0.72 * i) / (n - 1));
+export const holdPoints = (k: number): readonly number[] => (k === AMZ ? AMZ_H : spread(pagesOf(k).length));
+/** The hash of stop k's page i. */
+export const pageHash = (k: number, i: number) => (STOPS[k].pages ? `${STOPS[k].slug}-${STOPS[k].pages![i]}` : STOPS[k].slug);
+/** Which page of stop k shows at hold position h, and how far into the move to the next (0..1). */
+export function pageAt(k: number, h: number) {
+  const H = holdPoints(k);
+  if (h <= H[0]) return { i: 0, t: 0 };
+  for (let j = 0; j < H.length - 1; j++) if (h < H[j + 1]) return { i: j, t: (h - H[j]) / (H[j + 1] - H[j]) };
+  return { i: H.length - 1, t: 0 };
+}
 /** How far through its hold stop k's name has re-formed (0 at the cut's end, 1 by its first checkpoint). */
 export const fuseT = (k: number, h: number) => clamp01(h / (holdPoints(k)[0] * 0.92));
 /**
@@ -206,11 +233,7 @@ export const fuseT = (k: number, h: number) => clamp01(h / (holdPoints(k)[0] * 0
  * through the move to the next (t, 0..1). Between checkpoints a short
  * animation plays: the sword flicks a parcel open, the year rolls over.
  */
-export function amazonAt(h: number) {
-  if (h <= AMZ_H[0]) return { i: 0, t: 0 };
-  for (let j = 0; j < AMZ_H.length - 1; j++) if (h < AMZ_H[j + 1]) return { i: j, t: (h - AMZ_H[j]) / (AMZ_H[j + 1] - AMZ_H[j]) };
-  return { i: AMZ_H.length - 1, t: 0 };
-}
+export const amazonAt = (h: number) => pageAt(AMZ, h);
 
 /** Where to scroll to show stop k, its panel up. */
 export const holdAt = (k: number) => {
@@ -231,6 +254,8 @@ export const pj = {
   mouse: { x: 0, y: 0, has: false, touch: false },
   /** Amazon's three summers in its panel, newest first (the scene cross-fades them). */
   yearEls: [] as (HTMLElement | null)[],
+  /** Any other stop's panel pages, by stop (Projects: one per project); cross-faded the same way. */
+  pageEls: {} as Record<number, (HTMLElement | null)[]>,
   /** The current stop's two colours, for the cursor's aura. */
   ink: ["#d6b477", "#fff1d0"] as [string, string],
   /** No navigation while this is set (the loader, the poker table). */

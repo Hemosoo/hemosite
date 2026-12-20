@@ -59,6 +59,32 @@ export interface Piece {
   tick?: (time: number, find: (name: string) => THREE.Object3D[]) => void;
   /** Ground offset in the piece's frame, if it stands on the ground. */
   ground?: number;
+  /**
+   * Parts that are never cut (drawn once, outside the cut copies): placed at
+   * the station with the piece, shown and hidden with it.
+   */
+  loose?: THREE.Object3D;
+  /** Driven by the stop's state each frame, after its lights are set (the Projects stack). */
+  drive?: (state: StopState, find: (name: string) => THREE.Object3D[]) => void;
+  /** Frees what the piece made beyond its meshes (textures it owns). */
+  dispose?: () => void;
+}
+
+/** What a stop's own animation needs to know each frame. */
+export interface StopState {
+  time: number;
+  /** 0..1: how far it has built itself as the sword neared. */
+  build: number;
+  /** 0..1: how far the slashes have collapsed the stack into one finished frame. */
+  collapse: number;
+  /** Per slash: a pulse as it lands (0..1, decaying). */
+  pulses: number[];
+  /** 0..1: the render complete (the warm light comes up). */
+  complete: number;
+  /** 0..1 through the hold, while this stop holds; 0 before, 1 after. */
+  hold: number;
+  /** Whether it is the current stop. */
+  current: boolean;
 }
 
 // ── Penn ───────────────────────────────────────────────────────────────────
@@ -551,7 +577,7 @@ const CARD_SANS = '"Schibsted Grotesk Variable", system-ui, sans-serif';
  * glance (the shared face prints it small and grey, which the light washed
  * out). Corners are cut with alpha; the material alpha-tests them.
  */
-function cardFaceR(portraitUrl: string) {
+export function cardFaceR(portraitUrl: string) {
   const W = 1000;
   const H = 1400;
   const [c, x] = canvas(W, H);
@@ -694,9 +720,11 @@ export function makeCut(src: THREE.Group, normal: THREE.Vector3, point: THREE.Ve
     const half = new THREE.Group();
     const copy = src.clone(true);
     // Collected first: the glowing insides are added as children as we go.
-    const drawn: (THREE.Mesh | THREE.LineSegments)[] = [];
+    // Every drawn thing is clipped: meshes, lines and points alike (a copy
+    // left unclipped would be drawn once per region, on top of itself).
+    const drawn: (THREE.Mesh | THREE.Line | THREE.Points)[] = [];
     copy.traverse((o) => {
-      if ((o as THREE.Mesh).isMesh || (o as THREE.LineSegments).isLineSegments) drawn.push(o as THREE.Mesh);
+      if ((o as THREE.Mesh).isMesh || (o as THREE.Line).isLine || (o as THREE.Points).isPoints) drawn.push(o as THREE.Mesh);
     });
     drawn.forEach((m) => {
       const mats = Array.isArray(m.material) ? m.material : [m.material];
@@ -855,9 +883,11 @@ export function makeSplit(src: THREE.Group, cuts: THREE.Plane[], colour: THREE.C
     const group = new THREE.Group();
     group.matrixAutoUpdate = false;
     const copy = src.clone(true);
-    const drawn: (THREE.Mesh | THREE.LineSegments)[] = [];
+    // Every drawn thing is clipped: meshes, lines and points alike (a copy
+    // left unclipped would be drawn once per region, on top of itself).
+    const drawn: (THREE.Mesh | THREE.Line | THREE.Points)[] = [];
     copy.traverse((o) => {
-      if ((o as THREE.Mesh).isMesh || (o as THREE.LineSegments).isLineSegments) drawn.push(o as THREE.Mesh);
+      if ((o as THREE.Mesh).isMesh || (o as THREE.Line).isLine || (o as THREE.Points).isPoints) drawn.push(o as THREE.Mesh);
     });
     drawn.forEach((m) => {
       const mats = Array.isArray(m.material) ? m.material : [m.material];

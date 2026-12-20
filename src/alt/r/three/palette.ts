@@ -10,7 +10,7 @@ import * as THREE from "three";
 
 type Ink4 = [number, number, number][];
 
-/** In stop order: Penn, Amazon, Voice of Calling, A cappella, Basketball, Poker, Contact. */
+/** In stop order: Penn, Amazon, Projects, PennSori, Dunking, Poker, Contact. */
 export const PALETTES: Ink4[] = [
   // Penn: red and blue in hard bands.
   [
@@ -26,12 +26,12 @@ export const PALETTES: Ink4[] = [
     [2.9, 0.85, 0.08],
     [0.85, 0.16, 0.02],
   ],
-  // Voice of Calling: mint, teal, a deep teal rim.
+  // Projects: line-light. White-hot, cyan, electric blue, a deep indigo rim.
   [
-    [2.8, 3.3, 3.2],
-    [0.6, 3.0, 2.3],
-    [0.08, 1.55, 1.45],
-    [0.0, 0.32, 0.42],
+    [3.0, 3.3, 3.4],
+    [0.55, 2.7, 3.3],
+    [0.12, 0.75, 3.0],
+    [0.02, 0.06, 0.6],
   ],
   // A cappella: spotlight white, rose, violet.
   [

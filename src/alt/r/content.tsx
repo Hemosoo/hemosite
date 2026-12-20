@@ -9,6 +9,7 @@ import { Fragment, type ReactNode } from "react";
 import { AMAZON, CONTACT, PHOTO_ALT, PROJECTS, type Work } from "../../content/copy";
 import { EDUCATION, PERSON, photo } from "../../content/profile";
 import { LINKS } from "../../data";
+import { R_PROJECTS, type Project } from "./projects";
 
 const list = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 
@@ -32,6 +33,35 @@ export interface PanelDef {
   blocks: ReactNode[];
   /** Amazon: its summers, newest first, shown one at a time in the same place. */
   years?: { year: string; blocks: ReactNode[] }[];
+  /** Any other stop with more than one page (Projects, once it has several): the same, keyed by page. */
+  pages?: { key: string; blocks: ReactNode[] }[];
+}
+
+/**
+ * One project as blocks: what it is, its technical notes (ranked: a short
+ * screen drops the last ones first), then tools and source.
+ */
+function projectBlocks(pr: Project): ReactNode[] {
+  return [
+    <p className="p-lead" key="l">
+      {pr.lead}
+    </p>,
+    <ul className="p-notes" key="n">
+      {pr.notes.map((x, i) => (
+        // Ranked by order: a short screen drops them from the end (p.css).
+        <li className="p-note-t" data-rank={i} key={x.key}>
+          <span className="p-key">{x.key}</span>
+          {x.text}
+        </li>
+      ))}
+    </ul>,
+    <p className="p-src" key="t">
+      <a href={pr.source} target="_blank" rel="noreferrer">
+        Source on GitHub
+      </a>
+      <span className="p-tools">{pr.tools.join(" · ")}</span>
+    </p>,
+  ];
 }
 
 function photoFig(name: keyof typeof PHOTO_ALT, focus = "50% 35%", key = "ph") {
@@ -95,6 +125,10 @@ export function panels(onPoker: () => void, copy: () => void, copied: boolean): 
       blocks: [],
       years: years.map((w) => ({ year: w.year, blocks: workBlocks(w, w.year) })),
     },
+    // Projects: one page per project (projects.ts), each its own checkpoint.
+    R_PROJECTS.length === 1
+      ? { title: R_PROJECTS[0].name, when: R_PROJECTS[0].tag, blocks: projectBlocks(R_PROJECTS[0]) }
+      : { title: "Projects", blocks: [], pages: R_PROJECTS.map((pr) => ({ key: pr.slug, blocks: projectBlocks(pr) })) },
     {
       title: "PennSori",
       blocks: [

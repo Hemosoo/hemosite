@@ -376,6 +376,26 @@ a.p-btn { display: inline-block; text-decoration: none; background: var(--c, var
 .p-panel.f6 .p-did { font-size: 14px; line-height: 1.45; }
 .p-panel.f6 .p-when { display: none; }
 .p-panel.f7 .p-what { display: none; }
+/* Projects: technical notes, each keyed in mono like a pass in the pipeline. */
+.p-notes { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; counter-reset: pass; }
+.p-note-t { counter-increment: pass; font-size: 13.5px; line-height: 1.45; color: var(--soft); padding-left: 16px; position: relative; text-wrap: pretty; }
+.p-note-t::before { content: ""; position: absolute; left: 0; top: 0.7em; width: 7px; height: 1px; background: var(--c); box-shadow: 0 0 6px var(--c); }
+.p-key { display: block; font: 500 10.5px/1.5 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: color-mix(in oklab, var(--c) 70%, #fff); }
+.p-key::before { content: counter(pass, decimal-leading-zero) "  "; white-space: pre; color: var(--dim); }
+.p-src { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; font-size: 13.5px; }
+.p-src a { color: var(--ink); font-weight: 600; text-decoration-color: var(--c); text-underline-offset: 3px; }
+.p-src .p-tools { font: 400 11.5px var(--mono); }
+.is-projects .p-lead { font-size: 15px; line-height: 1.45; }
+.is-projects .p-panel-head { margin-bottom: 13px; }
+.is-projects .p-block + .p-block { margin-top: 12px; }
+.p-panel.is-projects.f1 .p-src .p-tools { display: none; }
+.p-panel.is-projects.f2 .p-note-t[data-rank="5"],
+.p-panel.is-projects.f3 .p-note-t[data-rank="4"],
+.p-panel.is-projects.f4 .p-note-t[data-rank="3"],
+.p-panel.is-projects.f5 .p-note-t[data-rank="2"] { display: none; }
+.p-panel.is-projects.f6 .p-note-t { font-size: 13px; line-height: 1.4; }
+.p-panel.is-projects.f6 .p-notes { gap: 7px; }
+.p-panel.is-projects.f7 .p-note-t[data-rank="1"] { display: none; }
 .p-mail { margin-top: 10px !important; }
 .p-mail a { font: 900 clamp(19px, 1.8vw, 25px) / 1.1 var(--wide); font-stretch: 112%; text-decoration: none; }
 .p-links { display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: 13.5px; }

@@ -17,7 +17,9 @@ const LEVELS = 7;
 
 export default function Panel({ k, def }: { k: number; def: PanelDef }) {
   const box = useRef<HTMLElement>(null);
-  const count = def.blocks.length + (def.years?.length ?? 0);
+  // Amazon's summers, or any stop's pages (each project): one at a time, in the same place.
+  const pages = def.years?.map((y) => ({ key: y.year, blocks: y.blocks })) ?? def.pages;
+  const count = def.blocks.length + (pages?.length ?? 0);
 
   useLayoutEffect(() => {
     const el = box.current;
@@ -65,14 +67,17 @@ export default function Panel({ k, def }: { k: number; def: PanelDef }) {
           </h2>
           {def.when && <p className="p-when">{def.when}</p>}
         </header>
-        {def.years ? (
+        {pages ? (
           <div className="p-years">
-            {def.years.map((y, i) => (
+            {pages.map((y, i) => (
               <section
                 className="p-yr"
-                key={y.year}
-                aria-label={y.year}
-                ref={(el) => void (pj.yearEls[i] = el)}
+                key={y.key}
+                aria-label={y.key}
+                ref={(el) => {
+                  if (def.years) pj.yearEls[i] = el;
+                  else (pj.pageEls[k] ??= [])[i] = el;
+                }}
                 style={{ opacity: i === 0 ? 1 : 0, visibility: i === 0 ? "visible" : "hidden" }}
               >
                 {y.blocks.map((b, j) => (
