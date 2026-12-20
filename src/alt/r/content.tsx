@@ -16,6 +16,16 @@ const RESULT = /(\d[\d,]*\+|\b1st\b|\b3rd\b|first developer)/gi;
 const emph = (text: string) =>
   text.split(RESULT).map((part, i) => (i % 2 ? <strong key={i}>{part}</strong> : <Fragment key={i}>{part}</Fragment>));
 
+/** The user's own lines for the personal chapters (shared with Quick View). */
+export const PERSONAL = {
+  pennsori: "Penn's premier K-pop fusion a cappella group. I'm president and sing bass.",
+  dunking: "I'm on the road to dunking.",
+  dunkingLink: "Follow along on Instagram",
+};
+
+/** Results set a step brighter than the sentence around them (shared with Quick View). */
+export { emph };
+
 export interface PanelDef {
   title: string;
   when?: string;
@@ -81,7 +91,7 @@ export function panels(onPoker: () => void, copy: () => void, copied: boolean): 
     },
     {
       title: AMAZON.employer,
-      when: `${AMAZON.role}, ${AMAZON.place} · ${AMAZON.span}`,
+      when: `${AMAZON.role} · ${AMAZON.place} · ${AMAZON.span}`,
       blocks: [],
       years: years.map((w) => ({ year: w.year, blocks: workBlocks(w, w.year) })),
     },
@@ -90,7 +100,7 @@ export function panels(onPoker: () => void, copy: () => void, copied: boolean): 
       blocks: [
         photoFig("acapella", "50% 40%"),
         <p className="p-lead" key="l">
-          Penn's premier K-pop fusion <strong>a cappella</strong> group. I'm president and sing bass.
+          Penn's premier K-pop fusion <strong>a cappella</strong> group. I'm <strong>president</strong> and sing bass.
         </p>,
       ],
     },
@@ -99,10 +109,10 @@ export function panels(onPoker: () => void, copy: () => void, copied: boolean): 
       blocks: [
         photoFig("dunking", "50% 30%"),
         <div key="l">
-          <p className="p-lead">I'm on the road to dunking.</p>
+          <p className="p-lead">{PERSONAL.dunking}</p>
           <p className="p-actions">
             <a className="p-btn" href={LINKS.dunks} target="_blank" rel="noreferrer">
-              Follow along on Instagram
+              {PERSONAL.dunkingLink}
             </a>
           </p>
         </div>,

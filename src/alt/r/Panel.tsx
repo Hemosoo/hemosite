@@ -12,8 +12,8 @@ import type { PanelDef } from "./content";
 import { N, pj, STOPS } from "./script";
 
 const pad = (n: number) => String(n).padStart(2, "0");
-/** How many fit levels there are (see p.css: .f1 … .f6). */
-const LEVELS = 6;
+/** How many fit levels there are (see p.css: .f1 … .f7). */
+const LEVELS = 7;
 
 export default function Panel({ k, def }: { k: number; def: PanelDef }) {
   const box = useRef<HTMLElement>(null);
@@ -50,6 +50,9 @@ export default function Panel({ k, def }: { k: number; def: PanelDef }) {
       }}
       id={STOPS[k].id}
       className={`p-panel is-${STOPS[k].id}`}
+      data-kind={STOPS[k].kind}
+      // Each chapter lends the panel its own light: the stop's two sword colours.
+      style={{ ["--c" as string]: STOPS[k].sword[0], ["--c2" as string]: STOPS[k].sword[1] }}
       aria-labelledby={`h-${STOPS[k].id}`}
     >
       <div className="p-panel-inner">

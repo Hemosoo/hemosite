@@ -17,7 +17,7 @@
  * Without WebGL, or with reduced motion, it is a still page: the card, then
  * every stop's words in order.
  */
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Loader from "./Loader";
 import Hud from "./Hud";
 import Panel from "./Panel";
@@ -31,6 +31,25 @@ import { webglOK } from "../g/store";
 import { PERSON, photo } from "../../content/profile";
 
 const PokerTable = lazy(() => import("../../components/PokerTable"));
+const QuickView = lazy(() => import("./QuickView"));
+
+/** Quick view lives at ?view=quick, so it has its own history entry and can be linked. */
+const quickInUrl = () => new URLSearchParams(location.search).get("view") === "quick";
+const urlWith = (quick: boolean) => {
+  const q = new URLSearchParams(location.search);
+  if (quick) q.set("view", "quick");
+  else q.delete("view");
+  const qs = q.toString();
+  return `${location.pathname}${qs ? `?${qs}` : ""}${location.hash}`;
+};
+/**
+ * The scene stops rendering and listening while something covers it (Quick
+ * view, the poker table). The flag is the scene's (script.ts); written here.
+ */
+const setPaused = (v: boolean) => {
+  pj.paused = v;
+  if (!v) pj.wake?.();
+};
 const PScene = lazy(loadScene);
 
 const decode = (src: string) => () => {
@@ -44,6 +63,7 @@ export default function PApp() {
   const [loading, setLoading] = useState(true);
   const [entered, setEntered] = useState(false);
   const [poker, setPoker] = useState(false);
+  const [quick, setQuick] = useState(quickInUrl);
   const [copied, setCopied] = useState(false);
   const section = useRef<HTMLElement>(null);
 
@@ -62,6 +82,29 @@ export default function PApp() {
     // Stepped, the page itself never scrolls; the still page does.
     document.documentElement.style.overflow = scene || poker || loading ? "hidden" : "";
   }, [scene, poker, loading]);
+
+  // Quick view: its own history entry (back closes it); the scene pauses under it.
+  const openQuick = useCallback(() => {
+    if (quickInUrl()) return;
+    history.pushState({ quick: true }, "", urlWith(true));
+    setQuick(true);
+  }, []);
+  const closeQuick = useCallback(() => {
+    if (history.state?.quick) history.back();
+    else {
+      history.replaceState(null, "", urlWith(false));
+      setQuick(false);
+    }
+  }, []);
+  useEffect(() => {
+    const onPop = () => setQuick(quickInUrl());
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+  useEffect(() => {
+    setPaused(quick || poker);
+    document.documentElement.classList.toggle("r-quick", quick);
+  }, [quick, poker]);
 
   const copy = async () => {
     try {
@@ -105,8 +148,8 @@ export default function PApp() {
     };
   }, [scene]);
   useEffect(() => {
-    pj.locked = loading || poker;
-  }, [loading, poker]);
+    pj.locked = loading || poker || quick;
+  }, [loading, poker, quick]);
   // The cursor's aura, once the page is in.
   useEffect(() => (scene && entered ? startAura() : undefined), [scene, entered]);
 
@@ -124,6 +167,12 @@ export default function PApp() {
     document.addEventListener("click", onClick);
     return () => document.removeEventListener("click", onClick);
   });
+
+  const quickLayer = quick && (
+    <Suspense fallback={null}>
+      <QuickView onClose={closeQuick} onPoker={() => setPoker(true)} copy={copy} copied={copied} />
+    </Suspense>
+  );
 
   const pokerLayer = (
     <div className="p-poker">
@@ -190,11 +239,11 @@ export default function PApp() {
   }
 
   return (
-    <div className="p-site" id="top">
+    <div className={`p-site${quick ? " is-quick" : ""}`} id="top">
       {loading && <Loader tasks={tasks} onReveal={() => setEntered(true)} onGone={() => setLoading(false)} />}
       <h1 className="p-sr">{PERSON.name}</h1>
-      <div inert={loading && !entered ? true : undefined}>
-        <Hud go={go} home={home} entered={entered} />
+      <div className="p-experience" inert={(loading && !entered) || quick ? true : undefined}>
+        <Hud go={go} home={home} entered={entered} onQuick={openQuick} />
         <main ref={section} className="p-journey" aria-label="Stops">
           <div className="p-stage">
             <div className="p-canvas" aria-hidden>
@@ -216,6 +265,7 @@ export default function PApp() {
           </div>
         </main>
       </div>
+      {quickLayer}
       {pokerLayer}
     </div>
   );
