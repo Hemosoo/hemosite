@@ -26,6 +26,20 @@
  */
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
+
+/**
+ * A last line of defence against NaN pixels. Some GPUs (Apple's, through
+ * Chrome) return NaN where others return 0 for undefined shader maths, such
+ * as pow() of a negative number. One NaN pixel is enough for bloom and depth
+ * of field to smear across the whole frame, which then flashes black. Every
+ * built-in material ends with this chunk, so a bad pixel becomes black here,
+ * before the post-processing can spread it. (The custom shaders are written
+ * to avoid NaN in the first place.)
+ */
+if (!THREE.ShaderChunk.dithering_fragment.includes("nan guard")) {
+  THREE.ShaderChunk.dithering_fragment +=
+    "\n// nan guard\nif (!(gl_FragColor.r >= 0.0 || gl_FragColor.r < 0.0) || !(gl_FragColor.g >= 0.0 || gl_FragColor.g < 0.0) || !(gl_FragColor.b >= 0.0 || gl_FragColor.b < 0.0) || any(isinf(gl_FragColor.rgb))) gl_FragColor.rgb = vec3(0.0);";
+}
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Bloom, ChromaticAberration, DepthOfField, EffectComposer, Noise, ToneMapping, Vignette } from "@react-three/postprocessing";
 import { BlendFunction, ToneMappingMode } from "postprocessing";

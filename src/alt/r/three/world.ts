@@ -550,7 +550,10 @@ void main() {
   // A diagonal band of light, foil-like, sweeping corner to corner.
   float x = vUv.x * 0.62 + vUv.y * 0.48;
   float b = mix(-0.35, 1.45, uPhase);
-  float band = exp(-pow((x - b) / 0.07, 2.0)) + 0.35 * exp(-pow((x - b + 0.12) / 0.03, 2.0));
+  // Squares written out: pow() of a negative base is undefined in GLSL and
+  // comes out NaN on Apple GPUs, which bloom then spreads over the frame.
+  float u0 = (x - b) / 0.07; float u1 = (x - b + 0.12) / 0.03;
+  float band = exp(-u0 * u0) + 0.35 * exp(-u1 * u1);
   float a = band * uAmt * 0.2;
   gl_FragColor = vec4(vec3(1.0, 0.96, 0.88) * a, a);
 }`;

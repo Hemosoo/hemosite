@@ -38,7 +38,7 @@ export function nightEnvScene() {
           vec3 zen = vec3(0.035, 0.05, 0.11);
           vec3 hor = vec3(0.16, 0.13, 0.11);
           vec3 gnd = vec3(0.018, 0.016, 0.014);
-          vec3 c = h > 0.0 ? mix(hor, zen, pow(h, 0.55)) : mix(hor * 0.6, gnd, pow(-h, 0.4));
+          vec3 c = h > 0.0 ? mix(hor, zen, pow(max(h, 0.0), 0.55)) : mix(hor * 0.6, gnd, pow(max(-h, 0.0), 0.4));
           float m = max(dot(vD, uMoon), 0.0);
           c += vec3(0.75, 0.82, 1.0) * (pow(m, 900.0) * 30.0 + pow(m, 18.0) * 0.5);
           gl_FragColor = vec4(c, 1.0);
@@ -539,7 +539,7 @@ export function makeBeam(colour: THREE.Color, height: number, top: number, botto
                      mix(mix(hash(i+vec3(0,0,1)), hash(i+vec3(1,0,1)), f.x), mix(hash(i+vec3(0,1,1)), hash(i+vec3(1,1,1)), f.x), f.y), f.z); }
         void main(){
           float face = pow(abs(dot(normalize(vN), normalize(vV))), 1.6);
-          float fall = pow(vH, 0.7) * (0.35 + 0.65 * smoothstep(0.0, 0.2, vH));
+          float fall = pow(max(vH, 0.0), 0.7) * (0.35 + 0.65 * smoothstep(0.0, 0.2, vH));
           float dust = 0.65 + 0.7 * noise(vW * 1.8 + vec3(0.0, -uTime * 0.25, uTime * 0.1));
           float a = face * fall * dust * uAmt * (0.1 + 0.07 * uLayer);
           gl_FragColor = vec4(uColor * a, a);
@@ -601,7 +601,8 @@ export function makeShotArc(from: THREE.Vector3, to: THREE.Vector3, colour: THRE
       uniform float uDraw; uniform float uTime; uniform float uAmt; uniform vec3 uColor; varying float vU;
       void main(){
         if (vU > uDraw) discard;
-        float head = exp(-pow((uDraw - vU) * 14.0, 2.0)) * step(uDraw, 0.999);
+        float hd = (uDraw - vU) * 14.0;
+        float head = exp(-hd * hd) * step(uDraw, 0.999);
         float pulse = 0.5 + 0.5 * sin(vU * 40.0 - uTime * 5.0);
         float a = ((0.25 + 0.25 * pulse) * smoothstep(0.0, 0.08, vU) + head * 1.2) * uAmt;
         gl_FragColor = vec4(uColor * a, a);
@@ -719,7 +720,7 @@ export function makeFireflies(at: THREE.Vector3, n: number, map: THREE.Texture) 
         p += vec3(sin(t) * 0.6, sin(t * 1.3 + aSeed.z * 5.0) * 0.35, cos(t * 0.8) * 0.6);
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         gl_Position = projectionMatrix * mv;
-        float blink = pow(0.5 + 0.5 * sin(uTime * (1.2 + aSeed.w * 1.6) + aSeed.z * 9.0), 6.0);
+        float blink = pow(max(0.5 + 0.5 * sin(uTime * (1.2 + aSeed.w * 1.6) + aSeed.z * 9.0), 0.0), 6.0);
         vA = blink * uAmt;
         gl_PointSize = (18.0 + 20.0 * aSeed.w) * (0.4 + blink) / -mv.z * 10.0;
       }`,

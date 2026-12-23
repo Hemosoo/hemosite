@@ -23,10 +23,11 @@ uniform float uOpacity;
 varying float vAge;
 varying float vSide;
 void main() {
-  float age = pow(1.0 - vAge, 1.7);
-  float edge = mix(0.12, 1.0, pow(vSide, 2.2));
+  float age = pow(clamp(1.0 - vAge, 0.0, 1.0), 1.7);
+  float side = clamp(vSide, 0.0, 1.0);
+  float edge = mix(0.12, 1.0, pow(side, 2.2));
   float a = age * edge * uOpacity;
-  vec3 c = mix(uB, uA, vSide) * (1.0 + 0.8 * pow(vSide, 6.0) * age);
+  vec3 c = mix(uB, uA, side) * (1.0 + 0.8 * pow(side, 6.0) * age);
   gl_FragColor = vec4(c * a, a);
 }`;
 

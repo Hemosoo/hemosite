@@ -75,7 +75,7 @@ void main() {
   if (vAng > uHead || vAng < uTail) discard;
   float t = (vAng - uTail) / max(0.0001, uHead - uTail);
   // Thick near the blade, a thread at the tail.
-  float w = mix(0.08, 1.0, pow(t, 0.6));
+  float w = mix(0.08, 1.0, pow(max(t, 0.0), 0.6));
   float n = fbm(vec2(vAng * 7.0 - uTime * 3.0, vRad * 2.5 + uTime * 1.3));
   float lick = fbm(vec2(vAng * 22.0 + uTime * 5.0, vRad * 4.0));
   float d = (1.0 - vRad) / w + (n - 0.5) * 0.55;
@@ -195,7 +195,8 @@ void main() {
   vec3 low = uBand;
   vec3 col = mix(mid, top, smoothstep(0.05, 0.75, y));
   // The ember horizon.
-  float band = exp(-pow((y + 0.2) / 0.15, 2.0));
+  float yb = (y + 0.2) / 0.15;
+  float band = exp(-yb * yb);
   col = mix(col, low, band * (0.26 + 0.6 * uHeat));
   // Cel clouds: three flat tones, outlined where they step.
   // The clouds drift, slowly, whether or not the page is moving.
@@ -537,7 +538,7 @@ void main() {
   float flow = noise(vec2(u * 900.0 - uTime * 30.0, vUv.y * 4.0));
   float near = exp(-age * 60.0);
   if (uHalo > 0.5) {
-    float a = pow(facing, 2.0) * (0.16 + 0.5 * near) * (0.6 + 0.4 * flow);
+    float a = facing * facing * (0.16 + 0.5 * near) * (0.6 + 0.4 * flow);
     vec3 haloCol = texture2D(uStrip, vec2(u, 0.625)).rgb * 4.0 * 0.6;
     gl_FragColor = vec4(haloCol * a * (1.0 + uBoost), a);
     return;
@@ -545,7 +546,7 @@ void main() {
   // The colour the sword's fire had when it flew this stretch.
   vec3 hot = texture2D(uStrip, vec2(u, 0.125)).rgb * 4.0;
   vec3 body = mix(texture2D(uStrip, vec2(u, 0.375)).rgb, texture2D(uStrip, vec2(u, 0.625)).rgb, 0.55) * 4.0;
-  vec3 core = mix(body, hot * 0.9, pow(facing, 3.0));
+  vec3 core = mix(body, hot * 0.9, facing * facing * facing);
   core *= (0.55 + 0.45 * flow) * (0.55 + 1.6 * near) * (1.0 + uBoost);
   gl_FragColor = vec4(core, 1.0);
 }`;

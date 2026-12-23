@@ -463,7 +463,7 @@ export function makeLeafFall(lite: boolean) {
       void main(){
         // A lance-shaped leaf.
         float x = vUv.x; float y = abs(vUv.y - 0.5) * 2.0;
-        float w = sin(3.14159 * pow(x, 0.7));
+        float w = sin(3.14159 * pow(max(x, 0.0), 0.7));
         if (y > w) discard;
         vec3 c = uTint * vShade;
         float f = 1.0 - exp(-vD * 0.05);

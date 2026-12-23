@@ -515,7 +515,7 @@ export function mic(stationY: number): Piece {
         varying vec2 vUv; uniform float uTime;
         float h(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
         void main(){
-          float edge = pow(sin(vUv.x * 3.14159 * 2.0) * 0.5 + 0.5, 0.6);
+          float edge = pow(max(sin(vUv.x * 3.14159 * 2.0) * 0.5 + 0.5, 0.0), 0.6);
           float a = mix(0.015, 0.11, vUv.y) * (0.8 + 0.2 * sin(uTime * 0.7 + vUv.x * 12.0));
           vec2 g = vec2(vUv.x * 90.0, vUv.y * 60.0 + uTime * 0.6);
           float dust = step(0.985, h(floor(g))) * 0.6;
