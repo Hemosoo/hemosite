@@ -265,8 +265,6 @@ export const pj = {
    * rendering work at all (the idle clock stops) and no navigation.
    */
   paused: false,
-  /** Reserved: rendering quality. The scene keeps full quality; nothing adapts it. */
-  quality: "full" as "full" | "lite",
   /** The resting affordance: a cue, and the step counter. */
   cue: null as HTMLElement | null,
   counter: null as HTMLElement | null,

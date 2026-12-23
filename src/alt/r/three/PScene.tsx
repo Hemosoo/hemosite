@@ -24,7 +24,7 @@
  * world alive while the visitor rests: the blade breathes, mist drifts,
  * embers rise, light shafts move, the camera is never quite still.
  */
-import { useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 
 /**
@@ -51,6 +51,7 @@ import { arcMaterial, ribbonGeometry, ringMaterial, rockGeometry, smokeTexture, 
 import { setInk } from "./palette";
 import { CARD, glowTexture, GROUND_FX, GROUND_Y, LAST, LENGTH, makeEmbers, makeGround, makeLanding, makeMist, makeMotes, makeRidges, makeShafts, PATH, STATION_U, STATIONS } from "./world";
 import { debrisAt, enableShadows, makeBeam, makeBlobs, makeDebris, makeFireflies, makeKey, makeMoon, makeNotes, makePuffs, makeRoute, makeShotArc, makeSoundRings, nightEnvScene, smallBody, type DebrisBody } from "./world3";
+import { firstTier, makeGovernor, pinnedTier, rememberTier, TIERS, type Tier } from "./tier";
 import { arch, card, hoop, makeSplit, mic, parcels, sparks, table, type Piece, type Split, type StopState } from "./pieces";
 import { forge } from "./forge";
 import { COMPILE } from "./compile";
@@ -456,7 +457,7 @@ function chipTexture(colour: string) {
   return t;
 }
 
-function Director({ isLite }: { isLite: boolean }) {
+function Director({ isLite, tier }: { isLite: boolean; tier: Tier }) {
   const { camera, scene, gl, invalidate, size } = useThree();
   const size_ = size;
   const dof = useRef<DepthOfFieldEffect>(null);
@@ -2937,10 +2938,10 @@ function Director({ isLite }: { isLite: boolean }) {
         <primitive key={`hold${i}`} object={h.holder} />
       ))}
       <primitive object={dust.points} />
-      <EffectComposer multisampling={isLite ? 0 : 4} enableNormalPass={false}>
+      <EffectComposer multisampling={isLite ? 0 : TIERS[tier].msaa} enableNormalPass={false}>
         {/* Bloom only where light earns it: fire, the trail, embers, sparks. The card, the names and the HUD sit below the threshold. */}
         <Bloom ref={bloom} mipmapBlur luminanceThreshold={0.92} luminanceSmoothing={0.18} intensity={0.8} radius={0.74} />
-        {isLite ? null : <DepthOfField ref={dof} target={[0, 0, 0]} worldFocusRange={2.4} focalLength={0.05} bokehScale={6} />}
+        {isLite || !TIERS[tier].dof ? null : <DepthOfField ref={dof} target={[0, 0, 0]} worldFocusRange={2.4} focalLength={0.05} bokehScale={6} />}
         <ToneMapping mode={ToneMappingMode.NEUTRAL} />
         <primitive object={grade} dispose={null} />
         <ChromaticAberration ref={ca} radialModulation modulationOffset={0.35} offset={new THREE.Vector2(0.0007, 0.0004)} />
@@ -2955,8 +2956,9 @@ function Director({ isLite }: { isLite: boolean }) {
  * The slow clock: keeps the world alive when the scroll is still. It does no
  * work at all while the tab is hidden, the canvas is off screen, or the page
  * has paused the scene (Quick View, the poker table). Otherwise full rate.
+ * It also watches that rate, and asks for a lower tier (tier.ts) if it's poor.
  */
-function Idle({ isLite }: { isLite: boolean }) {
+function Idle({ isLite, tier, onTier }: { isLite: boolean; tier: Tier; onTier: (t: Tier) => void }) {
   const invalidate = useThree((st) => st.invalidate);
   const el = useThree((st) => st.gl.domElement);
   useEffect(() => {
@@ -2968,9 +2970,17 @@ function Idle({ isLite }: { isLite: boolean }) {
       if (onScreen) invalidate();
     });
     io.observe(el);
-    const loop = () => {
+    const gov = makeGovernor();
+    const pinned = pinnedTier() !== null;
+    const loop = (now: number) => {
       raf = requestAnimationFrame(loop);
-      if (document.hidden || !onScreen || pj.paused) return;
+      const drawing = !document.hidden && onScreen && !pj.paused;
+      // Not while the loader is up: compiling shaders says nothing about speed.
+      if (!isLite && !pinned) {
+        const next = gov.sample(now, drawing && !pj.locked, tier);
+        if (next !== tier) onTier(next);
+      }
+      if (!drawing) return;
       // Phones: thirty frames a second is plenty for a breathing world.
       if (isLite && n++ % 2) return;
       invalidate();
@@ -2980,22 +2990,37 @@ function Idle({ isLite }: { isLite: boolean }) {
       cancelAnimationFrame(raf);
       io.disconnect();
     };
-  }, [invalidate, isLite, el]);
+  }, [invalidate, isLite, el, tier, onTier]);
+  // On the lower tiers the shadow map is redrawn every other frame.
+  const n = useRef(0);
+  useFrame(({ gl }) => {
+    const every = isLite ? 1 : TIERS[tier].shadowEvery;
+    gl.shadowMap.autoUpdate = every === 1;
+    if (every > 1 && n.current++ % every === 0) gl.shadowMap.needsUpdate = true;
+  }, -1);
   return null;
 }
 
 export default function PScene() {
   const isLite = useMemo(lite, []);
+  const [tier, setTier] = useState<Tier>(firstTier);
+  const onTier = useCallback((t: Tier) => {
+    rememberTier(t);
+    setTier(t);
+  }, []);
+  useEffect(() => {
+    if (import.meta.env.DEV) Object.assign(window, { __tier: setTier });
+  }, []);
   return (
     <Canvas
       frameloop="demand"
-      dpr={isLite ? [1, 1.25] : [1, 1.6]}
+      dpr={isLite ? [1, 1.25] : Math.min(TIERS[tier].dpr, Math.max(1, window.devicePixelRatio || 1))}
       camera={{ fov: 36, near: 0.05, far: 180, position: [0, 0, 6] }}
       gl={{ antialias: false, powerPreference: "high-performance", stencil: false }}
       shadows="percentage"
     >
-      <Director isLite={isLite} />
-      <Idle isLite={isLite} />
+      <Director isLite={isLite} tier={tier} />
+      <Idle isLite={isLite} tier={tier} onTier={onTier} />
     </Canvas>
   );
 }
