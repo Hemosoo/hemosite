@@ -55,7 +55,7 @@ import { firstTier, makeGovernor, pinnedTier, rememberTier, TIERS, type Tier } f
 import { arch, card, hoop, makeSplit, mic, parcels, sparks, table, type Piece, type Split, type StopState } from "./pieces";
 import { forge } from "./forge";
 import { COMPILE } from "./compile";
-import { makeKatana, TIP } from "./katana";
+import { makeKatana, POMMEL, TIP } from "./katana";
 import { makeTrail } from "./trail";
 import { dissolve, makeTitle, titleUniforms, type TitleSpec } from "./titles";
 import { layout } from "./letters";
@@ -151,6 +151,7 @@ const ZAXIS = new THREE.Vector3(0, 0, 1);
 /** The sword's size in this world, and where its tip is from its grip. */
 const SCALE = 0.62;
 const TIP_W = TIP * SCALE;
+const POMMEL_W = POMMEL * SCALE;
 /** How far before and after each piece the cut runs, and the drift after (world units). */
 const APPROACH = 7;
 const PASS = 2.8;
@@ -1160,6 +1161,7 @@ function Director({ isLite, tier }: { isLite: boolean; tier: Tier }) {
       oq: new THREE.Quaternion(),
       oq2: new THREE.Quaternion(),
       tv: new THREE.Vector3(),
+      pom: new THREE.Vector3(),
       tw: new THREE.Vector3(),
       hv: 0,
       hvFirst: true,
@@ -1191,14 +1193,14 @@ function Director({ isLite, tier }: { isLite: boolean; tier: Tier }) {
     []
   );
 
-  /** Riding close beside the blade, a little behind its guard. */
-  const chase = (u: number, side: number, cam: THREE.Vector3, look: THREE.Vector3) => {
+  /** Riding beside the sword, far enough behind that the whole of it and the trail off its grip are in frame (`pull` 0: close in). */
+  const chase = (u: number, side: number, cam: THREE.Vector3, look: THREE.Vector3, pull = 1) => {
     PATH.getPointAt(u, s.c);
     basisAt(u, s.a, s.v, s.b);
     const lat = s.lat.crossVectors(s.a, UP);
     if (lat.lengthSq() < 1e-4) lat.set(1, 0, 0);
     lat.normalize();
-    cam.copy(s.c).addScaledVector(s.a, -TIP_W - 1.6).addScaledVector(lat, side * 0.85).addScaledVector(UP, 0.42);
+    cam.copy(s.c).addScaledVector(s.a, -TIP_W - 1.6 - 1.4 * pull).addScaledVector(lat, side * (0.85 + 0.4 * pull)).addScaledVector(UP, 0.42 + 0.3 * pull);
     look.copy(s.c).addScaledVector(s.a, 2.6);
   };
   /** Holding on piece k, swung round it as the hold goes on. */
@@ -1789,8 +1791,9 @@ function Director({ isLite, tier }: { isLite: boolean; tier: Tier }) {
       const h = smooth(s.hv);
       s.tip.lerp(D_.tip, h);
       s.q.slerp(s.hq, h);
-      // The tip's aura: where it has been.
-      D_.hist.unshift(D_.hist.pop()!.copy(s.tip));
+      // The trail's line: where the end of the grip has been.
+      s.a.set(-(TIP_W + POMMEL_W) * hsc, 0, 0).applyQuaternion(s.q);
+      D_.hist.unshift(D_.hist.pop()!.copy(s.tip).add(s.a));
       D_.n = Math.min(D_.hist.length, D_.n + 1);
     } else {
       s.hvFirst = true;
@@ -1813,27 +1816,39 @@ function Director({ isLite, tier }: { isLite: boolean; tier: Tier }) {
     glint.position.copy(s.tip);
     glint.scale.setScalar(show * (0.16 + 0.03 * Math.sin(time * 3)) * (0.6 + 0.4 * hsc));
 
-    // The trail: where the blade's outer half has been, tricks and all.
+    // The trail streams from the end of the grip, so the blade itself stays
+    // clear: it follows the line of flight one sword's length back, and its
+    // head bends to wherever the pommel really is (spins, slashes, tricks).
     colourAt(u, s.ca, s.cb);
     const tn = trail.samples;
     const back = du(5.5);
+    const u0 = Math.max(0, u - du(TIP_W + POMMEL_W));
+    PATH.getPointAt(u0, s.ta);
+    if (w.phase === "travel") {
+      basisAt(u0, s.tb, s.tc, s.td);
+      trick(k, u0, s.tb, s.tv, s.tw);
+      s.ta.add(s.tv);
+    }
+    s.pom.copy(kg.position).addScaledVector(s.a, -POMMEL_W / TIP_W).sub(s.ta);
     for (let i = 0; i < tn; i++) {
-      const ui = Math.max(0, u - (back * i) / (tn - 1));
-      // A ribbon in the blade's own plane, along the edge's line of flight:
-      // widest just behind the tip, narrowing as it ages.
+      const ui = Math.max(0, u0 - (back * i) / (tn - 1));
+      // A ribbon in the blade's own plane, widest at the pommel, narrowing as it ages.
       PATH.getPointAt(ui, s.ta);
       basisAt(ui, s.tb, s.tc, s.td);
       if (w.phase === "travel") {
         trick(k, ui, s.tb, s.tv, s.tw);
         s.ta.add(s.tv);
       }
-      const wv = 0.16 * (1 - (0.7 * i) / tn);
+      const near = 1 - i / (tn - 1);
+      s.ta.addScaledVector(s.pom, near * near);
+      // It leaves the pommel as a point and swells within a hand or two.
+      const wv = 0.085 * (1 - (0.7 * i) / tn) * (0.12 + 0.88 * smooth(Math.min(1, i / (tn * 0.2))));
       s.tb.copy(s.ta).addScaledVector(s.tc, -wv);
-      s.td.copy(s.ta).addScaledVector(s.tc, wv * 0.25);
+      s.td.copy(s.ta).addScaledVector(s.tc, wv);
       trail.set(i, s.tb, s.td);
     }
     if (s.hv > 0.002 && s.dance.n > 3) {
-      // Dancing: the ribbon follows the tip's own path instead, facing the lens.
+      // Dancing: the ribbon follows the pommel's own path instead, facing the lens.
       const H = s.dance.hist;
       const n = s.dance.n;
       camera.getWorldDirection(s.tvw);
@@ -1846,7 +1861,7 @@ function Director({ isLite, tier }: { isLite: boolean; tier: Tier }) {
         s.tc.crossVectors(s.tb, s.tvw);
         if (s.tc.lengthSq() < 1e-8) s.tc.set(0, 1, 0);
         s.tc.normalize();
-        const wv = 0.09 * (1 - i / tn) * hsc;
+        const wv = 0.09 * (1 - i / tn) * hsc * (0.12 + 0.88 * smooth(Math.min(1, i / (tn * 0.2))));
         s.tb.copy(s.ta).addScaledVector(s.tc, -wv);
         s.td.copy(s.ta).addScaledVector(s.tc, wv);
         trail.set(i, s.tb, s.td);
@@ -2190,7 +2205,8 @@ function Director({ isLite, tier }: { isLite: boolean; tier: Tier }) {
       s.cam.lerp(s.cam2, m);
       s.look.lerp(s.look2, m);
     } else {
-      chase(u, sideOf(k), s.cam, s.look);
+      // Closer in while it is still threading the last piece, so nothing of it crosses the lens.
+      chase(u, sideOf(k), s.cam, s.look, k > 0 && w.phase === "travel" ? smooth(seg(w.s, 0.28, 0.55)) : 1);
       // The camera follows the tricks, with intent: it leans after the blade.
       if (w.phase === "travel") {
         s.cam.addScaledVector(s.off, 0.45);

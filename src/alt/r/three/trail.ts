@@ -1,6 +1,6 @@
 /**
- * The light the blade leaves behind it: a sheet swept by the outer half of
- * the blade over the last few metres of flight, brightest at the edge and
+ * The light the sword leaves behind it: a ribbon streaming from the end of its
+ * grip over the last few metres of flight, brightest at one edge and
  * fading with age, in the stop's two tones. Rebuilt each frame from the
  * sword's own pose along the path, so it is as reversible as the rest.
  */

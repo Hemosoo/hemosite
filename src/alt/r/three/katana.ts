@@ -17,6 +17,8 @@ const GRIP = 0.92;
 export const BLADE_START = GRIP / 2 + 0.17;
 /** Where the tip is, from the origin. */
 export const TIP = BLADE_START + BLADE;
+/** How far the end of the grip is behind the middle of the grip (the sword's origin). */
+export const POMMEL = GRIP / 2;
 
 const canvas = (w: number, h: number) => {
   const c = document.createElement("canvas");
