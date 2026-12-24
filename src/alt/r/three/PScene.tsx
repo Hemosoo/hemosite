@@ -55,7 +55,8 @@ import { firstTier, makeGovernor, pinnedTier, rememberTier, TIERS, type Tier } f
 import { arch, card, hoop, makeSplit, mic, parcels, sparks, table, type Piece, type Split, type StopState } from "./pieces";
 import { forge } from "./forge";
 import { COMPILE } from "./compile";
-import { makeKatana, POMMEL, TIP } from "./katana";
+import { curveAt, makeKatana, POMMEL, TIP } from "./katana";
+import { makeSwordAura } from "./swordAura";
 import { makeTrail } from "./trail";
 import { dissolve, makeTitle, titleUniforms, type TitleSpec } from "./titles";
 import { layout } from "./letters";
@@ -486,6 +487,12 @@ function Director({ isLite, tier }: { isLite: boolean; tier: Tier }) {
     kt.group.traverse((o) => ((o as THREE.Mesh).isMesh ? (o.castShadow = true) : null));
     return kt;
   }, []);
+  // Its aura, which rides on it (added after, so it casts no shadow).
+  const swordAura = useMemo(() => {
+    const au = makeSwordAura();
+    katana.group.add(au.group);
+    return au;
+  }, [katana]);
   const trail = useMemo(() => makeTrail(isLite ? 40 : 56), [isLite]);
   // ── R: the grove, drifting leaves, the moon, the last name, the embers ──
   const grove = useMemo(() => {
@@ -1078,10 +1085,10 @@ function Director({ isLite, tier }: { isLite: boolean; tier: Tier }) {
       pj.wake = null;
       env.dispose();
       pm.dispose();
-      [ground, mist, ridges, shafts, embers, motes, theCard, katana, trail].forEach((x) => x.dispose());
+      [ground, mist, ridges, shafts, embers, motes, theCard, katana, swordAura, trail].forEach((x) => x.dispose());
       glow.dispose();
     };
-  }, [gl, scene, camera, invalidate, ground, mist, ridges, shafts, embers, motes, theCard, katana, trail, glow, extras]);
+  }, [gl, scene, camera, invalidate, ground, mist, ridges, shafts, embers, motes, theCard, katana, swordAura, trail, glow, extras]);
 
   const hemi = useRef<THREE.HemisphereLight>(null);
   const key = useRef<THREE.DirectionalLight>(null);
@@ -1813,8 +1820,8 @@ function Director({ isLite, tier }: { isLite: boolean; tier: Tier }) {
       bladeLight.current.color.copy(s.ca);
       bladeLight.current.intensity = 5 * show;
     }
-    glint.position.copy(s.tip);
-    glint.scale.setScalar(show * (0.16 + 0.03 * Math.sin(time * 3)) * (0.6 + 0.4 * hsc));
+    // The glint shows only as the blade turns for a strike (below).
+    glint.visible = false;
 
     // The trail streams from the end of the grip, so the blade itself stays
     // clear: it follows the line of flight one sword's length back, and its
@@ -2401,6 +2408,14 @@ function Director({ isLite, tier }: { isLite: boolean; tier: Tier }) {
         : amT > 0 && amzFx.current
           ? 0.85 * amzFx.current.impact(amazonAt(w.s).i, amT)
           : 0;
+    // The sword's aura: banked at rest, up in flight, flaring as it strikes.
+    {
+      const lit = k < 0 ? smooth(seg(os, 0.05, 0.1)) : 1;
+      const power = lit * ((k >= 0 && w.phase === "hold" ? 0.7 : 0.95) + 0.25 * cine + 0.6 * impact);
+      colourAt(u, s.ca, s.cb);
+      swordAura.update(time, camera, s.ca, s.cb, power);
+      katana.charge(s.ca, 0.16 * power);
+    }
     grade.saturation = 1.06 + 0.36 * cine + 0.2 * impact;
     grade.contrast = 0.2 + 0.14 * cine;
     if (bloom.current) bloom.current.intensity = 0.8 + 0.55 * cine + 1.25 * impact;
@@ -2822,7 +2837,9 @@ function Director({ isLite, tier }: { isLite: boolean; tier: Tier }) {
       // The glint runs down the edge while it turns.
       if (isCut && cs >= B.approach && cs < B.windup) {
         const gt = seg(cs, B.approach + 0.03, B.windup - 0.02);
-        s.a.set(TIP_W * (0.25 + 0.75 * gt), 0, 0).applyQuaternion(s.q);
+        // Along the blade's own curve, so it stays on the steel to the very tip.
+        s.a.set(TIP_W * (0.25 + 0.75 * gt), curveAt(gt) * SCALE, 0).applyQuaternion(s.q);
+        glint.visible = true;
         glint.position.copy(kg.position).add(s.a);
         glint.scale.setScalar(0.1 + 0.24 * Math.sin(Math.PI * gt));
       }

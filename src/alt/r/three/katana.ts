@@ -157,11 +157,14 @@ export function glintTexture() {
   return tex(c);
 }
 
+/** How far the blade has curved up off the straight, at a station along it. */
+export const curveAt = (s: number) => 0.13 * s * s;
+
 /** The blade's shape at a station along it (0 at the collar, 1 at the tip). */
 function station(s: number) {
   const x = BLADE_START + s * BLADE;
   // Curvature: the back rises toward the tip, so the edge is on the outside of the curve.
-  const yc = 0.13 * s * s;
+  const yc = curveAt(s);
   const w = 0.158 - 0.04 * s;
   const spine = yc + w / 2;
   // The point: the edge sweeps up to meet the back over the last tenth.
@@ -237,6 +240,8 @@ export interface Katana {
   bladeGeo: THREE.BufferGeometry[];
   materials: THREE.Material[];
   setOpacity(o: number): void;
+  /** Light the steel itself from within, in the aura's colour. */
+  charge(c: THREE.Color, amount: number): void;
   dispose(): void;
 }
 
@@ -308,6 +313,12 @@ export function makeKatana(): Katana {
     setOpacity(o) {
       for (const m of materials) m.opacity = o;
       group.visible = o > 0.005;
+    },
+    charge(c, amount) {
+      for (const m of [steelEdge, steelRidge]) {
+        m.emissive.copy(c);
+        m.emissiveIntensity = amount;
+      }
     },
     dispose() {
       geos.forEach((g) => g.dispose());
