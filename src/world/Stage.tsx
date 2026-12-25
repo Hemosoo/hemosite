@@ -14,7 +14,7 @@ import { damp, ease, span } from "../stage/shot";
 import { firstTier, governor, pinned, remember, small, TIERS, type Tier } from "../stage/tier";
 import { lives, type Beat, type Life } from "./life";
 import { loadModel, SETS, sky, type Model, type SetName } from "./model";
-import { eyeAt, hourAt, into, K, newEye, newHour, outOf } from "./route";
+import { eyeAt, hourAt, into, K, newEye, newHour, outOf, SWITCH } from "./route";
 import { CHECKPOINTS, film } from "./script";
 
 const NEAR = 0.045, FAR = 1100;
@@ -30,7 +30,9 @@ function seen(t: number): SetName[] {
   if (t < 69.2) return ["den", "tower", "ground", "city"];
   return ["ground", "campus", "city", "tower", "works", "studio", "theatre", "gym"];
 }
-const AROUND: SetName[] = ["studio", "city"];
+const AROUND: SetName[] = ["studio", "city"], AROUND_NEAR: SetName[] = ["studio", "city", "campus", "tower", "works", "ground"];
+/** The air is as thick as the size we are. It thickens as we shrink onto the bench, and thins again over the rooftops. */
+const thick = (t: number) => (t < SWITCH ? 1 : Math.exp(-Math.log(K) * (1 - ease(span(t, SWITCH, 42.9))) - 2.1 * ease(span(t, 75, 78.4))));
 /** What the eye settles to, room by room: seconds, stops of light, contrast, colour. */
 const EXPOSE: [number, number, number, number][] = [
   [0, 1.0, 1.1, 1.0], [8.6, 1.05, 1.1, 1.0], [10, 1.9, 1.14, 0.95], [13, 1.7, 1.12, 0.95], [16, 1.15, 1.1, 0.98], [28, 1.05, 1.1, 1.0], [31, 1.5, 1.08, 0.98], [36, 1.5, 1.08, 0.98], [40, 1.35, 1.1, 1.0],
@@ -53,7 +55,7 @@ function Director({ tier, onTier, onFirst, onLoad }: { tier: Tier; onTier: (t: T
     model: Model; scene: THREE.Scene; life: Life[]; sun: THREE.DirectionalLight; shadows: THREE.DirectionalLight["shadow"][]; spot: THREE.SpotLight; dome: THREE.Mesh;
   }>(null);
   const R = useRef({
-    eye: newEye(), hour: newHour(), cams: [0, 1, 2].map(() => new THREE.PerspectiveCamera()), ray: new THREE.Raycaster(), rayIn: new THREE.Raycaster(), mx: 0, my: 0, seated: 0, lastT: -9, dirty: 9, gov: governor(), first: false, focus: 5,
+    eye: newEye(), hour: newHour(), cams: [0, 1, 2].map(() => new THREE.PerspectiveCamera()), ray: new THREE.Raycaster(), rayIn: new THREE.Raycaster(), mx: 0, my: 0, seated: 0, lastT: -9, dirty: 9, beat: 0, gov: governor(), first: false, focus: 5,
     look: look({ bloom: 0.05, vignette: 0.2 }), v: new THREE.Vector3(),
   });
 
@@ -166,7 +168,8 @@ function Director({ tier, onTier, onFirst, onLoad }: { tier: Tier; onTier: (t: T
     sky.uAir.value.copy(h.air);
     sky.uGlow.value.copy(h.glow).multiplyScalar(h.sunK);
     sky.uSunDir.value.copy(h.sun);
-    sky.uAirK.value = h.airK;
+    const air = thick(t);
+    sky.uAirK.value = h.airK * air;
     sky.uTime.value = time;
     sun.color.setRGB(h.sunC.x, h.sunC.y, h.sunC.z);
     sun.intensity = 4.2 * h.sunK;
@@ -197,6 +200,8 @@ function Director({ tier, onTier, onFirst, onLoad }: { tier: Tier; onTier: (t: T
     sky.uRes.value.set(W, H);
     // the sun's shadows only change while something moves it
     if (Math.abs(t - r.lastT) > 0.004) r.dirty = 2;
+    // or while the tram and the trees move in it, if there's time to spare
+    else if (tier <= 1 && h.sunK > 0.02 && ++r.beat % 3 === 0) r.dirty = 1;
     r.lastT = t;
     const shadow = (i: number, x: number, y: number, z: number, rad: number) => {
       const s = w.shadows[i];
@@ -214,9 +219,10 @@ function Director({ tier, onTier, onFirst, onLoad }: { tier: Tier; onTier: (t: T
       }
       if (r.dirty > 0 && h.sunK > 0) s.needsUpdate = true;
     };
-    const pass = (c: THREE.PerspectiveCamera, scale: number, live: number, gain: number, sets: SetName[], lifeOn: boolean, dome: boolean) => {
+    const pass = (c: THREE.PerspectiveCamera, scale: number, live: number, gain: number, sets: SetName[], lifeOn: boolean, dome: boolean, detail = 1) => {
       for (const s of SETS) model.sets[s].root.visible = sets.includes(s);
       for (const l of w.life) l.root.visible = t >= l.on[0] && t <= l.on[1] && (lifeOn || !!l.everywhere);
+      for (const l of w.life) l.detail?.(detail * [1, 1, 0.8, 0.55][tier]);
       w.dome.visible = dome;
       sky.uScale.value = scale;
       sky.uLive.value = live;
@@ -240,18 +246,15 @@ function Director({ tier, onTier, onFirst, onLoad }: { tier: Tier; onTier: (t: T
     const f = r.v.copy(e.at).sub(e.pos).setY(0).normalize(), box = onBench ? 15 : t < 13 ? 46 : 34;
     shadow(0, onBench ? 3 : e.pos.x + f.x * box * 0.62, onBench ? 2 : 2, onBench ? -17 : e.pos.z + f.z * box * 0.62, e.f ? 74 : box);
     // the workshop
-    const lampHold = model.sets.studio.u.uLamp.value;
     if (!sealed) {
-      model.sets.studio.u.uLamp.value = 0.2 + 0.8 * h.lamps;
-      pass(cOut, K, 0, 1.5, AROUND, false, true);
-      model.sets.studio.u.uLamp.value = lampHold;
+      pass(cOut, K, 0, 1 + 0.5 * (1 - Math.log(1 / Math.max(air, 1 / K)) / Math.log(K)), t > SWITCH && t < 41.6 ? AROUND_NEAR : AROUND, false, true, 0.5);
     }
     // here
     pass(cam, 1, 1, 1, show, true, false);
     // and on the bench
     if (onBench) {
       shadow(1, -3, 0, 0, 74);
-      pass(cIn, 1 / K, 1, 1, ["ground", "campus", "city", "tower", "works", "studio", "theatre", "gym"], false, false);
+      pass(cIn, 1 / K, 1, 1, ["ground", "campus", "city", "tower", "works", "studio", "theatre", "gym"], false, false, 0.45);
     }
     r.dirty--;
     gl.autoClear = true;

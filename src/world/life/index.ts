@@ -2,6 +2,12 @@
 import type * as THREE from "three";
 import type { Model } from "../model";
 import type { Eye, Hour } from "../route";
+import { clock, crumbs, fallen, tram, trolley } from "./campus";
+import { lift, table } from "./den";
+import { court, curtain } from "./hall";
+import { planes } from "./roof";
+import { thread } from "./route";
+import { exchange, press, sorting } from "./works";
 
 export interface Beat {
   /** Where on the route, in seconds; and real seconds, always running. */
@@ -29,6 +35,8 @@ export interface Life {
   on: [number, number];
   /** Also drawn in the model on the bench and the workshop around us. */
   everywhere?: boolean;
+  /** How much of it to draw, 0..1, in the pass about to start. */
+  detail?(f: number): void;
   update(b: Beat): void;
   /** A last say over the camera. */
   camera?(e: Eye, seated: number, t: number): void;
@@ -42,6 +50,6 @@ export interface Kit {
   small: boolean;
 }
 export async function lives(k: Kit): Promise<Life[]> {
-  void k;
-  return [];
+  // `court` takes the ball out of the model, and `table` keeps a copy of it
+  return [crumbs(k), thread(k), tram(k), fallen(k), clock(k), trolley(k), sorting(k), exchange(k), press(k), curtain(k), await table(k), court(k), lift(k), planes(k)];
 }

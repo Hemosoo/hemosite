@@ -65,6 +65,7 @@ export default function App() {
     try {
       await navigator.clipboard.writeText(PERSON.email);
       setCopied(true);
+      dispatchEvent(new Event("world:send"));
       setTimeout(() => setCopied(false), 1800);
     } catch {
       /* the address is selectable text */

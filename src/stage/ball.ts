@@ -18,6 +18,8 @@ export interface Bounds {
   /** Half-extent in x, and z limits, of the room. */
   x: [number, number];
   z: [number, number];
+  /** Radius of an opening in the floor right under the ring: a ball can go down it. */
+  hole?: number;
 }
 export interface Ball {
   mesh: THREE.Object3D;
@@ -200,7 +202,7 @@ export class Hoop {
       this.bounce(b, n.set(0, 0, 1), 0.68, 0.3, "glass");
     }
     // room
-    if (b.p.y < R) {
+    if (b.p.y < R && !(this.bounds.hole && (b.p.y < -0.05 || r < this.bounds.hole))) {
       b.p.y = R;
       if (Math.abs(b.v.y) < 0.28) {
         b.v.y = 0;
@@ -208,6 +210,21 @@ export class Hoop {
         b.v.z *= 1 - 0.25 * H;
         b.w.set(b.v.z / R, 0, -b.v.x / R);
       } else this.bounce(b, n.set(0, 1, 0), 0.77, 0.5, "floor");
+    }
+    if (this.bounds.hole && b.p.y < -0.05) {
+      // the shaft's own wall
+      const m = this.bounds.hole - R;
+      if (r > m) {
+        n.set(-b.p.x / r, 0, -b.p.z / r);
+        b.p.x *= m / r;
+        b.p.z *= m / r;
+        this.bounce(b, n, 0.5, 0.2, "floor");
+      }
+      if (b.p.y < -7) {
+        b.live = false;
+        b.mesh.visible = false;
+      }
+      return;
     }
     const { x, z } = this.bounds;
     const wall = (v: "x" | "z", at: number, s: number, e: number) => {
@@ -289,12 +306,12 @@ export function contact(balls: Ball[], w: number, d: number, cx: number, cz: num
   const m = new THREE.Mesh(
     new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2),
     new THREE.ShaderMaterial({
-      uniforms: u, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
-      vertexShader: "varying vec3 w; void main(){ vec4 p = modelMatrix * vec4(position, 1.); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }",
+      uniforms: { ...u, o: { value: new THREE.Vector3(cx, 0.003, cz) } }, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+      vertexShader: "varying vec3 w; uniform vec3 o; void main(){ w = position + o; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
       fragmentShader: `varying vec3 w; uniform vec4 b[${balls.length}]; uniform float k; void main(){ float o = 1.; for (int i = 0; i < ${balls.length}; i++) { vec3 d = b[i].xyz - w; float r2 = dot(d, d); o *= 1. - b[i].w * ${(R * R).toFixed(5)} * max(d.y, 0.) / (r2 * sqrt(r2)) * 1.0 * ${(1).toFixed(1)}; } gl_FragColor = vec4(0., 0., 0., (1. - o) * k); }`,
     })
   );
   m.position.set(cx, 0.003, cz);
   m.renderOrder = 2;
-  return { mesh: m, update: () => balls.forEach((x, i) => u.b.value[i].set(x.p.x, x.p.y, x.p.z, x.live ? 1 : 0)) };
+  return { mesh: m, update: () => balls.forEach((x, i) => u.b.value[i].set(x.p.x, x.p.y, x.p.z, x.live && x.p.y > 0 ? 1 : 0)) };
 }

@@ -135,7 +135,8 @@ export interface Model {
   sets: Record<SetName, { root: THREE.Object3D; u: SetUniforms; env: THREE.Texture }>;
   parts: Record<string, THREE.Object3D>;
   info: Manifest & { desks: [number, number][]; rolls: [number, number, number][]; track: [number, number][] };
-  crumbs: Float32Array;
+  /** A material for something small that sits on a set and takes its light from the baked map there (give it `uv1`). */
+  onto(set: SetName, d: Partial<MatDef>): THREE.MeshStandardMaterial;
   /** A material for something that moves, lit by a set's probe, lamps and the sun. */
   live(set: SetName, d: Partial<MatDef>, o?: { window?: boolean }): THREE.MeshStandardMaterial;
   tex(name: string): Promise<THREE.Texture>;
@@ -147,19 +148,18 @@ export async function loadModel(gl: THREE.WebGLRenderer, o: { lamp: number; day:
   let done = 0;
   const names = [...new Set(Object.values(info.mats).flatMap((m) => (m.tex ? [m.tex] : [])))];
   const withN = new Set(Object.values(info.mats).flatMap((m) => (m.tex && (m.ntex || m.rtex) ? [m.tex] : [])));
-  const total = SETS.length * 3 + names.length + withN.size + 6;
+  const total = SETS.length * 3 + names.length + withN.size + 5;
   const step = <T,>(p: Promise<T>, w = 1) => p.then((x) => ((done += w), progress(Math.min(1, done / total)), x));
   const lm2 = info.lm2 as Record<string, number>, probes = info.probes as Record<string, number[]>;
   const map = (file: string, max: number) => step(loadTexture(file, true, { max, repeat: false }));
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  const [glb, days, lamps, envs, tc, tn, crumbs] = await Promise.all([
+  const [glb, days, lamps, envs, tc, tn] = await Promise.all([
     step(loader.loadAsync(`${BASE}world.glb`), 5),
     Promise.all(SETS.map((s) => (info.lm[s] ? map(`world_${s}.webp`, o.day) : null))),
     Promise.all(SETS.map((s) => map(`world_${s}_l.webp`, o.lamp))),
     Promise.all(SETS.map((s) => step(new HDRLoader().loadAsync(`${BASE}world_${s}_env.hdr`)))),
     Promise.all(names.map((n) => step(loadTexture(`tex/${n}_c.webp`, true)))),
     Promise.all([...withN].map((n) => step(loadTexture(`tex/${n}_n.webp`, false)))),
-    step(fetch(`${BASE}world_crumbs.bin`).then((r) => r.arrayBuffer())),
   ]);
   const colour = new Map(names.map((n, i) => [n, tc[i]])), normal = new Map([...withN].map((n, i) => [n, tn[i]]));
   const pm = new THREE.PMREMGenerator(gl);
@@ -227,8 +227,9 @@ export async function loadModel(gl: THREE.WebGLRenderer, o: { lamp: number; day:
     group.add(c);
   }
   return {
-    group, sets, parts, info, crumbs: new Float32Array(crumbs),
+    group, sets, parts, info,
     live: (s, d, q) => make({ color: [1, 1, 1], ...d } as MatDef, "live", SETS.indexOf(s), false, !!q?.window),
+    onto: (s, d) => make({ color: [1, 1, 1], ...d } as MatDef, "onto", SETS.indexOf(s), true),
     tex: (n) => loadTexture(`tex/${n}_c.webp`, true, { max: 2048 }),
     dispose() {
       group.traverse((x) => (x as THREE.Mesh).geometry?.dispose());

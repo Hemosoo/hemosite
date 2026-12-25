@@ -46,6 +46,8 @@ export const film = {
   /** 0..1, a dip to dark while jumping far. */
   dip: 0,
   seated: false,
+  /** A shot has gone in, and down. */
+  made: false,
   mouse: { x: 0, y: 0, has: false, touch: false, down: 0 },
   words: [] as (HTMLElement | null)[],
   /** The dot on the section drawing. */
