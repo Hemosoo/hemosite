@@ -16,7 +16,8 @@ export interface Line {
 const FACE = '"Familjen Grotesk Variable"';
 /** A mask w by h metres, drawn at `res` pixels a metre. */
 export async function letter(lines: Line[], w: number, h: number, res = 220) {
-  await document.fonts.load(`600 40px ${FACE}`);
+  // the letters themselves, not the default sample (a space); a font that fails to arrive falls back, it never holds up the room
+  await document.fonts.load(`600 40px ${FACE}`, "Hemosoo 0123456789").catch(() => {});
   const k = Math.min(res, 4096 / Math.max(w, h)), c = document.createElement("canvas"), g = c.getContext("2d")!;
   c.width = Math.round(w * k);
   c.height = Math.round(h * k);
