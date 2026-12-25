@@ -1,9 +1,8 @@
 /**
- * The deck's visual language, taken from the PokerCards reference.
+ * The deck's visual language: paper, two inks, one back.
  *
  * Everything is derived from these constants so the 52 cards stay a system
- * rather than 52 drawings. Suit colours are Atom One, which is also what the
- * rest of the site runs on — the deck was designed against the same palette.
+ * rather than 52 drawings, and match the deck on the modelled table.
  */
 
 export type Suit = "spades" | "hearts" | "diamonds" | "clubs";
@@ -15,28 +14,19 @@ export const CARD_H = 350;
 export const CARD_R = 22;
 
 export const INK = {
-  /**
-   * Face stock. Was #20242c on a #16202b felt — 1.06:1, so the cards read as
-   * holes in the table rather than objects on it. The felt is now held dark
-   * and only the stock lifts, which is what actually buys separation: 1.76:1.
-   * The suit colours still clear 3:1 against it, red the tightest at 3.11.
-   */
-  face: "#3a4354",
-  faceEdge: "#56627a",
-  /** Back stock stays a shade deeper, so face-down still reads as different. */
-  back: "#2c3442",
-  backLine: "#8fa3bd",
-  backAccent: "#98c379",
-  /** Face-card line art fades toward this. */
-  violet: "#c678dd",
+  /** Paper stock and its cut edge, as on the modelled table. */
+  face: "#f4eee1",
+  faceEdge: "#cdbf9f",
+  back: "#1b2a55",
+  backLine: "#d3d9ea",
+  /** The wash over a card that makes the winning hand. */
+  gold: "#c08a2c",
+  /** The second ink in the court cards. */
+  second: "#8a5a1e",
 } as const;
 
-export const SUIT_COLOR: Record<Suit, string> = {
-  spades: "#61afef",
-  hearts: "#e06c75",
-  diamonds: "#e5c07b",
-  clubs: "#98c379",
-};
+const RED = "#a31a1a", BLACK = "#1a1a1d";
+export const SUIT_COLOR: Record<Suit, string> = { spades: BLACK, hearts: RED, diamonds: RED, clubs: BLACK };
 
 /**
  * Suit silhouettes, each drawn in a 100 x 100 box so they can be dropped into

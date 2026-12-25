@@ -7,8 +7,8 @@ import { INK } from "./poker/cardTheme";
 import { TINT_FADE_MS, cardShadow } from "./poker/cardLayout";
 import PokerCard from "./poker/PokerCard";
 
-/** Cards carrying the hand wear the deck's violet, the ace of spades' colour. */
-const TINT = INK.violet;
+/** Cards carrying the hand are washed in gold. */
+const TINT = INK.gold;
 
 /**
  * Card sizes are heights only — the SVG carries a 2.5:3.5 viewBox, so the
