@@ -15,6 +15,47 @@ import { STOPS } from "../script";
 const CARDS = ["Ah", "Kd", "10s", "9c", "7d", "6h", "2c", "back"];
 const FELT = 0.7605;
 
+/**
+ * The cloth. The lamp is so warm that plain navy goes brown under it, so this
+ * one is dyed bluer. And the bake holds the shadows of the hand in play: when
+ * that's cleared for the real game its shadows have to go too. The lamp is
+ * round, so the bare cloth is the same bake read at the same distance from the
+ * middle, all the way round, keeping the brightest.
+ */
+function cloth(baked: THREE.Mesh[]) {
+  const bare = { value: 0 }, disc = { value: new THREE.Matrix3() };
+  const mesh = baked.find((o) => (o.material as THREE.Material).name === "felt")!, m = mesh.material as THREE.MeshStandardMaterial;
+  m.color.setRGB(0.014, 0.08, 0.9);
+  m.envMapIntensity = 0.12;
+  // where on the lightmap a point of the cloth is: read off its largest level triangle
+  const g = mesh.geometry, pos = g.attributes.position, uv = g.attributes.uv1, ix = g.index!, P = [0, 1, 2].map(() => new THREE.Vector3());
+  let best = 0;
+  for (let i = 0; i < ix.count; i += 3) {
+    const v = [0, 1, 2].map((j) => ix.getX(i + j));
+    v.forEach((k, j) => P[j].fromBufferAttribute(pos, k).applyMatrix4(mesh.matrixWorld));
+    const area = Math.abs((P[1].x - P[0].x) * (P[2].z - P[0].z) - (P[2].x - P[0].x) * (P[1].z - P[0].z));
+    if (area <= best || Math.abs(P[0].y - P[1].y) + Math.abs(P[0].y - P[2].y) > 1e-3) continue;
+    best = area;
+    const w = new THREE.Matrix3().set(P[0].x, P[1].x, P[2].x, P[0].z, P[1].z, P[2].z, 1, 1, 1).invert();
+    disc.value.set(uv.getX(v[0]), uv.getX(v[1]), uv.getX(v[2]), uv.getY(v[0]), uv.getY(v[1]), uv.getY(v[2]), 0, 0, 1).multiply(w);
+  }
+  const patch = m.onBeforeCompile, key = m.customProgramCacheKey();
+  m.customProgramCacheKey = () => `${key}cloth`;
+  m.onBeforeCompile = (s, r) => {
+    patch.call(m, s, r);
+    Object.assign(s.uniforms, { uBare: bare, uDisc: disc });
+    s.fragmentShader = s.fragmentShader
+      .replace("varying vec3 vWP;", "varying vec3 vWP; uniform float uBare; uniform mat3 uDisc;")
+      .replace("reflectedLight.directDiffuse *= uLive;", "reflectedLight.directDiffuse *= uLive; reflectedLight.directSpecular *= .12;")
+      .replace(" float relief = 1.;", ` if (uBare > 0.) { vec3 most = lmL;
+   for (int i = 1; i < 14; i++) { float a = float(i) * .4488; vec2 q = mat2(cos(a), sin(a), -sin(a), cos(a)) * vWP.xz;
+     most = max(most, texture2D(lightMap, (uDisc * vec3(q, 1.)).xy).rgb * uRange * uLight); }
+   lmL = mix(lmL, most, uBare * (1. - smoothstep(.58, .66, length(vWP.xz)))); }
+ float relief = 1.;`);
+  };
+  return bare;
+}
+
 export const load: LoadPlace = async (gl) => {
   const place = await loadPlace({ name: "poker", box: [[-3.1, -3, 0], [3.1, 2.9, 2.95]], macro: { panel: 0.3, felt: 0.12, walnut: 0.2, leatherc: 0.3, railpad: 0.3, cardm: 0, chipm: 0 }, keys: [[0, 0, 1.66, 1.4], [0.25, 2.75, 1.9, 0.3], [-2.35, 2.75, 1.9, 0.3], [2.95, 1.3, 1.9, 0.3]] }, gl);
   const scene = new THREE.Scene();
@@ -32,6 +73,7 @@ export const load: LoadPlace = async (gl) => {
   lamp.shadow.radius = 6;
   lamp.shadow.bias = -0.0004;
   scene.add(lamp, lamp.target);
+  const bare = cloth(place.baked);
   const felt = new THREE.Mesh(new THREE.CircleGeometry(0.76, 64).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ opacity: 0.62, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
   felt.position.y = FELT - 0.0003;
   felt.receiveShadow = true;
@@ -153,6 +195,7 @@ export const load: LoadPlace = async (gl) => {
       sit = c.seated;
       const clear = sit > 0.55;
       play.visible = !clear;
+      bare.value = clear ? 1 : 0;
       tossed.visible = !clear;
       const near = c.has && c.ray.ray.intersectPlane(table, hit) ? Math.max(0, 1 - hit.distanceTo(mineAt) / 0.5) : 0;
       // with nobody pointing, you check them yourself now and then

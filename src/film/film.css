@@ -66,8 +66,8 @@
 .w-amazon-2 .f-body { position: absolute; right: var(--edge); bottom: clamp(88px, 13vh, 150px); width: min(35em, 37vw); }
 
 /* ── Projects: a wall text and a row of captions ── */
-.w-projects { --burn: linear-gradient(0deg, rgba(5, 5, 6, 0.82), rgba(5, 5, 6, 0.3) 26%, transparent 40%), linear-gradient(125deg, rgba(5, 5, 6, 0.6), transparent 34%); }
-.w-projects .f-head { position: absolute; left: var(--edge); top: clamp(84px, 13vh, 150px); width: min(27em, 34vw); display: grid; gap: 1.2em; }
+.w-projects { --burn: linear-gradient(0deg, rgba(5, 5, 6, 0.82), rgba(5, 5, 6, 0.3) 26%, transparent 40%), linear-gradient(112deg, rgba(5, 5, 6, 0.86) 6%, rgba(5, 5, 6, 0.55) 20%, transparent 36%); }
+.w-projects .f-head { position: absolute; left: var(--edge); top: clamp(84px, 13vh, 150px); width: min(20em, 24vw); display: grid; gap: 1.2em; }
 .f-notes { position: absolute; left: var(--edge); right: var(--edge); bottom: clamp(88px, 13vh, 150px); display: grid; grid-template-columns: repeat(4, 1fr); gap: clamp(18px, 2.6vw, 48px); }
 .f-notes dt { font-weight: 600; color: var(--ink); margin-bottom: 0.3em; }
 
@@ -200,4 +200,4 @@
   .qv-face { order: 0; width: 96px; height: 120px; }
 }
 @media (max-width: 820px) and (max-height: 740px) { .f-words { font-size: 13.5px; } .f-words .f-print, .f-notes div[data-rank="3"], .w-amazon li[data-rank="1"] { display: none; } }
-@media (max-width: 820px) and (min-width: 0) { .f-top { font-size: 14px; } }
+@media (max-width: 820px) { .f-top { font-size: 14px; background: linear-gradient(180deg, rgba(4, 5, 8, 0.62), transparent); } }

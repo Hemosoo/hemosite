@@ -96,7 +96,7 @@ export default function App() {
       onLeave: (_f, to) => setAt(to),
     });
     nav.current = n;
-    if (import.meta.env.DEV || new URLSearchParams(location.search).has("shot")) Object.assign(window, { __film: film, __nav: n, __goto: (k: number, u: number) => (film.want(k), (film.t = STARTS[k] + u)) });
+    if (import.meta.env.DEV || new URLSearchParams(location.search).has("shot")) Object.assign(window, { __film: film, __nav: n, __goto: (k: number, u: number) => (film.want(k), (film.t = STARTS[k] + u), setAt(CHECKPOINTS.reduce((b, c, i) => (Math.abs(c.t - film.t) < Math.abs(CHECKPOINTS[b].t - film.t) ? i : b), 0))) });
     return () => {
       n.dispose();
       nav.current = null;

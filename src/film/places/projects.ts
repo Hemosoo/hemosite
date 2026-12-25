@@ -111,7 +111,7 @@ void main(){ if (off()) discard; float s = stage(); vec3 n = normalize(vN) * (gl
     { t: 0, pos: [0, -7.4, 1.5], at: [0, 1, 1.45], mm: 30, ap: 0.2, focus: 7 },
     { t: 1.6, pos: [0.5, -5.2, 1.42], at: [0.1, 0.6, 1.3], mm: 30, ap: 0.25, focus: 5 },
     { t: 3.7, pos: [1.7, -1.55, 1.22], at: [0.0, 0.3, 1.02], mm: 32, ap: 0.7, focus: 1.9 },
-    { t: rest, pos: [-1.0, -3.05, 1.92], at: [-0.42, 0.6, 1.0], mm: 25, ap: 0.18, focus: 3.3, rest: true },
+    { t: rest, pos: [-1.0, -3.05, 1.92], at: [-0.8, 0.6, 1.0], mm: 25, ap: 0.18, focus: 3.3, rest: true },
     { t: STOPS[2].end, pos: [-0.02, -0.85, 1.02], at: [0, 0.6, 1.08], mm: 30, ap: 0.6, focus: 0.9 },
   ]);
   let dir = 1, from = -2.12, clock = 0, lo = 1, hi = 0, seen = -1, held = 0;
