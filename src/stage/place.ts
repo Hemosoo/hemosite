@@ -28,6 +28,8 @@ export interface MatDef {
   sat?: number;
 }
 export interface Manifest {
+  /** Where each moving part hinges, in three's axes. */
+  pivots?: Record<string, number[]>;
   lm: Record<string, number>;
   mats: Record<string, MatDef>;
   probe: [number, number, number];
@@ -224,7 +226,10 @@ export async function loadPlace(spec: PlaceSpec, gl: THREE.WebGLRenderer): Promi
     }
   });
   for (const c of [...root.children]) {
-    if (!sets.some((s) => c.name === `lm_${s}`)) parts[c.name] = c;
+    if (!sets.some((s) => c.name === `lm_${s}`)) {
+      if (info.pivots?.[c.name]) rehinge(c, info.pivots[c.name]);
+      parts[c.name] = c;
+    }
     group.add(c);
   }
   return {
@@ -244,6 +249,31 @@ export async function loadPlace(spec: PlaceSpec, gl: THREE.WebGLRenderer): Promi
       env.dispose();
     },
   };
+}
+
+/**
+ * Compression re-centres and rescales each part, and keeps the difference in
+ * its node, where the first `position.set` would lose it. Put it back in the
+ * geometry, so a part is in metres about the point it really hinges on.
+ */
+function rehinge(part: THREE.Object3D, pivot: number[]) {
+  part.updateMatrix();
+  const fix = new THREE.Matrix4().makeTranslation(-pivot[0], -pivot[1], -pivot[2]).multiply(part.matrix), v = new THREE.Vector3();
+  const seen = new Set<THREE.BufferAttribute | THREE.InterleavedBufferAttribute>();
+  part.traverse((o) => {
+    const g = (o as THREE.Mesh).geometry, from = g?.attributes.position;
+    if (!from || seen.has(from)) return;
+    const to = new THREE.BufferAttribute(new Float32Array(from.count * 3), 3);
+    for (let i = 0; i < from.count; i++) to.setXYZ(i, ...v.fromBufferAttribute(from, i).applyMatrix4(fix).toArray());
+    seen.add(to);
+    g.setAttribute("position", to);
+    g.computeBoundingBox();
+    g.computeBoundingSphere();
+  });
+  part.position.fromArray(pivot);
+  part.quaternion.identity();
+  part.scale.set(1, 1, 1);
+  part.updateMatrix();
 }
 
 /** Another place's geometry, light and colours, bare: for showing it as a model of itself. */
