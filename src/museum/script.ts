@@ -11,13 +11,15 @@ export interface Stop {
   /** Resting points within the place, on its own clock; more than one for Amazon's summers. */
   rests: number[];
   pages?: string[];
+  /** On a phone, how far to slide the picture sideways at each rest, in widths, so the work itself stays in it. */
+  aside?: number[];
   /** When the place is left, on its own clock. */
   end: number;
 }
 export const STOPS: Stop[] = [
   // rests[0] is Penn's own; the opening title rests at 0 of the same take.
-  { id: "about", slug: "penn", label: "Penn", rests: [5.6], end: 10.4 },
-  { id: "work", slug: "amazon", label: "Amazon", rests: [4.4, 8.6, 13], pages: ["2026", "2025", "2024"], end: 15.6 },
+  { id: "about", slug: "penn", label: "Penn", rests: [5.6], aside: [-0.16], end: 10.4 },
+  { id: "work", slug: "amazon", label: "Amazon", rests: [4.4, 8.6, 13], pages: ["2026", "2025", "2024"], aside: [0.27, 0, -0.3], end: 15.6 },
   { id: "projects", slug: "projects", label: "Projects", rests: [5.6], end: 9.6 },
   { id: "pennsori", slug: "pennsori", label: "PennSori", rests: [6], end: 9.4 },
   { id: "dunking", slug: "dunking", label: "Dunking", rests: [5.6], end: 9 },
@@ -25,6 +27,11 @@ export const STOPS: Stop[] = [
   { id: "contact", slug: "contact", label: "Contact", rests: [6], end: 6 },
 ];
 export const N = STOPS.length;
+export const asideAt = (k: number, u: number) =>
+  (STOPS[k].aside ?? []).reduce((s, x, i) => {
+    const d = Math.min(1, Math.abs(u - STOPS[k].rests[i]) / 2.1);
+    return s + x * (1 - d * d * (3 - 2 * d));
+  }, 0);
 export const STARTS = STOPS.reduce<number[]>((a, _s, i) => [...a, i ? a[i - 1] + STOPS[i - 1].end : 0], []);
 export const LENGTH = STARTS[N - 1] + STOPS[N - 1].end;
 

@@ -81,7 +81,7 @@
 .w-dunking .f-print { position: absolute; left: var(--edge); top: clamp(80px, 12vh, 136px); width: clamp(120px, 10vw, 190px); aspect-ratio: 3 / 4; }
 
 /* ── Poker ── */
-.w-poker { --wash: linear-gradient(0deg, rgba(16, 12, 9, 0.8), rgba(16, 12, 9, 0.28) 28%, transparent 42%); }
+.w-poker { --wash: linear-gradient(0deg, rgba(16, 12, 9, 0.8), rgba(16, 12, 9, 0.28) 28%, transparent 42%), linear-gradient(250deg, rgba(16, 12, 9, 0.9) 10%, rgba(16, 12, 9, 0.66) 24%, transparent 42%); }
 .w-poker .f-head { position: absolute; left: var(--edge); bottom: var(--foot); width: clamp(300px, 34vw, 560px); display: grid; gap: 1em; justify-items: start; }
 .w-poker h2 { font-size: clamp(64px, 10.4vw, 196px); }
 .w-poker .f-side { position: absolute; right: var(--edge); top: clamp(80px, 12vh, 136px); width: clamp(200px, 17vw, 310px); display: grid; gap: 0.8em; }
@@ -107,6 +107,10 @@
 .m-room { fill: color-mix(in srgb, var(--sky, #e9e6df) 90%, transparent); stroke: currentColor; stroke-width: 1.2px; vector-effect: non-scaling-stroke; cursor: pointer; transition: fill 0.25s, stroke 0.5s; }
 .m-room:hover { fill: color-mix(in srgb, var(--ink) 34%, var(--sky, #e9e6df)); }
 .m-room.is-at { fill: color-mix(in srgb, var(--ink) 20%, var(--sky, #e9e6df)); }
+.m-hit { fill: transparent; cursor: pointer; outline: none; }
+.m-hit:hover + .m-room, .m-hit:focus-visible + .m-room { fill: color-mix(in srgb, var(--ink) 34%, var(--sky, #e9e6df)); }
+.m-hit:focus-visible + .m-room { stroke: #d2431a; stroke-width: 2.4px; }
+.m-room { pointer-events: none; }
 .m-pass { pointer-events: none; }
 .m-pass path { fill: color-mix(in srgb, var(--sky, #e9e6df) 90%, transparent); }
 .m-pass .m-line { fill: none; stroke: currentColor; stroke-width: 1px; vector-effect: non-scaling-stroke; }
@@ -184,7 +188,7 @@
   .f-words > *, .f-words .f-head, .f-words .f-body, .f-words .f-side, .f-words .f-print, .f-words h2, .f-words .f-lead, .f-words .f-links, .f-notes { position: static !important; width: auto !important; max-width: none; text-align: left !important; }
   .f-words h2 { font-size: clamp(44px, 14vw, 72px) !important; }
   .f-words .f-print { width: 36vw !important; order: -1; }
-  .w-title .f-name { display: block; font-size: 25vw; line-height: 0.8; white-space: normal; }
+  .w-title .f-name { display: block; font-size: 23.4vw; line-height: 0.8; white-space: normal; }
   .w-amazon h2 { font-size: clamp(33px, 10vw, 50px) !important; }
   .w-amazon .f-role, .w-amazon li[data-rank="2"] { display: none; }
   .w-amazon ul, .w-amazon-1 .f-body ul { grid-template-columns: 1fr !important; gap: 0.5em; }

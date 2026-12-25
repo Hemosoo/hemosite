@@ -44,6 +44,9 @@ const PASS = ROOMS.slice(0, -1).map((r, i) => {
 const xs = ROOMS.flatMap((r, i) => (r.r ? [AT[i][0] - r.r, AT[i][0] + r.r] : [AT[i][0] + r.box![0], AT[i][0] + r.box![2]]));
 const top = Math.min(...xs) - 1, bottom = Math.max(...xs) + 1, left = -12, right = AT[6][1] + 10;
 
+/** Each room answers for the whole strip of the drawing it stands in: a room alone is too small for a thumb. */
+const CUT = [left, ...PASS.map((p) => (p.y0 + p.y1) / 2), right];
+
 export function Plan({ at, go }: { at: number; go: (k: number) => void }) {
   const dot = useRef<SVGGElement>(null);
   useEffect(() => {
@@ -53,9 +56,22 @@ export function Plan({ at, go }: { at: number; go: (k: number) => void }) {
   return (
     <svg className="m-plan" viewBox={`${left} ${top} ${right - left} ${bottom - top}`} role="group" aria-label="Floor plan">
       {ROOMS.map((r, i) => (
-        <path key={STOPS[i].id} d={shape(r, i)} className={`m-room${i === at ? " is-at" : ""}`} onClick={() => go(i)}>
-          <title>{STOPS[i].label}</title>
-        </path>
+        <g key={STOPS[i].id}>
+          <rect
+            x={CUT[i]} y={top} width={CUT[i + 1] - CUT[i]} height={bottom - top} className="m-hit"
+            role="button" tabIndex={0} aria-label={STOPS[i].label} aria-current={i === at ? "step" : undefined}
+            onClick={() => go(i)}
+            onKeyDown={(e) => {
+              if (e.key !== "Enter" && e.key !== " ") return;
+              e.preventDefault();
+              e.stopPropagation();
+              go(i);
+            }}
+          >
+            <title>{STOPS[i].label}</title>
+          </rect>
+          <path d={shape(r, i)} className={`m-room${i === at ? " is-at" : ""}`} />
+        </g>
       ))}
       {PASS.map((p) => (
         <g key={p.y0} className="m-pass">

@@ -15,7 +15,7 @@ import { damp, mmToFov, newShot } from "../stage/shot";
 import { firstTier, governor, pinned, remember, small, TIERS, type Tier } from "../stage/tier";
 import type { Ctx, PlaceScene } from "../stage/types";
 import { PLACES } from "./rooms";
-import { CHECKPOINTS, film, N, where } from "./script";
+import { asideAt, CHECKPOINTS, film, N, where } from "./script";
 
 // ?pass=n: one stage of the picture, still, on black (see surface.ts)
 const PASS = new URLSearchParams(location.search).get("pass");
@@ -134,7 +134,7 @@ function Director({ tier, onTier, onFirst }: { tier: Tier; onTier: (t: Tier) => 
     cam.lookAt(sh.at);
     cam.near = 0.05;
     cam.far = 900;
-    if (narrow > 0) cam.setViewOffset(size.width, size.height, 0, size.height * 0.15 * narrow, size.width, size.height);
+    if (narrow > 0) cam.setViewOffset(size.width, size.height, -size.width * asideAt(k, u) * narrow, size.height * 0.15 * narrow, size.width, size.height);
     else cam.clearViewOffset();
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();

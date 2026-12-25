@@ -8,8 +8,9 @@ const page = (p: string) => fileURLToPath(new URL(p, import.meta.url))
 // public/CNAME is what tells Pages the domain; the two have to agree or every
 // asset 404s under a path prefix that is no longer there.
 //
-// The site is at / (alternative R, the bamboo sword journey); the original
-// site is kept at /classic/ and J ("Unfolded") at /j/. Redesign alternatives are built alongside it at /a/
+// The site is at / (the design museum in src/museum; see REVAMP.md). The
+// bamboo sword journey it came from is kept at /r/, the original site at
+// /classic/ and J ("Unfolded") at /j/. Redesign alternatives are built alongside it at /a/
 // to /r/, each its own HTML entry (plain directories on Pages, no
 // router), so they can be compared without touching the site.
 export default defineConfig({

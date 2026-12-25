@@ -106,7 +106,8 @@ export function createNav(h: { onArrive(c: Checkpoint, i: number): void; onLeave
   let lw = 0, acc = 0, used = false;
   const wheel = (e: WheelEvent) => {
     if (film.locked || film.paused) return;
-    const now = performance.now();
+    // by when it happened, not when a busy page got round to it
+    const now = e.timeStamp;
     if (now - lw > 240) {
       acc = 0;
       used = false;
