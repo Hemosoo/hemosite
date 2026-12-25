@@ -26,7 +26,7 @@ export const load: LoadPlace = async (gl) => {
   const L = look({ exposure: 0.8, contrast: 1.08, saturation: 1.02, bloom: 0.03, vignette: 0.14, ao: 0.8, aoR: 0.4 });
 
   // the height of the ring, measured on the wall
-  onWall(place.u, await letter([{ text: "10 ft", x: 0.05, y: 0.3, size: 0.34 }, { text: "—".repeat(60), x: -0.4, y: 0.021, size: 0.16, track: -0.2 }], 9.2, 0.8, 300), -4.9, 2.995, 3.4, 9.2, 0.8);
+  onWall(place.u, await letter([{ text: "10 ft", x: 1.25, y: 0.3, size: 0.34 }, { text: "—".repeat(60), x: -0.4, y: 0.021, size: 0.16, track: -0.2 }], 9.2, 0.8, 300), -4.9, 2.995, 3.4, 9.2, 0.8);
 
   const ball = place.parts.ball, foot = place.parts.foot;
   ball.removeFromParent();

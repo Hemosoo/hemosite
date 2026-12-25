@@ -40,6 +40,7 @@
 .w-title .f-lead { position: absolute; left: var(--edge); bottom: var(--foot); font-size: 1.5em; line-height: 1.22; }
 
 /* ── Penn: a label on the end wall, and the photograph beside it ── */
+.w-penn { --wash: radial-gradient(46% 62% at 8% 92%, rgba(205, 198, 186, 0.9), rgba(205, 198, 186, 0.62) 52%, transparent); }
 .w-penn h2 { position: absolute; left: var(--edge); top: clamp(76px, 11.5vh, 130px); font-size: clamp(72px, 11.5vw, 214px); }
 .w-penn .f-body { position: absolute; left: var(--edge); bottom: var(--foot); width: clamp(280px, 24vw, 440px); display: grid; gap: 1.05em; }
 .w-penn .f-print { position: absolute; left: var(--edge); top: calc(clamp(76px, 11.5vh, 130px) + clamp(72px, 11.5vw, 214px) * 1.02); width: clamp(150px, 12vw, 230px); aspect-ratio: 4 / 3; }
@@ -76,6 +77,7 @@
 .w-pennsori .f-print { position: absolute; right: var(--edge); bottom: calc(var(--foot) + clamp(120px, 21vh, 210px)); width: clamp(180px, 15vw, 290px); aspect-ratio: 3 / 2; }
 
 /* ── Dunking: high and to the right, over the bare wall ── */
+.w-dunking { --wash: radial-gradient(48% 52% at 8% 94%, rgba(205, 198, 186, 0.86), rgba(205, 198, 186, 0.56) 54%, transparent); }
 .w-dunking h2 { position: absolute; left: var(--edge); bottom: calc(var(--foot) + clamp(34px, 5vh, 50px)); width: 7em; font-size: clamp(44px, 4.7vw, 92px); }
 .w-dunking .f-links { position: absolute; left: var(--edge); bottom: var(--foot); font-size: 1.1em; }
 .w-dunking .f-print { position: absolute; left: var(--edge); top: clamp(80px, 12vh, 136px); width: clamp(120px, 10vw, 190px); aspect-ratio: 3 / 4; }
