@@ -61,13 +61,18 @@ export const passed = (prev: number, now: number, t: number) => prev < t && now 
  */
 const LEAF = 0.55;
 export function leaves(scene: THREE.Scene, p: [number, number, number], exposure: number) {
-  const m = new THREE.ShaderMaterial({
-    uniforms: { k: { value: 0.62 / exposure }, open: { value: 0 } },
-    vertexShader: "varying vec3 v; varying vec3 n; void main(){ v = (modelMatrix * vec4(position, 1.)).xyz; n = mat3(modelMatrix) * normal; gl_Position = projectionMatrix * viewMatrix * vec4(v, 1.); }",
-    fragmentShader: `varying vec3 v; varying vec3 n; uniform float k, open; float h(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
-void main(){ vec3 c = vec3(.93, .92, .9) * (.8 + .12 * v.y / 2.6) * (abs(n.z) > .5 ? 1. : .55); c *= .985 + .03 * h(floor(v.xy * 340.)); gl_FragColor = vec4(c * k, 1.); }`,
+  const mat = (meet: number) => new THREE.ShaderMaterial({
+    uniforms: { k: { value: 0.62 / exposure }, meet: { value: meet } },
+    vertexShader: "varying vec3 v, n, q; void main(){ q = position; v = (modelMatrix * vec4(position, 1.)).xyz; n = mat3(modelMatrix) * normal; gl_Position = projectionMatrix * viewMatrix * vec4(v, 1.); }",
+    // brushed limewash, with a pull routed into each meeting edge
+    fragmentShader: `varying vec3 v, n, q; uniform float k, meet; float h(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
+float s(vec2 p){ vec2 i = floor(p), f = fract(p); f *= f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1., 0.)), f.x), mix(h(i + vec2(0., 1.)), h(i + 1.), f.x), f.y); }
+void main(){ vec2 p = v.xy; float brush = s(p * vec2(9., 2.2)) * .5 + s(p * vec2(38., 5.)) * .3 + s(p * vec2(160., 14.)) * .2;
+  vec3 c = mix(vec3(.80, .785, .755), vec3(.95, .94, .915), .35 + .65 * brush) * (.84 + .13 * v.y / 2.6) * (abs(n.z) > .5 ? 1. : .5);
+  if (abs(n.z) > .5) { float e = .95 - abs(q.x), inner = q.x * meet > 0. ? e : 9.; vec2 d = abs(vec2(inner - .085, v.y - 1.25)) - vec2(.011, .42); float r = length(max(d, 0.)) + min(max(d.x, d.y), 0.) - .006; float a = fwidth(r) + .0004; float in_ = 1. - smoothstep(-a, a, r); c *= mix(1., .42 + .3 * smoothstep(.07, .1, inner), in_); c *= 1. - .22 * exp(-inner * 26.); }
+  gl_FragColor = vec4(c * k, 1.); }`,
   });
-  const w = 1.9, h = 3.2, g = new THREE.Group(), a = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.07), m), b = new THREE.Mesh(a.geometry, m);
+  const w = 1.9, h = 3.2, g = new THREE.Group(), a = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.07), mat(1)), b = new THREE.Mesh(a.geometry, mat(-1));
   g.add(a, b);
   g.position.set(p[0], h / 2, -p[1]);
   scene.add(g);
