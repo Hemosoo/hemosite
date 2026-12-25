@@ -11,7 +11,8 @@
  */
 import * as THREE from "three";
 import { rng } from "./world";
-import { BEAM_FRAG, BEAM_VERT, beamGeometry, BLUE, BUILT_VERT, CLOCK, COMMON, DOOR, GLOW_FRAG, GLOW_VERT, glowGeometry, GLOWS, type Light, Mason, MIST_FRAG, RED, type Site, STONE, UV_VERT, WALL } from "./worldKit";
+import { buildHall } from "./worldHall";
+import { BLUE, BUILT_VERT, CLOCK, COMMON, DOOR, GLOW_FRAG, GLOW_VERT, glowGeometry, GLOWS, type Light, Mason, MIST_FRAG, RED, type Site, STONE, UV_VERT, WALL } from "./worldKit";
 import { buildCards, buildCourt, buildDepot, buildHeights, SKIES_B } from "./worldPlaces";
 
 export type WorldKind = "campus" | "city" | "hall" | "depot" | "court" | "cards" | "heights";
@@ -38,31 +39,26 @@ void main() {
 const SKIES: Record<WorldKind, string> = {
   // Dusk over the towers: rose low down, violet, then night, with lit cloud.
   campus: /* glsl */ `
-    vec3 col = mix(vec3(0.30, 0.10, 0.13), vec3(0.075, 0.05, 0.17), smoothstep(0.02, 0.2, y));
-    col = mix(col, vec3(0.014, 0.018, 0.075), smoothstep(0.16, 0.48, y));
-    col += vec3(0.42, 0.17, 0.09) * exp(-pow2((a + 0.16) / 0.34)) * exp(-max(y, 0.0) * 9.0);
-    float c = cloud(vec2(a * 0.55 + uTime * 0.0016, y * 1.9));
-    float bank = smoothstep(0.5, 0.74, c) * smoothstep(0.03, 0.14, y);
-    col = mix(col, vec3(0.34, 0.13, 0.19) * (1.15 - 1.6 * y), bank * 0.6 * (1.0 - smoothstep(0.3, 0.6, y)));
-    col += stars(vec2(a, y)) * smoothstep(0.14, 0.36, y) * (1.0 - bank);`,
+    vec3 col = mix(vec3(0.17, 0.095, 0.075), vec3(0.052, 0.062, 0.105), smoothstep(-0.01, 0.13, y));
+    col = mix(col, vec3(0.012, 0.018, 0.045), smoothstep(0.1, 0.46, y));
+    col += vec3(0.30, 0.125, 0.045) * exp(-pow2((a + 0.34) / 0.3)) * exp(-max(y, 0.0) * 13.0);
+    float c = cloud(vec2(a * 0.42 + uTime * 0.0012, y * 2.9 + a * 0.2));
+    float bank = smoothstep(0.46, 0.7, c) * smoothstep(0.02, 0.12, y);
+    col = mix(col, vec3(0.040, 0.042, 0.062) + vec3(0.11, 0.045, 0.02) * exp(-max(y, 0.0) * 9.0), bank * 0.75);
+    col += stars(vec2(a, y)) * smoothstep(0.24, 0.5, y) * (1.0 - bank) * 0.45;`,
   // Behind the code city: a cold glow off the streets, rain of light above.
   city: /* glsl */ `
-    vec3 col = mix(vec3(0.02, 0.15, 0.24), vec3(0.007, 0.03, 0.095), smoothstep(0.0, 0.2, y));
-    col = mix(col, vec3(0.003, 0.009, 0.035), smoothstep(0.2, 0.55, y));
-    col += vec3(0.05, 0.42, 0.6) * exp(-pow2((a + 0.14) / 0.26)) * exp(-max(y, 0.0) * 8.0) * 0.8;
-    float c = cloud(vec2(a * 0.6 - uTime * 0.002, y * 2.2));
-    col += vec3(0.02, 0.10, 0.17) * smoothstep(0.5, 0.8, c) * (1.0 - smoothstep(0.3, 0.6, y));
-    float lane = floor(a * 120.0);
-    float on = step(0.86, h1(lane));
-    float fall = fract(y * 1.6 + uTime * (0.05 + 0.09 * h1(lane + 7.0)) + h1(lane + 3.0));
-    col += vec3(0.12, 0.6, 0.85) * on * smoothstep(0.72, 1.0, fall) * smoothstep(0.46, 0.2, abs(fract(a * 120.0) - 0.5)) * smoothstep(0.08, 0.3, y) * 0.5;`,
+    vec3 col = mix(vec3(0.050, 0.078, 0.098), vec3(0.013, 0.027, 0.050), smoothstep(-0.01, 0.17, y));
+    col = mix(col, vec3(0.004, 0.009, 0.022), smoothstep(0.14, 0.5, y));
+    col += vec3(0.13, 0.115, 0.085) * exp(-pow2((a + 0.2) / 0.3)) * exp(-max(y, 0.0) * 11.0);
+    float c = cloud(vec2(a * 0.5 - uTime * 0.0016, y * 2.6));
+    col += vec3(0.030, 0.038, 0.044) * smoothstep(0.42, 0.75, c) * (1.0 - smoothstep(0.2, 0.55, y));`,
   ...SKIES_B,
   // The hall: no sky at all, just haze that the lights have got into.
   hall: /* glsl */ `
-    vec3 col = mix(vec3(0.15, 0.035, 0.10), vec3(0.028, 0.008, 0.04), smoothstep(0.0, 0.42, y));
     float c = cloud(vec2(a * 0.8 + uTime * 0.006, y * 1.6 - uTime * 0.003));
-    col *= 0.6 + 0.9 * c;
-    col += vec3(0.3, 0.09, 0.17) * exp(-pow2(a / 0.55)) * exp(-pow2((y - 0.14) / 0.12)) * (0.45 + 0.6 * c) * 0.6;`,
+    vec3 col = mix(vec3(0.05, 0.014, 0.027), vec3(0.010, 0.004, 0.010), smoothstep(0.0, 0.34, y)) * (0.5 + c);
+    col += vec3(0.20, 0.095, 0.085) * exp(-pow2((a - 0.11) / 0.3)) * exp(-pow2((y - 0.12) / 0.13)) * (0.3 + c);`,
 };
 const skyFrag = (k: WorldKind) => /* glsl */ `
 varying vec2 vA;
@@ -104,9 +100,9 @@ void main() {
   base *= 1.0 - 0.45 * joint;
   base *= 0.75 + 0.5 * texture2D(uNoise, vP.xy * 0.06).r;
   if (kind == 2.0) base = vec3(0.055, 0.062, 0.095) * (0.8 + 0.4 * step(0.5, fract(vF.y / 0.5)));
-  if (kind == 4.0) base = vec3(0.55, 0.02, 0.045);
-  if (kind == 5.0) base = vec3(0.03, 0.07, 0.42);
-  vec3 col = base * (vec3(0.30, 0.27, 0.42) + vec3(0.62, 0.68, 1.05) * cool + vec3(0.85, 0.34, 0.26) * rose);
+  if (kind == 4.0) base = vec3(0.34, 0.03, 0.045);
+  if (kind == 5.0) base = vec3(0.04, 0.07, 0.24);
+  vec3 col = base * (vec3(0.20, 0.215, 0.27) + vec3(0.86, 0.92, 1.08) * cool + vec3(0.36, 0.19, 0.12) * rose);
   if (kind == 0.0) {
     // Tall pointed windows in pairs, most of them lit.
     vec2 cell = vec2(2.3, 3.5);
@@ -122,14 +118,17 @@ void main() {
     float frame = (1.0 - smoothstep(0.1, 0.16, d)) * (1.0 - inside);
     float bars = max(smoothstep(0.07, 0.04, abs(q.x)), smoothstep(0.05, 0.02, abs(fract(q.y / 0.62) - 0.5) * 0.62));
     float who = h2(id + floor(vI.y * 91.0));
-    float lit = step(0.26, who) * (0.55 + 0.75 * h1(who * 9.0));
-    lit *= 1.0 - 0.12 * sin(uTime * (0.5 + who) + who * 30.0);
-    vec3 glass = mix(vec3(0.02, 0.03, 0.07), vec3(1.25, 0.60, 0.20) * lit, step(0.05, lit));
+    // Lit a few rooms together, whole stretches dark, no two lamps alike.
+    float wing = h2(vec2(floor((id.x + id.y * 2.0) / 3.0), id.y + floor(vI.y * 17.0)));
+    float lit = step(0.5, wing) * step(0.3, who) * (0.3 + 0.95 * pow(h1(who * 9.0), 1.6));
+    lit += step(0.965, who) * 0.35;
+    lit *= 1.0 - 0.12 * sin(uTime * (0.1 + 0.2 * who) + who * 30.0) * step(0.8, who);
+    vec3 glass = mix(vec3(0.02, 0.03, 0.07), mix(vec3(1.05, 0.52, 0.20), vec3(0.95, 0.74, 0.46), h1(who * 5.0)) * lit, step(0.05, lit));
     glass *= mix(0.55, 1.1, smoothstep(1.4, -1.0, q.y));
     col = mix(col, base * 1.7 * (0.35 + cool), frame * 0.7);
     col = mix(col, mix(glass, col * 0.35, bars * 0.85), inside);
     // What spills out onto the stone under each sill.
-    col += vec3(0.30, 0.12, 0.035) * lit * exp(-max(d, 0.0) * 2.4) * (1.0 - inside) * 0.55;
+    col += vec3(0.20, 0.10, 0.04) * lit * exp(-max(d, 0.0) * 2.4) * (1.0 - inside) * 0.55;
   }
   if (kind == 3.0) {
     vec2 q = vF.xy / vF.zw * 2.0 - 1.0;
@@ -141,19 +140,19 @@ void main() {
     vec2 h = vec2(sin(ha), cos(ha));
     vec2 m = vec2(sin(0.9), cos(0.9));
     float hands = max(smoothstep(0.08, 0.04, abs(q.x * h.y - q.y * h.x)) * step(0.0, dot(q, h)) * step(r, 0.5), smoothstep(0.06, 0.03, abs(q.x * m.y - q.y * m.x)) * step(0.0, dot(q, m)) * step(r, 0.72));
-    col = mix(vec3(1.5, 0.98, 0.52), vec3(0.06, 0.03, 0.02), max(max(tick, hands), smoothstep(0.92, 0.95, r)));
+    col = mix(vec3(1.0, 0.78, 0.5), vec3(0.06, 0.03, 0.02), max(max(tick, hands), smoothstep(0.92, 0.95, r)));
   }
   if (kind == 6.0) {
     vec2 q = vec2(vF.x - vF.z * 0.5, vF.y);
     float w = vF.z * 0.5;
     float a = length(vec2(abs(q.x) + w * 0.6, max(q.y - vF.w * 0.5, 0.0))) - w * 1.6;
     if (a > 0.0) discard;
-    col = vec3(1.5, 0.74, 0.26) * mix(0.95, 0.3, clamp(q.y / vF.w, 0.0, 1.0)) * (1.0 - 0.7 * smoothstep(-0.32, -0.18, a));
+    col = vec3(0.85, 0.46, 0.18) * mix(0.95, 0.3, clamp(q.y / vF.w, 0.0, 1.0)) * (1.0 - 0.7 * smoothstep(-0.32, -0.18, a));
   }
   // Air: rose dusk between here and there, thickest along the ground.
   float air = 1.0 - exp(-max(vD - 22.0, 0.0) * 0.0165);
   float low = exp(-max(vP.y, 0.0) * 0.42) * (0.55 + 0.6 * texture2D(uNoise, vec2(vP.x * 0.02 + uTime * 0.003, vP.y * 0.08)).r);
-  col = mix(col, vec3(0.17, 0.075, 0.15), clamp(air + low * 0.75, 0.0, 0.94));
+  col = mix(col, vec3(0.072, 0.070, 0.092), clamp(air + low * 0.75, 0.0, 0.94));
   gl_FragColor = vec4(mix(uFog, col, uShow), 1.0);
 }`;
 
@@ -171,7 +170,7 @@ void main() {
   float s2 = h1(floor(seed * 10.0) + 5.0);
   // Everything goes up as you arrive; after that about a third keep rebuilding.
   float cyc = fract(uTime * (0.018 + 0.02 * s1) + s2);
-  float again = step(0.66, s1);
+  float again = step(0.88, s1);
   float up = clamp(uShow * 2.2 - s2 * 0.9, 0.0, 1.0);
   float wire = min(up * 1.15, mix(1.2, smoothstep(0.0, 0.3, cyc) * 1.1 + step(0.94, cyc) * 0.0, again));
   float fill = min(up * up * 1.1, mix(1.2, smoothstep(0.16, 0.6, cyc) * 1.1, again));
@@ -182,21 +181,23 @@ void main() {
   float edge = 1.0 - smoothstep(px, px * 2.6, min(e.x, e.y));
   vec2 g = abs(fract(vF.xy / vec2(1.25, 1.25) - 0.5) - 0.5) * 1.25;
   float mesh = 1.0 - smoothstep(px * 0.5, px * 1.7, min(g.x, g.y));
-  vec3 line = mix(vec3(0.09, 0.62, 0.95), vec3(0.45, 0.92, 1.0), s1);
-  vec3 col = line * (edge * 0.95 + mesh * 0.2 * (1.0 - solid)) * (vI.x > 0.5 ? 0.35 : 1.0);
+  vec3 line = mix(vec3(0.16, 0.46, 0.60), vec3(0.42, 0.66, 0.74), s1);
+  vec3 col = line * (edge * 0.6 + mesh * 0.2 * (1.0 - solid)) * (vI.x > 0.5 ? 0.35 : 1.0);
   float see = max(edge, mesh * 0.6);
   if (solid < 0.5 && see < 0.06) discard;
   vec3 n = normalize(vN);
   float face = 0.6 + 0.4 * max(dot(n, normalize(vec3(-0.5, 0.2, 0.8))), 0.0);
   if (solid > 0.5) {
-    vec3 glass = mix(vec3(0.004, 0.016, 0.036), vec3(0.012, 0.055, 0.1), vI.z) * face;
-    col = glass + line * edge * (vI.x > 0.5 ? 0.18 : 0.5);
+    vec3 glass = mix(vec3(0.010, 0.014, 0.020), vec3(0.022, 0.033, 0.045), vI.z) * face * (0.6 + 0.7 * s2);
+    col = glass + line * edge * (vI.x > 0.5 ? 0.05 : 0.04 + 0.4 * again);
     if (vI.x < 0.5) {
       // Each floor is a line: an indent, then words of different lengths.
       float rowH = 0.62;
       float row = floor(vF.y / rowH);
       float block = floor(row / 7.0);
-      float skip = step(0.82, h2(vec2(row, seed)));
+      // Some floors have gone home; some buildings nearly all have.
+      float skip = step(0.74 - 0.45 * s2, h2(vec2(floor(row / 2.0), seed))) + step(0.8, h2(vec2(row, seed + 1.0)));
+      skip = min(skip, 1.0);
       float indent = floor(h2(vec2(row, seed + 2.0)) * 4.0) * 0.55 * step(1.0, mod(row, 7.0));
       float x = vF.x - 0.4 - indent;
       float len = (vF.z - 0.8) * (0.3 + 0.7 * h2(vec2(row, seed + 4.0))) - indent;
@@ -206,43 +207,20 @@ void main() {
       float on = step(0.0, x) * step(x, len) * step(wx, wl) * (1.0 - skip);
       float bar = smoothstep(0.16, 0.12, abs(fract(vF.y / rowH) - 0.5) * rowH);
       float pick = h2(vec2(word + 11.0, row + seed));
-      vec3 ink = pick < 0.6 ? vec3(0.16, 0.66, 0.86) : pick < 0.8 ? vec3(0.75, 0.93, 1.0) : pick < 0.92 ? vec3(0.42, 0.36, 1.0) : vec3(1.0, 0.56, 0.2);
+      vec3 ink = pick < 0.62 ? vec3(0.74, 0.66, 0.50) : pick < 0.88 ? vec3(0.50, 0.68, 0.74) : vec3(0.88, 0.50, 0.24);
       // The line being typed: a bright cursor runs along a few of them.
-      float typing = step(0.93, h2(vec2(row, floor(uTime * 0.25) + seed)));
+      float typing = step(0.975, h2(vec2(row, floor(uTime * 0.25) + seed)));
       float cur = fract(uTime * 0.25) * len;
       on *= mix(1.0, step(x, cur), typing);
-      col += ink * on * bar * face * (0.42 + 0.3 * h2(vec2(block, seed + 9.0)) + 0.5 * typing);
+      col += ink * on * bar * face * (0.16 + 0.95 * pow(h2(vec2(block + pick * 3.0, seed + 9.0)), 2.0) + 0.35 * typing);
     }
   }
   // Where it is being drawn right now.
-  col += vec3(0.5, 1.2, 1.5) * (exp(-abs(vI.z - fill) * 85.0) * step(fill, 1.0) + exp(-abs(vI.z - wire) * 85.0) * step(wire, 1.0) * see);
+  col += vec3(0.45, 0.8, 0.9) * again * (exp(-abs(vI.z - fill) * 85.0) * step(fill, 1.0) + exp(-abs(vI.z - wire) * 85.0) * step(wire, 1.0) * see);
   float air = 1.0 - exp(-max(vD - 24.0, 0.0) * 0.017);
   float low = exp(-max(vP.y, 0.0) * 0.36);
-  col = mix(col, vec3(0.012, 0.085, 0.145), clamp(air * 0.8 + low * 0.5, 0.0, 0.9));
+  col = mix(col, vec3(0.028, 0.044, 0.058), clamp(air * 0.8 + low * 0.5, 0.0, 0.9));
   gl_FragColor = vec4(mix(uFog, col, min(1.0, uShow * 1.5)), 1.0);
-}`;
-
-/** The hall's fabric: balcony fronts with a strip of light, dark tiers, rigging. */
-const HALL_FRAG = /* glsl */ `
-varying vec4 vF;
-varying vec3 vI;
-varying vec3 vP;
-varying vec3 vN;
-varying float vD;
-${COMMON}
-void main() {
-  float kind = floor(vI.x + 0.5);
-  vec3 col = vec3(0.028, 0.009, 0.026) * (0.7 + 0.5 * max(normalize(vN).y, 0.0));
-  if (kind == 0.0) {
-    // A balcony front: colour runs round it in time.
-    float strip = smoothstep(0.16, 0.08, abs(vF.y - vF.w * 0.74));
-    float run = 0.5 + 0.5 * sin(vP.x * 0.24 - uTime * 1.6 + vI.y * 2.1);
-    vec3 c = mix(vec3(1.0, 0.16, 0.42), vec3(1.0, 0.56, 0.30), run);
-    col += c * strip * (0.22 + 0.42 * run) + c * 0.07 * smoothstep(0.0, vF.w, vF.y);
-  }
-  float air = 1.0 - exp(-max(vD - 20.0, 0.0) * 0.017);
-  col = mix(col, vec3(0.10, 0.025, 0.07), clamp(air, 0.0, 0.85));
-  gl_FragColor = vec4(mix(uFog, col, uShow), 1.0);
 }`;
 
 // ── places ─────────────────────────────────────────────────────────────────
@@ -332,45 +310,10 @@ function buildCity() {
     }
   }
   for (let i = 0; i < 34; i++) {
-    const a = -1.0 + (i / 33) * 2.0;
+    const a = -1.0 + (i / 33) * 2.0 + (r() - 0.5) * 0.09;
     if (Math.abs(a + 0.15) < 0.09) continue;
     const R = 44 + r() * 32;
     block(Math.sin(a) * R, -Math.cos(a) * R, 4 + r() * 3, 4 + r() * 3, 11 + r() * 20, -a);
-  }
-  return b.build();
-}
-
-const HALL_TIERS = [
-  { R: 31, y: 2.7, rows: 4 },
-  { R: 41, y: 5.6, rows: 4 },
-  { R: 52, y: 9.0, rows: 5 },
-];
-function buildHall() {
-  const b = new Mason();
-  const SEG = 30;
-  const arc = (R0: number, y0: number, R1: number, y1: number, kind: number, seed: number, h: number) => {
-    b.at.identity();
-    for (let i = 0; i < SEG; i++) {
-      const a0 = -1.15 + (i / SEG) * 2.3;
-      const a1 = -1.15 + ((i + 1) / SEG) * 2.3;
-      const p = (R: number, a: number, y: number): [number, number, number] => [Math.sin(a) * R, y, -Math.cos(a) * R];
-      b.quad([p(R0, a0, y0), p(R0, a1, y0), p(R1, a1, y1), p(R1, a0, y1)], R0 * (a1 - a0), h, kind, seed, 0, 1);
-    }
-  };
-  HALL_TIERS.forEach((t, i) => {
-    arc(t.R - 0.6, t.y - 1.7, t.R - 0.6, t.y + 0.5, WALL, i, 2.2);
-    arc(t.R - 0.6, t.y - 1.7, t.R + 9, t.y - 1.2, STONE, i, 9);
-    for (let k = 0; k < t.rows; k++) arc(t.R + k * 1.5, t.y + k * 0.45, t.R + (k + 1) * 1.5, t.y + k * 0.45, STONE, i, 1.5);
-  });
-  // The rig overhead: two trusses, crossed-braced.
-  for (const [z, y] of [[-19, 6.6], [-33, 10.4]] as const) {
-    b.place(0, z);
-    for (const [dy, dz] of [[0, 0], [1.1, 0], [0, -1.1], [1.1, -1.1]]) b.box(0, dz, 64, 0.14, y + dy, 0.14, STONE, 1);
-    for (let i = 0; i < 44; i++) {
-      const x = -32 + i * 1.46;
-      b.quad([[x, y, 0], [x + 0.12, y, 0], [x + (i % 2 ? 1.5 : 1.5), y + 1.1, 0], [x + 1.38, y + 1.1, 0]], 0.1, 1.6, STONE, 1, 0, 1);
-      if (i % 5 === 2) b.box(x, 0, 0.7, 0.7, y - 0.9, 0.8, STONE, 1);
-    }
   }
   return b.build();
 }
@@ -388,95 +331,11 @@ void main() {
   float dir = h1(lane) < 0.5 ? -1.0 : 1.0;
   float run = fract(vU.y / 26.0 * dir + uTime * (0.12 + 0.12 * h1(lane + 4.0)) + h1(lane + 9.0));
   float pulse = smoothstep(0.86, 1.0, run) * smoothstep(0.16, 0.05, abs(fract(vU.x / 1.6) - 0.5) * 1.6);
-  vec3 tint = h1(lane + 2.0) < 0.75 ? vec3(0.25, 0.95, 1.25) : vec3(1.3, 0.62, 0.22);
+  vec3 tint = h1(lane + 2.0) < 0.75 ? vec3(0.8, 0.78, 0.7) : vec3(0.9, 0.24, 0.12);
   float edge = smoothstep(40.0, 24.0, abs(vU.x)) * smoothstep(0.0, 9.0, vU.y);
-  gl_FragColor = vec4((vec3(0.04, 0.36, 0.55) * grid * 0.8 + tint * pulse * 1.2) * edge * uShow, 1.0);
+  gl_FragColor = vec4((vec3(0.05, 0.10, 0.12) * grid * 0.35 + tint * pulse * 0.4 * step(0.7, h1(lane + 5.0))) * edge * uShow, 1.0);
 }`;
 
-// ── the crowd ──────────────────────────────────────────────────────────────
-const CROWD_VERT = /* glsl */ `
-attribute vec4 aAt; // where they stand; a, their phase
-attribute float aRow;
-uniform float uTime;
-varying vec2 vQ;
-varying float vSeed;
-varying float vDist;
-varying float vWave;
-void main() {
-  vQ = vec2(position.x * 2.0, position.y + 0.5);
-  vSeed = aAt.w;
-  vec3 at = aAt.xyz;
-  // On the beat, not quite together.
-  at.y += 0.09 * abs(sin(uTime * 2.3 + aAt.w * 1.7));
-  vWave = 0.5 + 0.5 * sin(at.x * 0.13 - uTime * 0.85 + aRow * 0.25);
-  vec4 mv = modelViewMatrix * vec4(at, 1.0);
-  mv.xy += vec2(position.x * 1.5, (position.y + 0.5) * 2.1) * 0.86;
-  vDist = -mv.z;
-  gl_Position = projectionMatrix * mv;
-}`;
-const CROWD_FRAG = /* glsl */ `
-uniform vec3 uFog;
-uniform float uShow;
-varying vec2 vQ;
-varying float vSeed;
-varying float vDist;
-varying float vWave;
-void main() {
-  vec2 q = vec2(vQ.x * 0.75, vQ.y * 2.1);
-  float head = length((q - vec2(0.0, 1.42)) * vec2(1.12, 0.95)) - 0.2;
-  float body = length((q - vec2(0.0, 0.62)) * vec2(1.0, 0.74)) - 0.44;
-  float up = step(0.45, fract(vSeed * 7.31));
-  vec2 ap = q - vec2(0.36, 0.95);
-  vec2 ad = vec2(0.10, 0.75);
-  float arm = up > 0.5 ? length(ap - ad * clamp(dot(ap, ad) / dot(ad, ad), 0.0, 1.0)) - 0.075 : 1.0;
-  float d = min(min(head, body), arm);
-  if (d > 0.0) discard;
-  // Black against the light, with the stage's glow along the top of them.
-  // Lit from the stage's side and above only: a crescent on the hair and shoulders.
-  vec2 hn = (q - vec2(0.0, 1.42)) / 0.2;
-  float crown = head < 0.0 ? smoothstep(0.55, 1.0, dot(hn, vec2(0.35, 0.94))) : 0.0;
-  float shoulder = head >= 0.0 && body < 0.0 ? smoothstep(-0.06, 0.0, body) * smoothstep(0.85, 1.1, q.y) * 0.6 : 0.0;
-  float rim = crown + shoulder + (arm < 0.0 && head >= 0.0 ? 0.25 : 0.0);
-  vec3 col = vec3(0.012, 0.004, 0.014) + mix(vec3(0.75, 0.2, 0.34), vec3(0.9, 0.5, 0.32), vWave) * rim * 0.3;
-  col = mix(col, vec3(0.10, 0.025, 0.07), clamp((1.0 - exp(-max(vDist - 16.0, 0.0) * 0.02)), 0.0, 0.8));
-  gl_FragColor = vec4(mix(uFog, col, uShow), 1.0);
-}`;
-/** Their light sticks: held up, swaying together, colour washing across the hall. */
-const STICK_VERT = /* glsl */ `
-attribute vec4 aAt;
-attribute float aRow;
-uniform float uTime;
-varying vec2 vQ;
-varying vec3 vC;
-void main() {
-  vQ = position.xy * 2.0;
-  float ph = aAt.w;
-  float sway = sin(uTime * 1.55 + aAt.x * 0.05 + sin(ph) * 0.35);
-  float wave = 0.5 + 0.5 * sin(aAt.x * 0.13 - uTime * 0.85 + aRow * 0.25);
-  float odd = fract(ph * 3.17);
-  vC = mix(vec3(1.0, 0.17, 0.46), vec3(1.0, 0.60, 0.33), wave);
-  vC = odd > 0.86 ? vec3(0.95, 0.9, 1.0) : odd > 0.74 ? vec3(0.52, 0.32, 1.0) : vC;
-  vC *= 0.75 + 0.5 * wave;
-  vec3 at = aAt.xyz + vec3(0.54, 1.95 + 0.09 * abs(sin(uTime * 2.3 + ph * 1.7)), 0.0);
-  float lean = sway * 0.42;
-  vec4 mv = modelViewMatrix * vec4(at, 1.0);
-  // Softer with distance, so the far tiers glitter behind the title instead of fighting it.
-  vC *= mix(0.42, 1.0, exp(-max(-mv.z - 16.0, 0.0) * 0.07));
-  vec2 p = vec2(position.x * 0.5, position.y * 0.92);
-  mv.xy += vec2(p.x * cos(lean) - p.y * sin(lean), p.x * sin(lean) + p.y * cos(lean)) + vec2(-sin(lean) * 0.75, 0.0);
-  gl_Position = projectionMatrix * mv;
-}`;
-const STICK_FRAG = /* glsl */ `
-uniform float uShow;
-varying vec2 vQ;
-varying vec3 vC;
-void main() {
-  vec2 q = vec2(vQ.x * 0.31, vQ.y * 0.575);
-  float d = length(vec2(q.x, max(abs(q.y) - 0.27, 0.0)));
-  float core = smoothstep(0.075, 0.035, d);
-  float halo = exp(-d * 13.0) * smoothstep(0.31, 0.2, d);
-  gl_FragColor = vec4((mix(vC, vec3(1.0), 0.25) * core * 0.6 + vC * halo * 0.3) * uShow, 1.0);
-}`;
 /** Each place's size, and how far back it stands. */
 const PLACED: Record<Exclude<WorldKind, "hall">, [number, number]> = {
   campus: [0.6, -15],
@@ -531,23 +390,18 @@ export function makeWorld(kind: WorldKind, noise: THREE.Texture, lite: boolean):
   if (kind === "campus") {
     mesh(buildCampus(), { vertexShader: BUILT_VERT, fragmentShader: CAMPUS_FRAG });
     // Lamps up the walk to the tower, and along the front of the halls.
-    const warm = new THREE.Color(1.5, 0.74, 0.28);
+    const warm = new THREE.Color(1.05, 0.6, 0.28);
     const posts = new Mason();
     const lamp = (x: number, z: number, h: number) => {
       posts.place(x, z);
       posts.box(0, 0, 0.13, 0.13, 0, h, STONE, 1);
       posts.box(0, 0, 0.44, 0.44, h, 0.12, STONE, 1);
-      lamps.push({ x, y: h + 0.35, z, s: 2, c: warm, p: r() });
+      lamps.push({ x, y: h + 0.35, z, s: 1.5, c: warm, p: r() });
     };
-    for (let i = 0; i < 5; i++) {
-      const t = i / 4;
-      const z = -13 - t * 15;
-      for (const s of [-1, 1]) lamp(-3.2 - t * 6 + s * (3 - t * 0.5), z, 3.4);
-    }
-    for (let i = 0; i < 8; i++) lamp(-32 + i * 9.4 + (i > 2 ? 2 : 0), -26.5 - 2 * Math.cos(i), 3.2);
+    for (const [x, z] of [[-6.6, -14.5], [-3.4, -20], [-10.2, -23.5], [-6.3, -28.5], [-24, -25.5], [11.5, -28], [19, -27]]) lamp(x, z, 3.3);
     mesh(posts.build(), { vertexShader: BUILT_VERT, fragmentShader: CAMPUS_FRAG });
-    mist(-27, -0.4, 110, 5.5, "#4a2440", 0.2);
-    mist(-49, -0.4, 150, 12, "#5a2a45", 0.6);
+    mist(-27, -0.4, 110, 5.5, "#2a2a38", 0.2);
+    mist(-49, -0.4, 150, 12, "#34303c", 0.6);
   } else if (kind === "city") {
     mesh(buildCity(), { vertexShader: BUILT_VERT, fragmentShader: CITY_FRAG });
     const street = new THREE.PlaneGeometry(80, 78, 1, 1);
@@ -556,67 +410,13 @@ export function makeWorld(kind: WorldKind, noise: THREE.Texture, lite: boolean):
     street.rotateX(-Math.PI / 2);
     street.translate(-9, 0.06, -10 - 39);
     mesh(street, { vertexShader: UV_VERT, fragmentShader: STREET_FRAG, ...glow }, 1);
-    mist(-31, -0.3, 120, 6, "#0c4a66", 0.4);
-    mist(-56, -0.3, 160, 13, "#0f5a7c", 0.8);
+    mist(-31, -0.3, 120, 6, "#16262e", 0.4);
+    mist(-56, -0.3, 160, 13, "#1b2f38", 0.8);
   } else if (kind === "depot") buildDepot(site);
   else if (kind === "court") buildCourt(site);
   else if (kind === "cards") buildCards(site);
   else if (kind === "heights") buildHeights(site);
-  else {
-    mesh(buildHall(), { vertexShader: BUILT_VERT, fragmentShader: HALL_FRAG, side: THREE.DoubleSide });
-    const at: number[] = [];
-    const row: number[] = [];
-    const add = (R: number, a: number, y: number, k: number) => {
-      at.push(Math.sin(a) * R, y, -Math.cos(a) * R, r() * 60);
-      row.push(k);
-    };
-    const step = lite ? 2 : 1;
-    let k = 0;
-    // Back to front, so the near ones stand over the far.
-    for (let t = HALL_TIERS.length - 1; t >= 0; t--)
-      for (let i = HALL_TIERS[t].rows - 1; i >= 0; i--, k++) {
-        const R = HALL_TIERS[t].R + i * 1.5 + 0.6;
-        const n = Math.floor((R * 2.2) / (1.25 * step));
-        for (let j = 0; j < n; j++) if (r() < 0.9) add(R, -1.1 + (2.2 * (j + r() * 0.6)) / n, HALL_TIERS[t].y + i * 0.45, k);
-      }
-    for (let R = 29; R > 8.5; R -= 1.5, k++) {
-      const n = Math.floor((R * 2.2) / (1.3 * step));
-      for (let j = 0; j < n; j++) if (r() < 0.9) add(R + r() * 0.7, -1.1 + (2.2 * (j + r() * 0.7)) / n, -1.15 + (R - 8.5) * 0.055 + r() * 0.25, k);
-    }
-    const q = new THREE.PlaneGeometry(1, 1);
-    const crowd = (keep: (i: number) => boolean) => {
-      const g = new THREE.InstancedBufferGeometry();
-      g.index = q.index;
-      g.setAttribute("position", q.attributes.position);
-      const a: number[] = [];
-      const b: number[] = [];
-      row.forEach((v, i) => {
-        if (!keep(i)) return;
-        a.push(at[i * 4], at[i * 4 + 1], at[i * 4 + 2], at[i * 4 + 3]);
-        b.push(v);
-      });
-      g.setAttribute("aAt", new THREE.InstancedBufferAttribute(new Float32Array(a), 4));
-      g.setAttribute("aRow", new THREE.InstancedBufferAttribute(new Float32Array(b), 1));
-      g.instanceCount = b.length;
-      return g;
-    };
-    mesh(crowd(() => true), { vertexShader: CROWD_VERT, fragmentShader: CROWD_FRAG });
-    // Those with an arm up have a light in it (the same test as the crowd's shader).
-    mesh(crowd((i) => (at[i * 4 + 3] * 7.31) % 1 >= 0.45), { vertexShader: STICK_VERT, fragmentShader: STICK_FRAG, ...glow }, 1);
-    const bAt: number[] = [];
-    const bTint: number[] = [];
-    const inks = [new THREE.Color(1.0, 0.24, 0.5), new THREE.Color(1.0, 0.62, 0.4), new THREE.Color(0.52, 0.32, 1.0), new THREE.Color(1.0, 0.86, 0.78)];
-    for (const [z, y, n] of [[-19, 5.8, 8], [-33, 9.6, 10]] as const)
-      for (let i = 0; i < n; i++) {
-        const x = -27 + (54 * i) / (n - 1);
-        const c = inks[(i + n) % inks.length];
-        bAt.push(x, y, z, i * 1.37 + n);
-        bTint.push(c.r, c.g, c.b, 26);
-        lamps.push({ x, y, z, s: 2.2, c: c.clone().multiplyScalar(1.1), p: r() });
-      }
-    mesh(beamGeometry(bAt, bTint), { vertexShader: BEAM_VERT, fragmentShader: BEAM_FRAG, side: THREE.DoubleSide, ...glow }, 2, { uSweep: { value: 1 } });
-    trash.push(q);
-  }
+  else buildHall(site);
   if (lamps.length) mesh(glowGeometry(lamps), { vertexShader: GLOW_VERT, fragmentShader: GLOW_FRAG, ...glow }, 2);
 
   return {

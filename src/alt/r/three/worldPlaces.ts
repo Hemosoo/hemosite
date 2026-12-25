@@ -10,51 +10,46 @@ import { rng } from "./world";
 import { BEAM_FRAG, BEAM_VERT, beamGeometry, BUILT_VERT, COMMON, GLOWS, Mason, type Site, STONE, UV_VERT, WALL } from "./worldKit";
 
 /** The moon over Contact: across from straight ahead, up, and its size (radians, near enough). */
-const MOON = [0.125, 0.205, 0.092] as const;
+const MOON = [0.125, 0.2, 0.066] as const;
 
 /** Each sky as a body of GLSL: a is the angle across, y the height; it sets `col`. */
 export const SKIES_B = {
   // Last light behind the racking: amber low, teal over it.
   depot: /* glsl */ `
-    vec3 col = mix(vec3(0.42, 0.17, 0.045), vec3(0.03, 0.12, 0.16), smoothstep(0.0, 0.17, y));
-    col = mix(col, vec3(0.006, 0.026, 0.055), smoothstep(0.13, 0.46, y));
-    col += vec3(0.55, 0.22, 0.04) * exp(-pow2((a + 0.12) / 0.3)) * exp(-max(y, 0.0) * 11.0);
+    vec3 col = mix(vec3(0.115, 0.072, 0.042), vec3(0.026, 0.042, 0.056), smoothstep(-0.01, 0.16, y));
+    col = mix(col, vec3(0.006, 0.012, 0.022), smoothstep(0.12, 0.46, y));
     float c = cloud(vec2(a * 0.7 + uTime * 0.002, y * 2.6));
-    float bank = smoothstep(0.48, 0.72, c) * smoothstep(0.02, 0.1, y);
-    col = mix(col, mix(vec3(0.40, 0.17, 0.06), vec3(0.03, 0.10, 0.14), smoothstep(0.05, 0.3, y)), bank * 0.55);
-    col += stars(vec2(a, y)) * smoothstep(0.2, 0.42, y) * (1.0 - bank) * 0.7;`,
+    col *= 0.7 + 0.6 * c;
+    col += stars(vec2(a, y)) * smoothstep(0.25, 0.5, y) * 0.35;`,
   // City night: the glow of the streets on low cloud.
   court: /* glsl */ `
-    vec3 col = mix(vec3(0.16, 0.08, 0.11), vec3(0.022, 0.034, 0.10), smoothstep(0.0, 0.2, y));
-    col = mix(col, vec3(0.006, 0.010, 0.036), smoothstep(0.15, 0.5, y));
-    col += vec3(0.34, 0.13, 0.05) * exp(-pow2((a - 0.1) / 0.5)) * exp(-max(y, 0.0) * 12.0);
-    float c = cloud(vec2(a * 0.5 - uTime * 0.0022, y * 2.0));
-    col += vec3(0.075, 0.045, 0.08) * smoothstep(0.45, 0.78, c) * (1.0 - smoothstep(0.2, 0.55, y));
-    col += stars(vec2(a, y)) * smoothstep(0.2, 0.45, y) * 0.5;`,
+    vec3 col = mix(vec3(0.098, 0.066, 0.052), vec3(0.020, 0.028, 0.052), smoothstep(0.0, 0.2, y));
+    col = mix(col, vec3(0.006, 0.010, 0.024), smoothstep(0.13, 0.5, y));
+    float c = cloud(vec2(a * 0.5 - uTime * 0.0022, y * 2.4));
+    col += vec3(0.060, 0.040, 0.030) * smoothstep(0.42, 0.75, c) * (1.0 - smoothstep(0.12, 0.5, y));
+    col += stars(vec2(a, y)) * smoothstep(0.3, 0.5, y) * 0.25;`,
   // A big dim room: green dark, gold smoke.
   cards: /* glsl */ `
-    vec3 col = mix(vec3(0.055, 0.075, 0.03), vec3(0.006, 0.026, 0.017), smoothstep(-0.02, 0.24, y));
     float c = cloud(vec2(a * 0.7 + uTime * 0.005, y * 1.8 - uTime * 0.003));
-    col *= 0.55 + 0.95 * c;
-    col += vec3(0.24, 0.15, 0.035) * exp(-pow2(a / 0.6)) * exp(-pow2((y - 0.05) / 0.09)) * (0.35 + 0.7 * c);`,
+    vec3 col = mix(vec3(0.026, 0.029, 0.018), vec3(0.006, 0.011, 0.009), smoothstep(-0.02, 0.24, y)) * (0.5 + c);`,
   // The open sky: a great moon, thin cloud across it, gold where the land ends.
   heights: /* glsl */ `
-    vec3 col = mix(vec3(0.21, 0.135, 0.07), vec3(0.045, 0.058, 0.115), smoothstep(0.0, 0.16, y));
-    col = mix(col, vec3(0.009, 0.014, 0.045), smoothstep(0.12, 0.46, y));
+    vec3 col = mix(vec3(0.088, 0.078, 0.070), vec3(0.030, 0.040, 0.062), smoothstep(0.0, 0.16, y));
+    col = mix(col, vec3(0.007, 0.011, 0.024), smoothstep(0.1, 0.46, y));
     vec2 m = (vec2(a, y) - vec2(${MOON[0]}, ${MOON[1]})) / ${MOON[2]};
     float r = length(m);
     float c = cloud(vec2(a * 0.8 + uTime * 0.0024, y * 3.4));
     float wisp = smoothstep(0.42, 0.72, c);
     float veil = 1.0 - wisp * 0.6;
-    col += stars(vec2(a, y)) * smoothstep(0.1, 0.3, y) * smoothstep(1.3, 2.6, r) * veil;
+    col += stars(vec2(a, y)) * smoothstep(0.1, 0.3, y) * smoothstep(1.6, 5.0, r) * veil * 0.55;
     // Its light in the air, then the disc, with its seas and a softly shaded limb.
-    col += vec3(0.42, 0.40, 0.42) * exp(-max(r - 1.0, 0.0) * 1.15) * 0.42 + vec3(0.12, 0.12, 0.16) * exp(-r * 0.32);
+    col += vec3(0.42, 0.40, 0.37) * exp(-max(r - 1.0, 0.0) * 1.0) * 0.26 + vec3(0.085, 0.088, 0.095) * exp(-r * 0.27);
     float seas = smoothstep(0.42, 0.66, texture2D(uNoise, m * 0.085 + vec2(0.31, 0.62)).r * 0.65 + texture2D(uNoise, m * 0.23 + 0.13).r * 0.35);
     float pits = texture2D(uNoise, m * 0.62 + 0.4).r;
     vec3 disc = mix(vec3(1.0, 0.95, 0.84), vec3(0.60, 0.585, 0.58), seas * 0.85) * (0.86 + 0.22 * pits);
     disc *= 0.72 + 0.28 * sqrt(max(1.0 - r * r, 0.0));
     col = mix(col, disc * 1.02, (1.0 - smoothstep(0.975, 1.0, r)) * (0.5 + 0.5 * veil));
-    col = mix(col, vec3(0.30, 0.25, 0.22) * (0.35 + 1.1 * exp(-r * 0.4)), wisp * 0.42 * smoothstep(0.03, 0.12, y));`,
+    col = mix(col, vec3(0.20, 0.19, 0.18) * (0.14 + 1.3 * exp(-r * 0.4)), wisp * 0.42 * smoothstep(0.03, 0.12, y));`,
 };
 
 // ── Amazon: a skyline of shelves ───────────────────────────────────────────
@@ -84,7 +79,9 @@ void main() {
   // Amber from the west, behind and to the left; the belts' own light from below.
   float warm = max(dot(n, normalize(vec3(-0.75, 0.1, 0.45))), 0.0);
   float cool = max(dot(n, normalize(vec3(0.6, 0.6, 0.6))), 0.0);
-  vec3 light = vec3(0.20, 0.25, 0.30) + vec3(1.15, 0.58, 0.22) * warm + vec3(0.26, 0.46, 0.55) * cool;
+  vec2 off = (vP.xz - vec2(-8.0, -36.0)) / vec2(9.0, 17.0);
+  float key = exp(-dot(off, off)) * exp(-abs(vP.y - 5.0) * 0.09);
+  vec3 light = vec3(0.13, 0.16, 0.19) + vec3(0.34, 0.24, 0.16) * warm + vec3(0.14, 0.20, 0.24) * cool + vec3(1.9, 1.32, 0.80) * key;
   vec3 col = vec3(0.045, 0.065, 0.085) * light;
   if (kind == 0.0) {
     // A bay: uprights, a beam, and what's on the shelf.
@@ -94,7 +91,7 @@ void main() {
     vec2 id = floor(cell);
     vec2 q = vec2(fract(cell.x) * bw, fract(cell.y) * 1.75);
     float s = h2(id + floor(vI.y * 37.0));
-    col = vec3(0.012, 0.016, 0.022) + vec3(0.10, 0.045, 0.012) * exp(-q.y * 1.1);
+    col = vec3(0.012, 0.016, 0.022);
     float slots = 1.0 + floor(s * 3.0);
     float in_ = (q.x - 0.16) / (bw - 0.32) * slots;
     float slot = floor(in_);
@@ -103,28 +100,28 @@ void main() {
     float bx = fract(in_);
     float by = (q.y - 0.2) / bh;
     float gap = 0.05;
-    if (in_ > 0.0 && in_ < slots && bx > gap && bx < 1.0 - gap && by > 0.0 && by < 1.0 && sb > 0.12) {
+    if (in_ > 0.0 && in_ < slots && bx > gap && bx < 1.0 - gap && by > 0.0 && by < 1.0 && sb > 0.2 + 0.45 * step(0.55, h2(floor(id / vec2(2.0, 1.0)) + vI.y))) {
       col = carton(vec2((bx - gap) / (1.0 - 2.0 * gap), by), sb * 40.0, bw / slots / bh) * light;
       // Now and then one is called for, and lights up.
-      float call = step(0.955, h1(sb * 77.0 + floor(uTime * 0.22 + sb * 9.0)));
-      col += vec3(1.0, 0.46, 0.06) * call * (0.35 + 0.35 * sin(uTime * 5.0));
+      float call = step(0.992, h1(sb * 77.0 + floor(uTime * 0.22 + sb * 9.0)));
+      col += vec3(0.8, 0.40, 0.10) * call * 0.45;
     }
     float beam = step(q.y, 0.2);
     float post = step(min(q.x, bw - q.x), 0.085);
-    col = mix(col, vec3(0.95, 0.36, 0.045) * (light * 0.55 + 0.12), beam);
-    col = mix(col, vec3(0.05, 0.15, 0.22) * (light + 0.25), post);
+    col = mix(col, vec3(0.42, 0.17, 0.05) * light * 0.7, beam);
+    col = mix(col, vec3(0.045, 0.075, 0.095) * light, post);
   }
   if (kind == 7.0) {
     // A belt's side: a strip of light, with marks running the way it runs.
     float run = fract(vF.x / 2.4 - uTime * 1.35 * (vI.y > 0.5 ? 1.0 : -1.0));
     float strip = smoothstep(0.5, 0.36, abs(vF.y / vF.w - 0.5));
-    col = vec3(1.25, 0.56, 0.10) * strip * (0.4 + 0.8 * smoothstep(0.55, 0.62, run) * smoothstep(1.0, 0.93, run)) + vec3(0.02, 0.03, 0.04);
+    col = vec3(0.70, 0.40, 0.17) * strip * (0.10 + 0.5 * smoothstep(0.55, 0.62, run) * smoothstep(1.0, 0.93, run)) + vec3(0.02, 0.03, 0.04);
     if (n.y > 0.6) col = vec3(0.025, 0.03, 0.036) * (0.7 + 0.6 * step(0.5, fract(vF.x / 0.6 - uTime * 5.4)));
   }
   if (kind != 7.0) col *= mix(0.62, 0.4, smoothstep(18.0, 60.0, vD));
   float air = 1.0 - exp(-max(vD - 20.0, 0.0) * 0.019);
   float low = exp(-max(vP.y, 0.0) * 0.32);
-  vec3 haze = mix(vec3(0.20, 0.10, 0.05), vec3(0.035, 0.095, 0.12), smoothstep(0.0, 16.0, vP.y));
+  vec3 haze = mix(vec3(0.075, 0.056, 0.042), vec3(0.028, 0.044, 0.054), smoothstep(0.0, 16.0, vP.y)) + vec3(0.17, 0.10, 0.05) * key;
   col = mix(col, haze, clamp(air + low * 0.5, 0.0, 0.92));
   gl_FragColor = vec4(mix(uFog, col, uShow), 1.0);
 }`;
@@ -179,14 +176,14 @@ export function buildDepot({ mesh, mist, lamps, r, lite }: Site) {
     b.place(x, z, yaw);
     b.box(0, 0, w, 3.4, 0, h, WALL, s);
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.box((sx * w) / 2, sz * 1.75, 0.3, 0.3, 0, h + 0.9, STONE, s);
-    if (h > 15) lamps.push({ x, y: h + 1.3, z, s: 1.7, c: new THREE.Color(1.5, 0.35, 0.08), p: rr() });
+    if (h > 15 && rr() < 0.16) lamps.push({ x, y: h + 1.3, z, s: 1.1, c: new THREE.Color(0.9, 0.18, 0.08), p: rr() });
   };
   const AX = -8;
   for (let i = 0; i < 6; i++) {
     const z = -20 - i * 8.5;
     for (const side of [-1, 1]) {
       const w = 8.2;
-      rack(AX + side * (7.6 + w / 2 + rr()), z, w, 7 + i * 1.8 + rr() * 6);
+      rack(AX + side * (7.2 + w / 2 + rr() * 2.4), z + rr() * 3, w, 5 + i * 1.6 + rr() * 8, (rr() - 0.5) * 0.08);
       rack(AX + side * (18.5 + w / 2 + rr() * 2), z - 4, w, 9 + i * 1.9 + rr() * 8);
     }
   }
@@ -202,9 +199,7 @@ export function buildDepot({ mesh, mist, lamps, r, lite }: Site) {
   const belts: { a: THREE.Vector3; b: THREE.Vector3; size: number }[] = [
     { a: V(-52, 4.6, -15), b: V(44, 6.2, -18.5), size: 1.5 },
     { a: V(46, 11.2, -29), b: V(-54, 9.4, -25), size: 1.6 },
-    { a: V(-60, 15.5, -43), b: V(56, 14.2, -40), size: 1.8 },
     { a: V(-10.6, 2.2, -13), b: V(-7.4, 21, -72), size: 1.6 },
-    { a: V(58, 19.5, -56), b: V(-60, 21.5, -58), size: 2 },
   ];
   const A: number[] = [];
   const B: number[] = [];
@@ -234,7 +229,7 @@ export function buildDepot({ mesh, mist, lamps, r, lite }: Site) {
     }
     const n = Math.floor(len / (lite ? 6.5 : 3.9));
     for (let j = 0; j < n; j++) {
-      if (r() < 0.16) continue;
+      if (r() < 0.42) continue;
       A.push(...bt.a.toArray());
       B.push(...bt.b.toArray());
       ride.push((j + r() * 0.35) / n, 3.1 / len, bt.size * (0.62 + r() * 0.4), r());
@@ -250,8 +245,9 @@ export function buildDepot({ mesh, mist, lamps, r, lite }: Site) {
   g.setAttribute("aRide", new THREE.InstancedBufferAttribute(new Float32Array(ride), 4));
   g.instanceCount = ride.length / 4;
   mesh(g, { vertexShader: PARCEL_VERT, fragmentShader: PARCEL_FRAG });
-  mist(-23, -0.4, 120, 6, "#4a2a14", 0.3);
-  mist(-50, -0.4, 170, 14, "#4d3018", 0.7);
+  lamps.push({ x: AX + 1.2, y: 11.5, z: -34, s: 5, c: new THREE.Color(1.15, 0.85, 0.55), p: 0.2 });
+  mist(-23, -0.4, 120, 6, "#231d18", 0.3);
+  mist(-50, -0.4, 170, 14, "#33271c", 0.7);
 }
 
 // ── Dunking: the court, the city ───────────────────────────────────────────
@@ -267,7 +263,7 @@ void main() {
   vec3 n = normalize(vN);
   float s = floor(vI.y * 10.0);
   float brick = h1(s + 3.0);
-  vec3 base = mix(vec3(0.045, 0.05, 0.085), vec3(0.115, 0.055, 0.05), step(0.55, brick));
+  vec3 base = mix(vec3(0.036, 0.040, 0.052), vec3(0.070, 0.044, 0.038), brick);
   vec3 col = base * (0.55 + 0.9 * max(dot(n, normalize(vec3(0.5, 0.3, 0.8))), 0.0));
   if (kind == 0.0) {
     vec2 size = vec2(1.7, 2.3);
@@ -277,17 +273,19 @@ void main() {
     vec2 q = fract(cell) - 0.5;
     float pane = step(abs(q.x), 0.27) * step(abs(q.y), 0.3);
     float who = h2(id + s * 3.1);
-    float on = step(0.52, who);
-    vec3 lamp = who < 0.84 ? vec3(1.0, 0.60, 0.25) : who < 0.95 ? vec3(0.62, 0.78, 1.0) : vec3(1.0, 0.30, 0.42);
+    // Each building keeps its own hours.
+    float on = step(mix(0.72, 0.97, h1(s + 8.0)), who) + step(0.9, h2(vec2(id.y, s))) * step(0.45, who);
+    on = min(on, 1.0);
+    vec3 lamp = mix(vec3(0.95, 0.52, 0.23), vec3(0.88, 0.80, 0.66), h1(who * 13.0));
     // Someone gets home; someone goes to bed.
     on *= step(0.08, fract(who * 17.0 + uTime * 0.006));
-    vec3 glass = mix(vec3(0.012, 0.018, 0.04), lamp * (0.38 + 0.5 * h1(who * 31.0)) * (0.7 + 0.5 * (0.5 - q.y)), on);
+    vec3 glass = mix(vec3(0.012, 0.018, 0.04), lamp * (0.10 + 0.62 * pow(h1(who * 31.0), 2.0)) * (0.7 + 0.5 * (0.5 - q.y)), on);
     col = mix(col, glass, pane);
     col *= 1.0 - 0.35 * step(0.44, abs(q.y)) * step(0.6, brick);
   }
   float air = 1.0 - exp(-max(vD - 24.0, 0.0) * 0.014);
   float low = exp(-max(vP.y, 0.0) * 0.22);
-  col = mix(col, mix(vec3(0.125, 0.062, 0.072), vec3(0.03, 0.036, 0.085), smoothstep(0.0, 18.0, vP.y)), clamp(air + low * 0.45, 0.0, 0.92));
+  col = mix(col, mix(vec3(0.064, 0.046, 0.042), vec3(0.022, 0.028, 0.046), smoothstep(0.0, 18.0, vP.y)), clamp(air + low * 0.45, 0.0, 0.92));
   gl_FragColor = vec4(mix(uFog, col, uShow), 1.0);
 }`;
 /** Chain link: two families of wires, faded in by how finely they can be drawn. */
@@ -334,8 +332,8 @@ void main() {
   vec3 col = vec3(0.10, 0.11, 0.15);
   float y = vQ.y;
   float win = step(abs(y - 0.35), 0.52) * step(0.12, fract(vQ.x / 1.75)) * step(0.05, car) * step(car, 0.97);
-  col = mix(col, vec3(1.25, 0.95, 0.60) * (0.75 + 0.25 * sin(vQ.x * 3.0)), win * step(0.5, abs(vN.z)));
-  col += vec3(1.0, 0.28, 0.06) * step(abs(y + 0.72), 0.09) * 0.8;
+  col = mix(col, vec3(0.62, 0.50, 0.34) * (0.45 + 0.55 * step(0.4, fract(sin(floor(vQ.x / 1.75) * 12.9) * 43.7))), win * step(0.5, abs(vN.z)));
+  col += vec3(0.35, 0.10, 0.04) * step(abs(y + 0.72), 0.07);
   col = mix(col, vec3(0.10, 0.06, 0.08), clamp(1.0 - exp(-max(vD - 24.0, 0.0) * 0.012), 0.0, 0.8));
   gl_FragColor = vec4(mix(uFog, col, uShow), 1.0);
 }`;
@@ -356,12 +354,12 @@ export function buildCourt({ mesh, mist, lamps }: Site) {
       b.box(w * 0.15, 0, 2.6, 2.6, h + 2.3, 2.5, STONE, s);
       b.spire(w * 0.15, 0, 2.9, h + 4.8, 1.3, s, STONE);
     } else if (top < 0.7) b.box(-w * 0.18, 0, w * 0.4, d * 0.5, h + 0.5, 2, STONE, s);
-    if (h > 25) {
+    if (h > 25 && r() < 0.3) {
       b.box(0, 0, 0.3, 0.3, h, 6, STONE, s);
       lamps.push({ x, y: h + 6, z, s: 1.5, c: new THREE.Color(1.6, 0.12, 0.1), p: r() });
     }
   };
-  for (let i = 0; i < 13; i++) block(-62 + i * 10.2 + r() * 2, -36 - r() * 4, 8 + r() * 2.2, 8, 5 + r() * 6);
+  for (let i = 0; i < 13; i++) block(-62 + i * 10.2 + r() * 5, -34 - r() * 9, 8 + r() * 2.2, 8, 5 + r() * 6);
   for (let i = 0; i < 17; i++) block(-88 + i * 11 + r() * 3, -56 - r() * 8, 8 + r() * 4, 9, 8 + r() * 12);
   for (let i = 0; i < 20; i++) {
     const a = -1.05 + (i / 19) * 2.1;
@@ -376,17 +374,19 @@ export function buildCourt({ mesh, mist, lamps }: Site) {
   // Floodlights at the court's corners, on lattice masts.
   const at: number[] = [];
   const tint: number[] = [];
-  const white = new THREE.Color(1.35, 1.4, 1.6);
+  const white = new THREE.Color(1.3, 1.24, 1.1);
   for (const [x, z, h] of [[-27, -10, 13.5], [-9, -17, 14.5], [13, -17, 14.5], [31, -10, 13.5]] as const) {
     b.place(x, z);
     for (const s of [-1, 1]) b.box(s * 0.32, 0, 0.16, 0.16, 0, h, STONE, 95);
     for (let y = 1; y < h; y += 1.3) b.box(0, 0, 0.64, 0.1, y, 0.12, STONE, 95);
     b.box(0, 0, 4.4, 0.4, h, 2.3, STONE, 96);
+    // Only one bank is on, and one of its lamps has gone.
+    if (x !== 13) continue;
     for (let i = 0; i < 4; i++)
-      for (let j = 0; j < 2; j++) lamps.push({ x: x - 1.6 + i * 1.07, y: h + 0.6 + j * 1.1, z: z + 0.4, s: 1.7, c: white, p: 0.2 });
+      for (let j = 0; j < 2; j++) if (i !== 2 || j) lamps.push({ x: x - 1.6 + i * 1.07, y: h + 0.6 + j * 1.1, z: z + 0.4, s: 1.8, c: white, p: 0.2 });
     for (const p of [0.35, 1.5]) {
       at.push(x, h + 1, z + 0.4, p + x * 0.01);
-      tint.push(0.6, 0.68, 0.95, 24);
+      tint.push(0.62, 0.58, 0.5, 26);
     }
   }
   mesh(b.build(), { vertexShader: BUILT_VERT, fragmentShader: COURT_FRAG });
@@ -405,7 +405,7 @@ export function buildCourt({ mesh, mist, lamps }: Site) {
   for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 120, uv.getY(i) * 7.4);
   fence.translate(0, 3.7, -12);
   mesh(fence, { vertexShader: UV_VERT, fragmentShader: FENCE_FRAG, transparent: true, depthWrite: false }, 1);
-  mist(-32, -0.4, 170, 8, "#3a2028", 0.5);
+  mist(-32, -0.4, 170, 8, "#241e20", 0.5);
 }
 
 // ── Poker: the card hall ───────────────────────────────────────────────────
@@ -420,7 +420,7 @@ void main() {
   float kind = floor(vI.x + 0.5);
   vec3 n = normalize(vN);
   vec3 gold = vec3(0.80, 0.50, 0.15);
-  vec3 col = vec3(0.012, 0.045, 0.03) * (0.6 + 0.9 * max(n.z, 0.0));
+  vec3 col = vec3(0.014, 0.024, 0.018) * (0.6 + 0.9 * max(n.z, 0.0));
   if (kind == 0.0) {
     // Panelling: tall arched alcoves edged in gold, a lantern burning in each.
     float cols = max(1.0, floor(vF.z / 3.1));
@@ -434,24 +434,26 @@ void main() {
     float line = smoothstep(0.075, 0.03, abs(d)) + 0.6 * smoothstep(0.05, 0.02, abs(d - 0.2));
     float lamp = length((q - vec2(0.0, vF.w * 0.52)) * vec2(1.0, 0.8));
     float flick = 0.85 + 0.15 * sin(uTime * 2.3 + id * 7.0 + vI.y * 5.0);
-    vec3 inside = vec3(0.10, 0.055, 0.014) + vec3(1.0, 0.52, 0.14) * exp(-lamp * 1.5) * 0.95 * flick;
+    vec3 inside = vec3(0.012, 0.012, 0.008) + vec3(1.0, 0.52, 0.14) * exp(-lamp * 1.5) * 0.7 * flick * step(0.76, h1(id + vI.y * 3.7));
     col = mix(col * (0.8 + 0.5 * step(0.5, fract(vF.x / 0.5))), inside, 1.0 - smoothstep(-0.02, 0.02, d));
-    col += gold * line * 0.5;
+    col += gold * line * 0.09;
     float band = smoothstep(0.1, 0.05, abs(vF.y - vF.w + 0.55)) + smoothstep(0.07, 0.03, abs(vF.y - vF.w + 1.0));
-    col += gold * band * 0.4;
+    col += gold * band * 0.07;
   }
   if (kind == 1.0) {
     // Pillars and rails: dark lacquer, a gold edge.
     vec2 e = min(vF.xy, vF.zw - vF.xy);
-    col = vec3(0.022, 0.028, 0.02) * (0.7 + 0.8 * max(n.z, 0.0)) + gold * (1.0 - smoothstep(0.035, 0.07, min(e.x, e.y))) * 0.42;
+    col = vec3(0.022, 0.028, 0.02) * (0.7 + 0.8 * max(n.z, 0.0)) + gold * (1.0 - smoothstep(0.035, 0.07, min(e.x, e.y))) * 0.07;
   }
   float air = 1.0 - exp(-max(vD - 14.0, 0.0) * 0.019);
-  col = mix(col, vec3(0.045, 0.062, 0.026), clamp(air, 0.0, 0.88));
+  col = mix(col, vec3(0.022, 0.027, 0.018), clamp(air, 0.0, 0.88));
   gl_FragColor = vec4(mix(uFog, col, uShow), 1.0);
 }`;
 /** A table from above and aside: felt under its lamp, a padded rail, cards and chips on it. */
 const TABLE_VERT = /* glsl */ `
 attribute vec4 aAt; // where; a, its turn
+attribute float aLit;
+varying float vLit;
 varying vec2 vQ;
 varying float vS;
 varying float vPart;
@@ -464,6 +466,7 @@ void main() {
   vQ = uv;
   vS = aAt.w * 17.0 + aAt.x;
   vPart = normal.y;
+  vLit = aLit;
   vec4 mv = modelViewMatrix * vec4(p + aAt.xyz, 1.0);
   vD = -mv.z;
   gl_Position = projectionMatrix * mv;
@@ -473,13 +476,14 @@ varying vec2 vQ;
 varying float vS;
 varying float vPart;
 varying float vD;
+varying float vLit;
 ${COMMON}
 void main() {
   vec3 col = vec3(0.05, 0.022, 0.012);
   if (vPart > 0.5) {
     float r = length(vQ);
-    float pool = exp(-r * r * 1.5);
-    col = vec3(0.02, 0.30, 0.14) * (0.16 + 1.15 * pool);
+    float pool = exp(-r * r * 1.5) * vLit;
+    col = vec3(0.03, 0.20, 0.11) * (0.1 + 1.15 * pool);
     col += vec3(0.75, 0.52, 0.18) * smoothstep(0.018, 0.006, abs(r - 0.66)) * (0.25 + 0.6 * pool);
     // Five on the board; stacks round the edge.
     vec2 b = vQ * vec2(1.55, 1.0) + vec2(0.0, 0.03);
@@ -495,9 +499,9 @@ void main() {
     col = mix(col, chip * (0.25 + 0.8 * pool), 1.0 - smoothstep(0.05, 0.065, st));
     // The rail.
     float rail = smoothstep(0.83, 0.85, r);
-    col = mix(col, vec3(0.13, 0.05, 0.022) * (0.5 + 1.4 * smoothstep(0.84, 0.92, r) * smoothstep(1.0, 0.92, r)), rail);
+    col = mix(col, vec3(0.13, 0.05, 0.022) * (0.2 + 0.4 * vLit + 0.9 * vLit * smoothstep(0.84, 0.92, r) * smoothstep(1.0, 0.92, r)), rail);
   }
-  col = mix(col, vec3(0.045, 0.062, 0.026), clamp(1.0 - exp(-max(vD - 14.0, 0.0) * 0.019), 0.0, 0.88));
+  col = mix(col, vec3(0.022, 0.027, 0.018), clamp(1.0 - exp(-max(vD - 14.0, 0.0) * 0.019), 0.0, 0.88));
   gl_FragColor = vec4(mix(uFog, col, uShow), 1.0);
 }`;
 /** Great cards, turning slowly in the air: our own faces, one big pip and its corners. */
@@ -573,8 +577,8 @@ void main() {
     col = mix(vec3(0.72, 0.49, 0.18), col, smoothstep(0.0, 0.02, abs(card + 0.13) - 0.022));
   }
   // Lit from the tables below.
-  col *= vLit * (0.62 + 0.42 * (0.5 - vQ.y * 0.5));
-  col = mix(col, vec3(0.045, 0.062, 0.026), clamp(1.0 - exp(-max(vD - 13.0, 0.0) * 0.021), 0.0, 0.85));
+  col *= vLit * (0.16 + 0.42 * (0.5 - vQ.y * 0.5)) * vec3(1.0, 0.9, 0.74);
+  col = mix(col, vec3(0.022, 0.027, 0.018), clamp(1.0 - exp(-max(vD - 13.0, 0.0) * 0.021), 0.0, 0.85));
   gl_FragColor = vec4(mix(uFog, col, uShow), 1.0);
 }`;
 const CARPET_FRAG = /* glsl */ `
@@ -588,7 +592,7 @@ void main() {
   float line = 1.0 - smoothstep(w, w * 2.6, 0.5 - max(f.x, f.y));
   float dot_ = 1.0 - smoothstep(0.05, 0.075 + w, length(fract(g) - 0.5));
   float fade = smoothstep(0.0, 7.0, vU.y) * exp(-vU.y * 0.032) * smoothstep(48.0, 30.0, abs(vU.x));
-  gl_FragColor = vec4(vec3(0.42, 0.26, 0.07) * (line * 0.5 + dot_ * 0.65) * fade * uShow, 1.0);
+  gl_FragColor = vec4(vec3(0.20, 0.13, 0.05) * (line * 0.3 + dot_ * 0.2) * fade * uShow, 1.0);
 }`;
 
 export function buildCards({ mesh, mist, lamps, r, lite }: Site) {
@@ -609,6 +613,7 @@ export function buildCards({ mesh, mist, lamps, r, lite }: Site) {
   }
   // Its lamps' shades and cords, over the tables.
   const tables: number[] = [];
+  const lit: number[] = [];
   const spots: [number, number][] = [
     [-7.6, -7.5], [-1.4, -11.5], [6.2, -9.5], [-13.8, -13.5], [-6.6, -17], [2.6, -18.5], [11.5, -16], [-19.5, -20], [-12.4, -24], [-2.4, -26], [8, -25], [17.5, -23], [-24, -27.5], [-8, -32], [5, -33], [16, -31],
   ];
@@ -619,19 +624,11 @@ export function buildCards({ mesh, mist, lamps, r, lite }: Site) {
     b.box(0, 0, 0.9, 0.55, 0, 1, STONE, i);
     b.box(0, 0, 0.035, 0.035, 3.7, 9, STONE, i);
     b.spire(0, 0, 1.15, 3.2, 0.62, i, STONE);
-    lamps.push({ x, y: 3.16, z, s: 2.1, c: warm, p: r() });
+    // One game going; a couple of others left on low.
+    const on = i === 0 ? 1.15 : i === 5 ? 0.45 : i === 8 ? 0.3 : i === 12 ? 0.4 : 0.05;
+    lit.push(on);
+    if (on > 0.1) lamps.push({ x, y: 3.16, z, s: 1 + on * 1.3, c: warm.clone().multiplyScalar(0.3 + on * 0.6), p: r() });
   });
-  // Paper lanterns strung high across the room.
-  for (let k = 0; k < 3; k++)
-    for (let i = 0; i < 15; i++) {
-      const t = i / 14;
-      const x = -26 + t * 52;
-      const z = -15 - k * 9 - 3 * Math.sin(t * Math.PI);
-      const y = 5.4 + k * 1.05 - 1.1 * Math.sin(((t * 3) % 1) * Math.PI);
-      b.place(x, z);
-      b.box(0, 0, 0.3, 0.3, y - 0.24, 0.48, STONE, i);
-      lamps.push({ x, y, z: z + 0.2, s: 1.25, c: i % 3 === 1 ? new THREE.Color(1.3, 0.34, 0.12) : warm, p: r() });
-    }
   mesh(b.build(), { vertexShader: BUILT_VERT, fragmentShader: CARDS_FRAG });
 
   // The tables: an oval top (its normal up), and a skirt.
@@ -657,6 +654,7 @@ export function buildCards({ mesh, mist, lamps, r, lite }: Site) {
   tg.setAttribute("normal", new THREE.Float32BufferAttribute(nrm, 3));
   tg.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
   tg.setAttribute("aAt", new THREE.InstancedBufferAttribute(new Float32Array(tables), 4));
+  tg.setAttribute("aLit", new THREE.InstancedBufferAttribute(new Float32Array(lit), 1));
   tg.instanceCount = tables.length / 4;
   mesh(tg, { vertexShader: TABLE_VERT, fragmentShader: TABLE_FRAG, side: THREE.DoubleSide });
 
@@ -664,9 +662,9 @@ export function buildCards({ mesh, mist, lamps, r, lite }: Site) {
   const at: number[] = [];
   const spin: number[] = [];
   const hang: [number, number, number, number][] = [
-    [-7.4, 2.0, -7, 1.5], [-3.4, 3.0, -13, 1.7], [2.4, 3.1, -11, 1.5], [9.8, 3.0, -14, 1.7], [-13, 2.7, -14, 2.0], [-0.4, 4.0, -21, 2.2], [-10, 6.8, -29, 2.4], [14.5, 6.2, -26, 2.2], [-20, 4.2, -25, 1.9], [6.6, 7, -31, 2.4],
+    [-9.4, 2.6, -11, 1.9], [-1.2, 4.3, -17, 1.3], [3.6, 3.2, -12.5, 1.05], [11.5, 4.2, -21, 2.3], [-15.5, 4.9, -24, 1.6],
   ];
-  hang.slice(0, lite ? 6 : 10).forEach(([x, y, z, s], i) => {
+  hang.slice(0, lite ? 3 : 5).forEach(([x, y, z, s], i) => {
     at.push(x, y, z, s);
     spin.push(r(), (i % 2 ? 1 : -1) * (0.22 + r() * 0.2), i % 4);
   });
@@ -685,7 +683,7 @@ export function buildCards({ mesh, mist, lamps, r, lite }: Site) {
   floor.rotateX(-Math.PI / 2);
   floor.translate(0, 0.05, -26);
   mesh(floor, { vertexShader: UV_VERT, fragmentShader: CARPET_FRAG, ...GLOWS }, 1);
-  mist(-22, -0.2, 90, 4.5, "#3a3a14", 0.4);
+  mist(-22, -0.2, 90, 4.5, "#1c1e14", 0.4);
 }
 
 // ── Contact: the heights ───────────────────────────────────────────────────
@@ -714,12 +712,12 @@ void main() {
   float grain = texture2D(uNoise, vec2(a * 3.0, vP.y * 0.07)).r * 0.6 + texture2D(uNoise, vec2(a * 9.0, vP.y * 0.21)).r * 0.4;
   float snow = smoothstep(0.42, 0.62, grain + (vP.y - 9.0) * 0.045) * step(0.5, far);
   vec3 rock = mix(vec3(0.020, 0.025, 0.040), vec3(0.036, 0.044, 0.075), grain);
-  vec3 col = rock + mix(vec3(0.075, 0.08, 0.115), vec3(0.42, 0.43, 0.50), snow) * lit * (0.4 + 0.9 * grain);
+  vec3 col = rock + mix(vec3(0.075, 0.08, 0.115), vec3(0.24, 0.25, 0.28), snow) * lit * (0.4 + 0.9 * grain);
   col += vec3(0.50, 0.46, 0.42) * exp(-vC.x * 3.4) * 0.16 * (0.4 + 0.9 * exp(-abs(a - ${MOON[0]}) * 2.6));
   // Gold air pooling in the valleys between them.
   float pool = exp(-max(vP.y, 0.0) * mix(0.34, 0.16, far * 0.34));
-  col = mix(col, vec3(0.085, 0.088, 0.125), far * 0.2);
-  col = mix(col, vec3(0.235, 0.165, 0.10), clamp(pool * 0.95, 0.0, 0.95));
+  col = mix(col, vec3(0.050, 0.056, 0.072), far * 0.25);
+  col = mix(col, vec3(0.082, 0.076, 0.072), clamp(pool * 0.95, 0.0, 0.95));
   gl_FragColor = vec4(mix(uFog, col, uShow), 1.0);
 }`;
 const PAGODA_FRAG = /* glsl */ `
@@ -734,11 +732,11 @@ void main() {
   vec3 col = vec3(0.022, 0.024, 0.036) + vec3(0.13, 0.13, 0.17) * max(dot(normalize(vN), normalize(vec3(0.6, 0.7, -0.1))), 0.0);
   if (kind == 0.0) {
     vec2 q = vec2(fract(vF.x / vF.z * 3.0) - 0.5, vF.y / vF.w - 0.5);
-    float pane = step(abs(q.x), 0.36) * step(abs(q.y), 0.32);
+    float pane = step(abs(q.x), 0.3) * step(abs(q.y), 0.24) * step(0.45, h1(floor(vF.x / vF.z * 3.0) + vI.y * 3.0));
     float bars = step(0.07, abs(q.x)) * step(0.06, abs(q.y));
-    col = mix(col, vec3(1.15, 0.62, 0.20) * (0.8 + 0.12 * sin(uTime * 1.3 + vI.y)), pane * mix(0.45, 1.0, bars));
+    col = mix(col, vec3(0.72, 0.42, 0.18) * (0.8 + 0.12 * sin(uTime * 1.3 + vI.y)), pane * mix(0.45, 1.0, bars));
   }
-  col = mix(col, vec3(0.19, 0.135, 0.085), clamp(exp(-max(vP.y, 0.0) * 0.5) * 0.8 + 0.12, 0.0, 0.9));
+  col = mix(col, vec3(0.066, 0.061, 0.058), clamp(exp(-max(vP.y, 0.0) * 0.5) * 0.8 + 0.12, 0.0, 0.9));
   gl_FragColor = vec4(mix(uFog, col, uShow), 1.0);
 }`;
 /** Paper lanterns let go from the valley, rising and leaning on the wind. */
@@ -774,7 +772,7 @@ void main() {
   float flame = 0.86 + 0.14 * sin(uTime * 5.0 + vS * 50.0);
   vec3 paper = mix(vec3(1.35, 0.72, 0.22), vec3(0.95, 0.30, 0.07), clamp(q.y * 0.5 + 0.5, 0.0, 1.0));
   float halo = exp(-length(vQ) * 4.2) * (1.0 - smoothstep(0.75, 1.0, length(vQ)));
-  gl_FragColor = vec4((paper * body * flame + vec3(1.0, 0.45, 0.12) * halo * 0.34) * vA * uShow, 1.0);
+  gl_FragColor = vec4((paper * body * flame * 0.6 + vec3(1.0, 0.45, 0.12) * halo * 0.16) * vA * uShow, 1.0);
 }`;
 
 export function buildHeights({ mesh, mist, r, lite }: Site) {
@@ -831,7 +829,7 @@ export function buildHeights({ mesh, mist, r, lite }: Site) {
   g.computeVertexNormals();
   mesh(g, { vertexShader: RANGE_VERT, fragmentShader: RANGE_FRAG, side: THREE.DoubleSide });
 
-  // A tower of roofs on the near shoulder, and a few houses below it.
+  // A few houses under the near shoulder.
   const b = new Mason();
   const roofs = (x: number, z: number, w: number, floors: number, y0: number) => {
     b.place(x, z, 0.25);
@@ -845,15 +843,14 @@ export function buildHeights({ mesh, mist, r, lite }: Site) {
     }
     b.box(0, 0, 0.09, 0.09, y - 0.2, w * 0.75, STONE, 1);
   };
-  roofs(-16.6, -32, 2.5, 5, 1.6);
-  for (const [x, z] of [[-14, -32], [-20, -33], [-5.4, -34], [-26, -32], [-3, -36], [13, -34], [16, -36]]) roofs(x, z, 1.5, 1, 0.8 + r() * 0.5);
+  for (const [x, z] of [[-15.2, -32], [-12.6, -34.5], [-6.1, -35], [14.5, -35]]) roofs(x, z, 1.5, 1, 0.8 + r() * 0.5);
   mesh(b.build(), { vertexShader: BUILT_VERT, fragmentShader: PAGODA_FRAG, side: THREE.DoubleSide });
 
   const at: number[] = [];
   const rise: number[] = [];
-  for (let i = 0; i < (lite ? 34 : 72); i++) {
-    const z = -20 - r() * 34;
-    at.push((r() - 0.5) * 1.5 * -z, -0.5, z, 0.34 + r() * 0.26);
+  for (let i = 0; i < (lite ? 7 : 13); i++) {
+    const z = -27 - r() * 12;
+    at.push(-13 + (r() + r() - 1) * 7, -0.5, z, 0.2 + r() * 0.16);
     rise.push(r(), 0.011 + r() * 0.009, r());
   }
   const quad = new THREE.PlaneGeometry(1, 1);
@@ -864,6 +861,6 @@ export function buildHeights({ mesh, mist, r, lite }: Site) {
   lg.setAttribute("aRise", new THREE.InstancedBufferAttribute(new Float32Array(rise), 3));
   lg.instanceCount = at.length / 4;
   mesh(lg, { vertexShader: LANTERN_VERT, fragmentShader: LANTERN_FRAG, ...GLOWS }, 2);
-  mist(-26, -0.4, 110, 4.2, "#3b2c1c", 0.2);
-  mist(-38, -0.4, 140, 6.5, "#4a3722", 0.6);
+  mist(-26, -0.4, 110, 4.2, "#201f20", 0.2);
+  mist(-38, -0.4, 140, 6.5, "#2a2829", 0.6);
 }
