@@ -57,7 +57,8 @@ import { forge } from "./forge";
 import { COMPILE } from "./compile";
 import { curveAt, makeKatana, POMMEL, TIP } from "./katana";
 import { makeSwordAura } from "./swordAura";
-import { makeWorld, worldNoise, type WorldKind } from "./worlds";
+import { worldNoise } from "./worldKit";
+import { makeWorld, type WorldKind } from "./worlds";
 import { makeTrail } from "./trail";
 import { dissolve, makeTitle, titleUniforms, type TitleSpec } from "./titles";
 import { layout } from "./letters";
@@ -187,6 +188,11 @@ function forgeFrame() {
   const d = Math.max(9.2, 1.5 / (0.86 * t * aspect), 4.0 / (0.84 * t));
   return { d, h: 0.7, y: 0.42 - 0.4 * t * d };
 }
+/**
+ * The worlds beyond the bamboo: three samples, for choosing by. Seen in
+ * development and in a preview build only; the live site stays as it was.
+ */
+const WORLDS_ON = import.meta.env.DEV || import.meta.env.VITE_WORLDS === "1";
 /** How each kind of piece is framed while it holds: distance, height, look offset. */
 const FRAMES: Record<Exclude<Kind, "plant" | "hand">, { d: number; h: number; y: number }> = {
   arch: { d: 10, h: 0.5, y: 0.6 },
@@ -194,20 +200,18 @@ const FRAMES: Record<Exclude<Kind, "plant" | "hand">, { d: number; h: number; y:
   forge: forgeFrame(),
   mic: { d: 4.1, h: 0.3, y: -0.3 },
   hoop: { d: 4.4, h: 0.5, y: -0.1 },
-  table: { d: 6.6, h: 2.1, y: -0.5 },
+  // With a room to look into, the lens tilts up off the felt.
+  table: WORLDS_ON ? { d: 6.8, h: 1.9, y: 0.2 } : { d: 6.6, h: 2.1, y: -0.5 },
 };
 const kindOf = (k: number) => STOPS[k].kind as keyof typeof FRAMES;
-/**
- * The worlds beyond the bamboo: three samples, for choosing by. Seen in
- * development and in a preview build only; the live site stays as it was.
- */
-const WORLDS_ON = import.meta.env.DEV || import.meta.env.VITE_WORLDS === "1";
-const WORLDS: Partial<Record<Kind, WorldKind>> = { arch: "campus", forge: "city", mic: "hall" };
+const WORLDS: Partial<Record<Kind, WorldKind>> = { arch: "campus", parcels: "depot", forge: "city", mic: "hall", hoop: "court", table: "cards", plant: "heights" };
 /** Each world, the way it faces: down the lens's line through the middle of the hold. */
 const VISTAS = STOPS.flatMap((st, k) => {
   const kind = WORLDS_ON ? WORLDS[st.kind] : undefined;
   if (!kind) return [];
   const dir = PATH.getTangentAt(STATION_U[k], new THREE.Vector3()).setY(0).normalize().applyAxisAngle(UP, st.side * 0.77);
+  // Contact's lens stands still, looking at the planted sword.
+  if (k === LAST) dir.set(-1.3, 0, -5).normalize();
   return [{ k, kind, dir, yaw: Math.atan2(-dir.x, -dir.z) }];
 });
 /** Bamboo standing between a stop and its world, bar a few stalks. */
@@ -2385,7 +2389,7 @@ function Director({ isLite, tier }: { isLite: boolean; tier: Tier }) {
     leafFall.set(time, s.c.copy(camera.position).addScaledVector(s.v, 5), (scene.fog as THREE.FogExp2).color, s.cb.set("#5f7f4a").lerp(colours[Math.max(0, k)][0], 0.12));
     // The moon, at infinity; whole and framed at the finale, cloud drifting across it.
     // Only where the sky opens: the finale's clearing (in the grove it would hang over the pieces).
-    const moonAmt = k === LAST ? (w.phase === "travel" ? smooth(seg(w.s, 0.3, 0.8)) : 1) : 0;
+    const moonAmt = k === LAST && !WORLDS_ON ? (w.phase === "travel" ? smooth(seg(w.s, 0.3, 0.8)) : 1) : 0;
     extras.moon3.set(camera.position, moonDir(size.width / Math.max(1, size.height), s.v), 3.3, time, 1, moonAmt);
     // On the landing, no leaf crosses the portrait.
     leafFall.avoid(s.v.set(0, 0, 0), k < 0 ? 1 - smooth(seg(os, 0.12, 0.3)) : 0);
