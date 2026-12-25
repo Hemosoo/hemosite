@@ -22,7 +22,7 @@ export interface Words {
 export function words(o: { onPoker(): void; copy(): void; copied: boolean }): Words[] {
   const years = [...AMAZON.work].sort((a, b) => Number(b.year) - Number(a.year));
   const site = F_PROJECTS[0];
-  const table = PROJECTS.find((p) => p.id === "hemosoo")!.notes[1];
+  const table = "A working no-limit Hold'em table: five bots with their own playing styles.";
   const mpn = PROJECTS.find((p) => p.id === "mypokernow")!;
   return [
     {

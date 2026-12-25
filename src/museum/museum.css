@@ -52,6 +52,7 @@
 .w-amazon .f-role { display: block; }
 .w-amazon ul { list-style: none; display: grid; gap: 0.62em; margin-top: 0.85em; }
 .f-tools { margin-top: 0.95em !important; color: var(--dim); }
+.w-amazon-0 { --wash: linear-gradient(270deg, rgba(214, 206, 192, 0.7) 22%, rgba(214, 206, 192, 0.36) 38%, transparent 52%); }
 .w-amazon-0 .f-head { position: absolute; right: var(--edge); top: clamp(76px, 11.5vh, 130px); width: clamp(300px, 32vw, 560px); }
 .w-amazon-0 .f-body { position: absolute; right: var(--edge); top: clamp(250px, 36vh, 420px); width: clamp(300px, 32vw, 560px); }
 .w-amazon-1 { --wash: linear-gradient(0deg, rgba(214, 206, 192, 0.96) 12%, rgba(214, 206, 192, 0.7) 26%, transparent 42%); }
@@ -59,6 +60,7 @@
 .w-amazon-1 .f-body { position: absolute; left: 31vw; right: clamp(290px, 25vw, 400px); bottom: var(--foot); }
 .w-amazon-1 .f-body ul { grid-template-columns: repeat(3, 1fr); gap: 1.5em; }
 .w-amazon-1 .f-lead { max-width: 34em; }
+.w-amazon-2 { --wash: linear-gradient(90deg, rgba(214, 206, 192, 0.7) 20%, rgba(214, 206, 192, 0.36) 34%, transparent 48%); }
 .w-amazon-2 .f-head { position: absolute; left: var(--edge); top: clamp(76px, 11.5vh, 130px); width: clamp(280px, 27vw, 480px); }
 .w-amazon-2 .f-body { position: absolute; left: var(--edge); bottom: var(--foot); width: clamp(280px, 27vw, 480px); }
 
@@ -74,9 +76,9 @@
 .w-pennsori .f-print { position: absolute; right: var(--edge); bottom: calc(var(--foot) + clamp(120px, 21vh, 210px)); width: clamp(180px, 15vw, 290px); aspect-ratio: 3 / 2; }
 
 /* ── Dunking: high and to the right, over the bare wall ── */
-.w-dunking h2 { position: absolute; left: var(--edge); bottom: calc(var(--foot) + 3.2em); width: 6.6em; font-size: clamp(50px, 7.2vw, 136px); }
+.w-dunking h2 { position: absolute; left: var(--edge); bottom: calc(var(--foot) + clamp(34px, 5vh, 50px)); width: 7em; font-size: clamp(44px, 4.7vw, 92px); }
 .w-dunking .f-links { position: absolute; left: var(--edge); bottom: var(--foot); font-size: 1.1em; }
-.w-dunking .f-print { position: absolute; right: var(--edge); top: clamp(80px, 12vh, 136px); width: clamp(120px, 10vw, 190px); aspect-ratio: 3 / 4; }
+.w-dunking .f-print { position: absolute; left: var(--edge); top: clamp(80px, 12vh, 136px); width: clamp(120px, 10vw, 190px); aspect-ratio: 3 / 4; }
 
 /* ── Poker ── */
 .w-poker { --wash: linear-gradient(0deg, rgba(16, 12, 9, 0.8), rgba(16, 12, 9, 0.28) 28%, transparent 42%); }

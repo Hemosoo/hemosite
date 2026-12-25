@@ -29,7 +29,7 @@ export const load: LoadPlace = async (gl) => {
   // ── the painter's eye ──
   const [who, host] = PERSON.email.split("@"), tall = window.innerWidth / window.innerHeight < 0.9;
   const eye = at(place.info.eye as number[]), aimAt = at(AIM), W = 16, HH = 6.4;
-  const mask = await letter([{ text: who, x: 0.08, y: 3.0, size: 3.72, weight: 700, track: -0.045 }, { text: `@${host}`, x: 0.0, y: 0.72, size: 3.02, weight: 700, track: -0.045 }], W, HH, 256);
+  const mask = await letter([{ text: who, x: 0.08, y: 3.0, size: 3.4, weight: 700, track: -0.045 }, { text: `@${host}`, x: 0.0, y: 0.72, size: 3.02, weight: 700, track: -0.045 }], W, HH, 256);
   const cam = new THREE.PerspectiveCamera(40, W / HH, 0.5, 60);
   cam.position.copy(eye);
   cam.lookAt(aimAt);
