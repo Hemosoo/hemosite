@@ -1,0 +1,176 @@
+/**
+ * Stepping. One wheel gesture (a burst with no pause over 240 ms, so a
+ * trackpad's inertia counts once), swipe or key is one step, which plays the
+ * take to the next resting point. During a step a fresh gesture hurries it
+ * along and queues one more. A jump further than one step dips to black and
+ * picks the take up shortly before where it's going. Every resting point has
+ * its own address.
+ */
+import { CHECKPOINTS as CPS, film, STOPS, type Checkpoint } from "./script";
+
+export interface Nav {
+  goTo(i: number, o?: { fromHistory?: boolean }): void;
+  step(d: number): void;
+  stopIndex(k: number): number;
+  dispose(): void;
+}
+const smooth = (x: number) => x * x * (3 - 2 * x);
+const ease = (t: number) => t + (smooth(t) - t) * 0.35;
+const LEAD = 2.6;
+
+export function createNav(h: { onArrive(c: Checkpoint, i: number): void; onLeave(from: number, to: number): void }): Nav {
+  const fromHash = () => {
+    const x = decodeURIComponent(location.hash.replace(/^#/, ""));
+    if (!x) return 0;
+    const i = CPS.findIndex((c) => c.hash === x);
+    if (i >= 0) return i;
+    const k = STOPS.findIndex((s) => s.id === x || s.slug === x);
+    return k >= 0 ? CPS.findIndex((c) => c.k === k) : 0;
+  };
+  let at = fromHash();
+  let tw: null | { from: number; to: number; t0: number; dur: number; target: number; hist: boolean; dip: number; jumped: boolean } = null;
+  let queued = 0;
+  let raf = 0;
+  let last = 0;
+  film.t = CPS[at].t;
+  film.arrivedAt = performance.now();
+  film.want(Math.max(0, CPS[at].k));
+  h.onArrive(CPS[at], at);
+
+  const tick = (now: number) => {
+    raf = 0;
+    if (!tw) return;
+    const dt = Math.min(100, now - (last || now));
+    last = now;
+    if (tw.dip > 0 && !tw.jumped) {
+      film.dip = Math.min(1, film.dip + dt / 320);
+      const k = Math.max(0, CPS[tw.target].k);
+      if (film.dip >= 1 && film.ready(k)) {
+        tw.jumped = true;
+        film.t = tw.from;
+        tw.t0 = now;
+      }
+      raf = requestAnimationFrame(tick);
+      return;
+    }
+    film.dip = Math.max(0, film.dip - dt / 420);
+    // wait at a cut for a place that hasn't arrived yet
+    const f = Math.min(1, (now - tw.t0) / (tw.dur * 1000));
+    film.t = tw.from + (tw.to - tw.from) * ease(f);
+    if (f < 1 || film.dip > 0) {
+      raf = requestAnimationFrame(tick);
+      return;
+    }
+    const d = tw;
+    tw = null;
+    last = 0;
+    at = d.target;
+    film.t = CPS[at].t;
+    film.moving = false;
+    film.arrivedAt = now;
+    if (!d.hist) history.pushState(null, "", CPS[at].hash ? `#${CPS[at].hash}` : location.pathname + location.search);
+    h.onArrive(CPS[at], at);
+    if (queued) {
+      const q = queued;
+      queued = 0;
+      step(q);
+    }
+  };
+  function goTo(i: number, o: { fromHistory?: boolean; fast?: boolean } = {}) {
+    i = Math.max(0, Math.min(CPS.length - 1, i));
+    if (!tw && i === at) return;
+    const base = tw ? tw.target : at;
+    const to = CPS[i].t;
+    const jump = Math.abs(i - base) > 1;
+    const from = jump ? Math.max(0, to - (i === 0 ? 0 : LEAD)) : film.t;
+    let dur = Math.abs(to - from) * (to < from ? 0.55 : 1);
+    if (o.fast) dur = Math.min(dur, 0.5);
+    film.want(Math.max(0, CPS[i].k));
+    h.onLeave(base, i);
+    tw = { from, to, t0: performance.now(), dur: Math.max(jump && i === 0 ? 0.01 : 0.5, dur), target: i, hist: !!o.fromHistory, dip: jump ? 1 : 0, jumped: false };
+    film.moving = true;
+    last = 0;
+    if (!raf) raf = requestAnimationFrame(tick);
+  }
+  function step(d: number) {
+    goTo((tw ? tw.target : at) + d);
+  }
+  const intent = (d: number) => {
+    if (film.locked || film.paused) return;
+    if (!tw) return step(d);
+    if (performance.now() - tw.t0 < 900 || (tw.dip && !tw.jumped)) return;
+    goTo(tw.target, { fast: true });
+    queued ||= d;
+  };
+
+  let lw = 0, acc = 0, used = false;
+  const wheel = (e: WheelEvent) => {
+    if (film.locked || film.paused) return;
+    const now = performance.now();
+    if (now - lw > 240) {
+      acc = 0;
+      used = false;
+    }
+    lw = now;
+    acc += e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
+    if (!used && Math.abs(acc) > 28) {
+      used = true;
+      intent(acc > 0 ? 1 : -1);
+    }
+  };
+  let tx = 0, ty = 0;
+  const ts = (e: TouchEvent) => ((tx = e.touches[0].clientX), (ty = e.touches[0].clientY));
+  const te = (e: TouchEvent) => {
+    const dy = ty - e.changedTouches[0].clientY, dx = tx - e.changedTouches[0].clientX;
+    if (Math.abs(dy) > 40 && Math.abs(dy) > Math.abs(dx)) intent(dy > 0 ? 1 : -1);
+  };
+  const key = (e: KeyboardEvent) => {
+    if (film.locked || film.paused || e.metaKey || e.ctrlKey || e.altKey) return;
+    const el = e.target as HTMLElement | null;
+    if (el?.closest?.("input, textarea, select, [contenteditable]")) return;
+    const ctl = !!el?.closest?.("button, a");
+    let d = 0;
+    if (e.key === "ArrowDown" || e.key === "ArrowRight" || e.key === "PageDown" || (e.key === " " && !ctl && !e.shiftKey)) d = 1;
+    else if (e.key === "ArrowUp" || e.key === "ArrowLeft" || e.key === "PageUp" || (e.key === " " && !ctl && e.shiftKey)) d = -1;
+    else if (e.key === "Home" || e.key === "End") {
+      e.preventDefault();
+      return goTo(e.key === "Home" ? 0 : CPS.length - 1);
+    }
+    if (!d) return;
+    e.preventDefault();
+    intent(d);
+  };
+  const pop = () => goTo(fromHash(), { fromHistory: true });
+  const point = (e: PointerEvent) => {
+    film.mouse.x = (e.clientX / innerWidth) * 2 - 1;
+    film.mouse.y = 1 - (e.clientY / innerHeight) * 2;
+    film.mouse.has = true;
+    film.mouse.touch = e.pointerType === "touch";
+  };
+  const down = (e: PointerEvent) => {
+    point(e);
+    if (!(e.target as Element | null)?.closest?.("a, button, input, .f-poker, .qv") && !film.locked) film.mouse.down++;
+  };
+  addEventListener("wheel", wheel, { passive: true });
+  addEventListener("touchstart", ts, { passive: true });
+  addEventListener("touchend", te, { passive: true });
+  addEventListener("keydown", key);
+  addEventListener("popstate", pop);
+  addEventListener("pointermove", point, { passive: true });
+  addEventListener("pointerdown", down, { passive: true });
+  return {
+    goTo,
+    step: intent,
+    stopIndex: (k) => CPS.findIndex((c) => c.k === k),
+    dispose() {
+      cancelAnimationFrame(raf);
+      removeEventListener("wheel", wheel);
+      removeEventListener("touchstart", ts);
+      removeEventListener("touchend", te);
+      removeEventListener("keydown", key);
+      removeEventListener("popstate", pop);
+      removeEventListener("pointermove", point);
+      removeEventListener("pointerdown", down);
+    },
+  };
+}
