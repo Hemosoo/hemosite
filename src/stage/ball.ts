@@ -9,7 +9,7 @@
 import * as THREE from "three";
 
 export const R = 0.1195;
-const G = 9.81, RIM_R = 0.2376, TUBE = 0.009, RIM_Y = 3.05, H = 1 / 240;
+const G = 9.81, RIM_R = 0.2376, TUBE = 0.009, RIM_Y = 3.05, H = 1 / 240, DRAG = 0.012;
 const COLS = 12, ROWS = 7;
 
 export interface Bounds {
@@ -28,6 +28,41 @@ export interface Ball {
   age: number;
   /** Went down through the ring. */
   made: boolean;
+}
+
+/** How fast to throw from `from` at `loft` degrees to come down on `to`, with the air's drag. */
+export function aim(from: THREE.Vector3, to: THREE.Vector3, loft: number, out = new THREE.Vector3()) {
+  const dx = to.x - from.x, dz = to.z - from.z, d = Math.hypot(dx, dz), dy = to.y - from.y;
+  // steep enough to come down into the ring
+  const th = Math.max((loft * Math.PI) / 180, Math.atan2(dy, d) + 0.32), c = Math.cos(th), s = Math.sin(th);
+  let lo = 2, hi = 24;
+  for (let k = 0; k < 22; k++) {
+    const v = (lo + hi) / 2;
+    let x = 0, y = 0, vx = v * c, vy = v * s;
+    while (vy > 0 || y > dy) {
+      vy -= G * H;
+      const q = 1 - DRAG * Math.hypot(vx, vy) * H;
+      vx *= q;
+      vy *= q;
+      x += vx * H;
+      y += vy * H;
+    }
+    if (x < d) lo = v;
+    else hi = v;
+  }
+  return out.set((dx / d) * lo * c, lo * s, (dz / d) * lo * c);
+}
+/** Where a throw goes, step by step, until it's below `floor`. */
+export function flight(from: THREE.Vector3, v0: THREE.Vector3, floor = 2.6) {
+  const p = from.clone(), v = v0.clone(), P: THREE.Vector3[] = [], V: THREE.Vector3[] = [];
+  while (P.length < 900 && (v.y > 0 || p.y > floor)) {
+    P.push(p.clone());
+    V.push(v.clone());
+    v.y -= G * H;
+    v.multiplyScalar(1 - DRAG * v.length() * H);
+    p.addScaledVector(v, H);
+  }
+  return { P, V };
 }
 
 export class Hoop {
@@ -88,15 +123,11 @@ export class Hoop {
     const b = this.balls.find((x) => !x.live) ?? this.balls.reduce((x, y) => (x.age > y.age ? x : y));
     const t = this.tmp.a.set((Math.random() - 0.5) * 0.03 + miss * (Math.random() - 0.5) * 0.4, RIM_Y, miss * -0.16 + (Math.random() - 0.5) * 0.03);
     if (at) t.copy(at);
-    const dx = t.x - from.x, dz = t.z - from.z, d = Math.hypot(dx, dz), dy = t.y - from.y;
-    let th = (loft * Math.PI) / 180;
-    // steep enough to come down into the ring
-    th = Math.max(th, Math.atan2(dy, d) + 0.32);
-    const v2 = (G * d * d) / (2 * Math.cos(th) ** 2 * (d * Math.tan(th) - dy)), v = Math.sqrt(Math.max(1, v2));
+    const d = Math.hypot(t.x - from.x, t.z - from.z), ux = (t.x - from.x) / d, uz = (t.z - from.z) / d;
+    aim(from, t, loft, b.v);
     b.p.copy(from);
-    b.v.set((dx / d) * v * Math.cos(th), v * Math.sin(th), (dz / d) * v * Math.cos(th));
     // backspin, about two turns a second
-    b.w.set(-dz / d, 0, dx / d).multiplyScalar(-13);
+    b.w.set(-uz, 0, ux).multiplyScalar(-13);
     b.live = true;
     b.made = false;
     b.age = 0;
@@ -148,7 +179,7 @@ export class Hoop {
   private ball(b: Ball) {
     const n = this.tmp.n, y0 = b.p.y;
     b.v.y -= G * H;
-    b.v.multiplyScalar(1 - 0.012 * b.v.length() * H);
+    b.v.multiplyScalar(1 - DRAG * b.v.length() * H);
     b.p.addScaledVector(b.v, H);
     // ring
     const r = Math.hypot(b.p.x, b.p.z);

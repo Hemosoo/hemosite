@@ -23,6 +23,15 @@ export const load: LoadPlace = async (gl) => {
   scene.add(place.group);
   const sky = await loadTexture("contact_sky.webp", true, { max: 4096 });
   const dome = skyDome(sky, ((place.info.skyRange as number) ?? 1) * 0.55);
+  // long after sunset: the day's clouds, almost gone, over the city's own glow
+  dome.material = new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, uniforms: { t: { value: sky }, k: { value: (place.info.skyRange as number) ?? 1 } },
+    vertexShader: "varying vec3 d; void main(){ d = position; gl_Position = (projectionMatrix * viewMatrix * vec4(position + cameraPosition, 1.)).xyww; }",
+    fragmentShader: `varying vec3 d; uniform sampler2D t; uniform float k; float h(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+void main(){ vec3 n = normalize(d); vec2 u = vec2(atan(n.z, n.x) / 6.28318 + .5, .5 + asin(clamp(n.y, -1., 1.)) / 3.14159); vec3 s = textureLod(t, u, 0.).rgb * k; float l = dot(s, vec3(.3, .5, .2)), up = max(0., n.y), mid = exp(-pow(n.x * 1.1 + .1, 2.) * 2.);
+  vec3 c = mix(vec3(.0125, .0185, .04), vec3(.0032, .0052, .0145), smoothstep(.0, .6, up)); c *= .72 + .5 * smoothstep(.05, .9, l); c += vec3(.105, .058, .036) * exp(-up * 7.5) * (.45 + .75 * mid) * (.7 + .5 * l);
+  vec3 g = n * 170., i = floor(g); float r = h(i); c += vec3(.8, .88, 1.) * step(.9972, r) * smoothstep(.5, .05, length(fract(g) - .5)) * .11 * smoothstep(.12, .5, up) * (.4 + r * 220. - floor(r * 220.)); gl_FragColor = vec4(c, 1.); }`,
+  });
   scene.add(dome);
 
   // ── the city ──
@@ -31,24 +40,50 @@ export const load: LoadPlace = async (gl) => {
     uniforms: { uTime: time, uUp: tw },
     vertexShader: "varying vec3 vW, vN; varying vec2 vU; void main(){ vU = uv; vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }",
     fragmentShader: `varying vec3 vW, vN; varying vec2 vU; uniform float uTime, uUp; ${CITY}
-void main(){ float d = distance(cameraPosition, vW); vec3 haze = mix(vec3(.034, .026, .026), vec3(.012, .015, .025), smoothstep(-10., 90., vW.y));
-  vec3 c = vec3(.0055, .0068, .0098) * (1. + .8 * max(0., dot(vN, normalize(vec3(-.6, .4, .5)))));
+void main(){ float d = distance(cameraPosition, vW); vec3 haze = mix(vec3(.052, .034, .028), vec3(.007, .0095, .019), smoothstep(-14., 105., vW.y));
+  vec2 cell = floor(vW.xz / 31.); float b = h2(cell + 3.7), sty = h2(cell + 5.3), tone = h2(cell + 12.9);
+  vec3 stone = mix(vec3(.0052, .0044, .0042), vec3(.0032, .0042, .0064), step(.45, tone)) * (.7 + .9 * tone), c = stone;
   if (abs(vN.y) < .5) {
     // which building: broad cells, so neighbours differ in habit
-    float b = h2(floor(vW.xz / 31.) + 3.7), fl = 3.5, w = mix(1.5, 3.1, h2(floor(vW.xz / 31.) + 9.1)); vec2 g = vec2(vU.x / w, (vW.y + 20.) / fl), i = floor(g), f = fract(g); vec2 aa = fwidth(g);
-    float r = h2(i + floor(vN.xz * 3.) * 17.), late = step(.965, h2(vec2(i.y, floor(b * 91.)))) , p = mix(.05, .24, b * b) * mix(1.25, .55, smoothstep(0., 120., vW.y)) + late * .55;
-    // a few people come home, or go to bed
-    float ph = h2(i * 1.7 + 4.) * 60.; p += .035 * step(.5, fract((uTime + ph) / 60.)) - .0;
-    float on = step(1. - p, r), k = .35 + .9 * h2(i + 41.); k *= k;
-    float win = smoothstep(.14 - aa.x, .14 + aa.x, f.x) * (1. - smoothstep(.84 - aa.x, .84 + aa.x, f.x)) * smoothstep(.2 - aa.y, .2 + aa.y, f.y) * (1. - smoothstep(.78 - aa.y, .78 + aa.y, f.y)); win = mix(win, .4, smoothstep(.5, 1.6, max(aa.x, aa.y)));
-    vec3 q = mix(vec3(1., .6, .26), mix(vec3(1., .8, .55), vec3(.72, .86, 1.), step(.8, h2(i + 7.)) * (late + .25)), h2(i + 19.) * .8);
-    c += q * on * win * k * .95; c += vec3(.012, .016, .024) * win * (1. - on);
-  } else c *= .7;
+    float fl = mix(3.1, 3.7, sty), w = sty > .72 ? 1.25 : mix(1.35, 2.1, h2(cell + 9.1)); vec2 g = vec2(vU.x / w, (vW.y + 20.) / fl), i = floor(g), f = fract(g); vec2 aa = clamp(fwidth(g), 0., 1.);
+    float near = 1. - smoothstep(.35, 1.1, max(aa.x, aa.y));
+    // lit in suites, not at random: runs along a floor share a switch
+    float suite = h2(vec2(floor(i.x / (2. + floor(h2(vec2(i.y, b * 91.)) * 5.))), i.y) + floor(vN.xz * 3.) * 17.), late = step(.955, h2(vec2(i.y, floor(b * 91.))));
+    float p = mix(.05, .27, b * b) * mix(1.2, .5, smoothstep(0., 120., vW.y)) + late * .6, r = h2(i + floor(vN.xz * 3.) * 17.), ph = h2(i * 1.7 + 4.) * 60.;
+    float on = max(step(1. - p * .55, suite) * step(.22, r), step(1. - p * .4 - .03 * step(.5, fract((uTime + ph) / 60.)), r)), k = .25 + 1.1 * h2(i + 41.); k *= k;
+    float x0 = sty > .72 ? .05 : .2, x1 = 1. - x0, y0 = sty > .72 ? .12 : .28, y1 = sty > .72 ? .95 : .8;
+    float win = smoothstep(x0 - aa.x, x0 + aa.x, f.x) * (1. - smoothstep(x1 - aa.x, x1 + aa.x, f.x)) * smoothstep(y0 - aa.y, y0 + aa.y, f.y) * (1. - smoothstep(y1 - aa.y, y1 + aa.y, f.y));
+    // piers and floor lines catch a little of the street; glass towers carry the sky
+    float pier = (sty < .4 ? smoothstep(.5, .1, abs(fract(vU.x / (w * 3.)) - .5) * 2. - .55) : 0.) * near; c *= 1. + pier * .8;
+    if (sty > .72) c = mix(c, vec3(.004, .0062, .0115) * (1. + 2.2 * smoothstep(20., 170., vW.y) + 1.2 * abs(vN.x)), .8);
+    vec3 q = mix(vec3(1., .52, .19), mix(vec3(1., .74, .46), vec3(.66, .82, 1.), step(.75, h2(vec2(i.y, b * 33.))) * (late + .3)), h2(i + 19.) * .85);
+    // a lamp somewhere in the room, a blind half down
+    float inn = mix(1., .35 + .9 * smoothstep(.9, .1, length(f - vec2(.3 + .4 * r, .75))), near); inn *= mix(1., step(f.y, .35 + .6 * h2(i + 77.)) * .8 + .2, near);
+    c += q * on * win * k * inn * .62; c += vec3(.003, .0046, .008) * win * (1. - on) * near;
+    // the crown of a few is lit
+    c += vec3(1., .72, .42) * .035 * step(.8, b) * smoothstep(.985, 1., sin(vW.y * .16 + b * 40.));
+  } else c *= .5;
   // street light climbing the lower floors
-  c += vec3(1., .55, .22) * .05 * exp(-max(0., vW.y + 14.) * .13);
-  gl_FragColor = vec4(mix(c, haze, 1. - exp(-d * .00085)), 1.); }`,
+  c += vec3(1., .47, .16) * (.034 + .02 * n2(vW.xz * .08)) * exp(-max(0., vW.y + 14.) * .16);
+  gl_FragColor = vec4(mix(c, haze, 1. - exp(-d * .00125)), 1.); }`,
   });
-  const lit: Record<string, THREE.Material> = { city, cityc: city };
+  // the stone tower: floodlit from its ledges, the light falling off as it climbs
+  const tower = new THREE.ShaderMaterial({
+    uniforms: { uTime: time },
+    vertexShader: city.vertexShader,
+    fragmentShader: `varying vec3 vW, vN; varying vec2 vU; uniform float uTime; ${CITY}
+float ledge(float y, float at, float h){ return exp(-max(0., y - at) / h) * smoothstep(at - .6, at + .4, y); }
+void main(){ float y = vW.y, d = distance(cameraPosition, vW); vec2 q = vec2(dot(vW.xz, vec2(abs(vN.z), abs(vN.x))), y); float g = n2(q * vec2(.9, .7)) * .5 + n2(q * vec2(3.1, 2.4)) * .3 + n2(q * vec2(.12, .2)) * .4;
+  // courses, string lines, tall paired windows
+  float course = smoothstep(.0, .12, abs(fract(y / 1.9) - .5) * 2. - .02), a = 1.; vec2 w = vec2(fract(q.x / 5.4) - .5, fract((y + 16.) / 9.6) - .5);
+  float open = (1. - smoothstep(.1, .13, abs(abs(w.x) - .17))) * (1. - smoothstep(.28, .31, abs(w.y))) * step(abs(vN.y), .4) * (1. - step(89., y)); float jamb = (1. - smoothstep(.2, .23, abs(abs(w.x) - .17))) * (1. - smoothstep(.36, .39, abs(w.y))) - open;
+  float louv = step(100., y) * step(y, 113.) * step(length(vec2(q.x + 46., y - 101.)), 0.);
+  float L = ledge(y, -16., 26.) * .5 + ledge(y, 39.4, 20.) * 1. + ledge(y, 89.6, 17.) * 1.2 + ledge(y, 119., 9.) * .7;
+  float side = .5 + .5 * max(0., dot(vN, normalize(vec3(-.35, .1, 1.))));
+  vec3 c = vec3(1., .62, .33) * (.045 + .2 * L) * (.55 + .6 * g) * mix(.8, 1., course) * side * (1. + .45 * jamb); c = mix(c, vec3(.004, .0034, .003) + vec3(1., .6, .28) * .22 * step(.86, h2(floor(vec2(q.x / 5.4, (y + 16.) / 9.6)) + 2.)), open); c *= 1. - .6 * step(.6, -vN.y) - louv;
+  vec3 haze = mix(vec3(.052, .034, .028), vec3(.007, .0095, .019), smoothstep(-14., 105., y)); gl_FragColor = vec4(mix(c, haze, 1. - exp(-d * .0009)), 1.); }`,
+  });
+  const lit: Record<string, THREE.Material> = { city, cityc: city, stonec: tower };
   place.group.traverse((o) => {
     const m = o as THREE.Mesh;
     if (!m.isMesh) return;
@@ -125,7 +160,7 @@ void main(){ vec2 p = vW.xz; float a = n2(p * vec2(.12, .5) + uTime * vec2(.12, 
   return {
     scene,
     place,
-    look: look({ exposure: 2.3, contrast: 1.12, saturation: 1.0, shadows: [0.0, 0.001, 0.005], highlights: [0.004, 0.002, -0.002], bloom: 0.08, vignette: 0.26 }),
+    look: look({ exposure: 2.0, contrast: 1.16, saturation: 1.0, shadows: [0.0, 0.001, 0.005], highlights: [0.004, 0.002, -0.002], bloom: 0.07, vignette: 0.3 }),
     sway: 0.16,
     mirror: { y: -14.8, hide: [water, dome] },
     shot,
@@ -150,7 +185,7 @@ void main(){ vec2 p = vW.xz; float a = n2(p * vec2(.12, .5) + uTime * vec2(.12, 
           plane.rotation.set(0, 2.3, 0);
         }
       }
-      place.u.uLight.value = 0.96 + 0.04 * ease(0.5 + 0.5 * Math.sin(c.time * 0.8));
+      place.u.uLight.value = 0.62 + 0.03 * ease(0.5 + 0.5 * Math.sin(c.time * 0.8));
     },
   };
 };
