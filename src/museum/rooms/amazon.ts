@@ -1,0 +1,316 @@
+/**
+ * Amazon: three machines along one wall, one for each summer.
+ *
+ * 2026  the router. Every ball is a write. The wheel gauges it; a good one is
+ *       carried by the arm to its own lane, a bad one is turned back into the
+ *       red tray. A screw lifts them all to go round again.
+ * 2025  the listening wall. 2,520 enamelled leaves on thirty wires, a call on
+ *       each wire. Where a connection breaks up the leaves flutter and show
+ *       their amber backs, and the reader travels over to mark it.
+ * 2024  the title press. Nine drums of raised lines: they turn past their
+ *       choices and lock, one after another, into a finished title. The lines
+ *       are blank; the real titles aren't mine to show.
+ */
+import * as THREE from "three";
+import { loadPlace } from "../../stage/place";
+import { look } from "../../stage/post";
+import { path } from "../../stage/shot";
+import { at } from "../../stage/screens";
+import type { Ctx, LoadPlace } from "../../stage/types";
+import { STOPS } from "../script";
+import { firstMesh, leaves, motor, Spring, STAND, sun } from "./parts";
+
+type P3 = [number, number, number];
+/** A path walked by distance. */
+class Track {
+  pts: THREE.Vector3[];
+  len: number[] = [0];
+  constructor(p: number[][]) {
+    this.pts = p.map((q) => at(q));
+    for (let i = 1; i < this.pts.length; i++) this.len.push(this.len[i - 1] + this.pts[i].distanceTo(this.pts[i - 1]));
+  }
+  get L() {
+    return this.len[this.len.length - 1];
+  }
+  at(s: number, o: THREE.Vector3) {
+    let i = 1;
+    while (i < this.len.length - 1 && s > this.len[i]) i++;
+    const a = this.len[i - 1], b = this.len[i];
+    return o.lerpVectors(this.pts[i - 1], this.pts[i], Math.max(0, Math.min(1, (s - a) / (b - a || 1))));
+  }
+}
+
+export const load: LoadPlace = async (gl) => {
+  const place = await loadPlace({ name: "machine", macro: { plas: 0.1, floor: 0.2, travertine: 0.25, alub: 0.1, brassb: 0.1 }, keys: [[-8, 1, 6, 1], [0, 1, 6, 1], [8, 1, 6, 1], [0, -5, 5, 0.4]] }, gl);
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0.74, 0.86, 1.05).multiplyScalar(2.2);
+  scene.add(place.group);
+  const key = sun(scene, place, 13.5, "#ffeacd", [-8, 0.6, 2.2], [5.2, 4.6], 2048), at0 = key.position.clone(), tg0 = key.target.position.clone();
+
+  // ───────────────────────────── the router
+  const J = place.info.paths as Record<string, unknown>;
+  const T = { ret: new Track(J.ret as P3[]), feed: new Track(J.feed as P3[]), good: new Track(J.good as P3[]), bad: new Track(J.bad as P3[]), trough: new Track(J.trough as P3[]), lanes: (J.lanes as P3[][]).map((l) => new Track(l)) };
+  const lift = J.lift as [P3, P3, number], a0 = at(lift[0]), a1 = at(lift[1]);
+  const [ox, oy] = place.info.router as number[], hub = at([ox, oy, 2.66]);
+  const wheel = place.parts.gate, arm = place.parts.arm, screw = place.parts.screw, ballM = firstMesh(place.parts.ball);
+  place.parts.ball.removeFromParent();
+  const NB = 34, balls = new THREE.InstancedMesh(ballM.geometry, ballM.material, NB);
+  balls.castShadow = true;
+  balls.frustumCulled = false;
+  scene.add(balls);
+  type Leg = "ret" | "feed" | "wait" | "gate" | "good" | "arm" | "lane" | "trough" | "lift" | "bad" | "tray";
+  interface B { leg: Leg; s: number; v: number; lane: number; bad: boolean; p: THREE.Vector3; q: THREE.Quaternion }
+  const LN = T.lanes.length, seq = [3, 8, 1, 10, 5, 0, 7, 11, 4, 9, 2, 6];
+  let turn = 0;
+  const B_: B[] = Array.from({ length: NB }, (_, i) => ({ leg: i < 9 ? "feed" : i < 22 ? "lift" : "lane", s: 0, v: 0, lane: i % LN, bad: false, p: new THREE.Vector3(), q: new THREE.Quaternion() }));
+  B_.forEach((b, i) => {
+    if (b.leg === "feed") b.s = T.feed.L - i * 0.08;
+    if (b.leg === "lift") b.s = ((i - 9) / 13) * (a1.y - a0.y);
+    if (b.leg === "lane") b.s = T.lanes[b.lane].L * 0.6 * ((i * 0.37) % 1);
+  });
+  // one through the wheel every beat; the arm is always on its way to the next lane
+  const BEAT = 0.92;
+  let beat = 0, wheelA = 0, armA = 0, armTo = 0, gateB: B | null = null, clock = 0, hurry = 0;
+  const armAt = (lane: number) => ((-54 + (108 * lane) / (LN - 1)) * Math.PI) / 180;
+  const d = new THREE.Vector3(), ax = new THREE.Vector3(), dq = new THREE.Quaternion(), M = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1);
+  const router = (dt: number, time: number) => {
+    hurry = Math.max(0, hurry - dt);
+    dt *= 1 + hurry;
+    clock += dt;
+    const lead = clock / BEAT;
+    if (Math.floor(lead) !== beat) {
+      beat = Math.floor(lead);
+      // whoever is first in the queue
+      const q = B_.filter((b) => b.leg === "feed" || b.leg === "wait").sort((x, y) => y.s - x.s)[0];
+      if (q && q.s > T.feed.L - 0.06) {
+        q.leg = "gate";
+        q.s = 0;
+        turn++;
+        q.bad = turn % 8 === 5;
+        q.lane = seq[turn % seq.length];
+        gateB = q;
+        if (!q.bad) armTo = armAt(q.lane);
+      } else gateB = null;
+    }
+    const f = lead - beat, step = motor(Math.min(1, f * 1.7));
+    // a good one goes over the top with the wheel; a bad one, the wheel backs away from
+    const dir = gateB?.bad ? -1 : 1;
+    wheelA = (gateB ? step * dir : 0) * (Math.PI / 3);
+    wheel.rotation.z = -wheelA;
+    armA += (armTo - armA) * (1 - Math.exp(-dt * 7));
+    arm.rotation.z = armA;
+    screw.rotation.y = (-clock * 26 * 2 * Math.PI) / ((a1.y - a0.y) / 0.34);
+    const feed = B_.filter((b) => b.leg === "feed").sort((x, y) => y.s - x.s);
+    feed.forEach((b, i) => {
+      const stop = T.feed.L - i * 0.078;
+      b.v = Math.min(0.75, b.v + dt * 1.6);
+      b.s = Math.min(stop, b.s + b.v * dt);
+      if (b.s >= stop) b.v = 0;
+    });
+    let tray = 0;
+    for (const b of B_) {
+      d.copy(b.p);
+      const roll = (tr: Track, g: number, max: number, then: () => void) => {
+        b.v = Math.min(max, b.v + g * dt);
+        b.s += b.v * dt;
+        if (b.s >= tr.L) {
+          b.s -= tr.L;
+          then();
+        }
+      };
+      switch (b.leg) {
+        case "gate": {
+          const a = Math.PI - step * (b.bad ? -0.22 : Math.PI);
+          b.p.set(hub.x + Math.cos(a) * 0.29, hub.y + 0.42 + Math.sin(a) * 0.29, hub.z);
+          if (f > 0.6 || gateB !== b) {
+            b.leg = b.bad ? "bad" : "good";
+            b.s = 0;
+            b.v = 0.25;
+          }
+          break;
+        }
+        case "good": roll(T.good, 2.4, 1.1, () => void Object.assign(b, { leg: "arm", s: 0 })); break;
+        case "arm":
+          b.v = Math.min(1.6, b.v + dt * 3);
+          b.s += b.v * dt;
+          if (b.s > 0.5) Object.assign(b, { leg: "lane", s: b.s - 0.5 });
+          break;
+        case "lane": roll(T.lanes[b.lane], 1.5, 1.35, () => void Object.assign(b, { leg: "trough", s: Math.max(0, b.p.x - T.trough.pts[0].x), v: 0.2 })); break;
+        case "bad": roll(T.bad, 0.9, 0.85, () => void Object.assign(b, { leg: "tray", s: 0 })); break;
+        case "tray": b.s += dt; if (b.s > 14) Object.assign(b, { leg: "lift", s: 0 }); tray++; break;
+        case "trough": roll(T.trough, 0.35, 0.6, () => void Object.assign(b, { leg: "lift", s: 0 })); break;
+        case "lift":
+          b.s += dt * 0.34;
+          if (b.s >= a1.y - a0.y) Object.assign(b, { leg: "ret", s: 0, v: 0.15 });
+          break;
+        case "ret": roll(T.ret, 0.3, 0.7, () => void Object.assign(b, { leg: "feed", s: 0, v: 0.4 })); break;
+      }
+      switch (b.leg) {
+        case "feed": T.feed.at(b.s, b.p); break;
+        case "good": T.good.at(b.s, b.p); break;
+        case "arm": b.p.set(hub.x + Math.sin(armA) * b.s, hub.y - Math.cos(armA) * b.s, hub.z); break;
+        case "lane": T.lanes[b.lane].at(b.s, b.p); break;
+        case "bad": T.bad.at(b.s, b.p); break;
+        case "tray": b.p.copy(at([ox - 1.72 + ((tray % 3) - 1) * 0.085, oy - 0.2 + (tray % 2) * 0.085, 1.71])); break;
+        case "trough": T.trough.at(b.s, b.p); break;
+        case "lift": { const r = b.s * 2.2; b.p.set(a0.x + Math.cos(r) * 0.074, a0.y + b.s, a0.z + Math.sin(r) * 0.074); break; }
+        case "ret": T.ret.at(b.s, b.p); break;
+      }
+      // roll by the distance covered
+      d.subVectors(b.p, d);
+      const L = d.length();
+      if (L > 1e-5 && L < 0.4) b.q.premultiply(dq.setFromAxisAngle(ax.set(d.z, 0, -d.x).normalize(), L / 0.0375));
+    }
+    B_.forEach((b, i) => balls.setMatrixAt(i, M.compose(b.p, b.q, one)));
+    balls.instanceMatrix.needsUpdate = true;
+    void time;
+  };
+
+  // ───────────────────────────── the listening wall
+  const [w, h0, h1, yb, rows] = place.info.wall as number[], cols = 84, leaf = new THREE.InstancedBufferGeometry();
+  {
+    const lw = (w / cols) * 0.86, lh = ((h1 - h0) / rows) * 0.84, s = new THREE.Shape();
+    const r = 0.008;
+    s.moveTo(-lw / 2 + r, -lh / 2).lineTo(lw / 2 - r, -lh / 2).quadraticCurveTo(lw / 2, -lh / 2, lw / 2, -lh / 2 + r).lineTo(lw / 2, lh / 2 - r).quadraticCurveTo(lw / 2, lh / 2, lw / 2 - r, lh / 2).lineTo(-lw / 2 + r, lh / 2).quadraticCurveTo(-lw / 2, lh / 2, -lw / 2, lh / 2 - r).lineTo(-lw / 2, -lh / 2 + r).quadraticCurveTo(-lw / 2, -lh / 2, -lw / 2 + r, -lh / 2);
+    const g = new THREE.ExtrudeGeometry(s, { depth: 0.0035, bevelEnabled: false, curveSegments: 3 }).translate(0, -lh * 0.12, -0.00175);
+    leaf.setAttribute("position", g.attributes.position);
+    leaf.setAttribute("normal", g.attributes.normal);
+    leaf.setAttribute("uv", g.attributes.uv);
+    const a = new Float32Array(cols * rows * 2);
+    for (let i = 0; i < cols * rows; i++) a.set([i % cols, Math.floor(i / cols)], i * 2);
+    leaf.setAttribute("aC", new THREE.InstancedBufferAttribute(a, 2));
+    leaf.instanceCount = cols * rows;
+  }
+  const wu = { uTime: { value: 0 }, uHit: { value: new THREE.Vector4(-99, 0, 0, 0) } };
+  /** Which wire, where along it, and how long a bad stretch lasts: shared with the reader. */
+  const FAULT = (n: number) => {
+    const h = (x: number) => ((Math.sin(x * 127.1 + 3.3) * 43758.5453) % 1 + 1) % 1;
+    return { row: 3 + Math.floor(h(n) * (rows - 6)), x: 0.16 + h(n + 0.5) * 0.68 };
+  };
+  const swing = /* glsl */ `
+attribute vec2 aC; uniform float uTime; uniform vec4 uHit, uF0, uF1; varying float vBack;
+float h1(float n){ return fract(sin(n * 127.1) * 43758.5453); }
+float turn(vec2 c){ float r = c.y, x = c.x / ${cols}.; float sp = .10 + .05 * h1(r + 2.);
+  // speech: a slow envelope and a quicker ripple, running along the wire
+  float t = x - uTime * sp, env = smoothstep(.25, .75, .5 + .5 * sin(t * 9. + r * 2.1) * sin(t * 4.3 + r)); float a = (sin(t * 52. + r * 1.7) * .55 + sin(t * 97. + r * 4.) * .25) * (.25 + .75 * env);
+  for (int i = 0; i < 2; i++) { vec4 f = i == 0 ? uF0 : uF1; float k = f.w * (1. - smoothstep(.035, .06, abs(x - f.y))) * (1. - step(.5, abs(r - f.x))); a = mix(a, 3.1416 + .5 * sin(uTime * 31. + c.x * 5.) * h1(floor(uTime * 9.) + c.x), k); }
+  vec2 q = vec2((x - .5) * ${w.toFixed(2)}, (r + .5) / ${rows}. * ${(h1 - h0).toFixed(2)} + ${h0.toFixed(2)}); float dd = distance(q, uHit.xy); a += uHit.z * 1.5 * exp(-dd * dd * 5.) + uHit.w * sin(dd * 9. - uTime * 7.) * exp(-dd * 1.6);
+  return a; }`;
+  const f0 = new THREE.Vector4(5, 0.5, 0, 0), f1 = new THREE.Vector4(5, 0.5, 0, 0);
+  const inject = (m: THREE.Material, colour: boolean) => {
+    const before = m.onBeforeCompile;
+    m.onBeforeCompile = (s, r) => {
+      before.call(m, s, r);
+      Object.assign(s.uniforms, wu, { uF0: { value: f0 }, uF1: { value: f1 } });
+      s.vertexShader = s.vertexShader.replace("#include <common>", `#include <common>\n${swing}`).replace("#include <begin_vertex>", `float an = turn(aC), ca = cos(an), sa = sin(an); vec3 transformed = vec3(position.x, position.y * ca - position.z * sa, position.y * sa + position.z * ca) + vec3((aC.x + .5) / ${cols}. * ${w.toFixed(3)} - ${(w / 2).toFixed(3)}, ${h0.toFixed(3)} + (aC.y + .5) / ${rows}. * ${(h1 - h0).toFixed(3)}, ${(-yb).toFixed(3)}); vBack = 0.;`);
+      if (colour) {
+        s.vertexShader = s.vertexShader.replace("#include <beginnormal_vertex>", "vec3 objectNormal; { float an = turn(aC), ca = cos(an), sa = sin(an); objectNormal = vec3(normal.x, normal.y * ca - normal.z * sa, normal.y * sa + normal.z * ca); }").replace("vBack = 0.;", "vBack = step(normal.z, -.5);");
+        s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vBack;").replace("#include <color_fragment>", "#include <color_fragment>\n diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.78, .30, .02), step(.5, vBack));");
+      }
+    };
+    m.customProgramCacheKey = () => `leaf${colour}`;
+  };
+  const lm = place.live({ color: [0.78, 0.76, 0.71], rough: 0.28 });
+  inject(lm, true);
+  const blades = new THREE.Mesh(leaf, lm), dm = new THREE.MeshDepthMaterial();
+  inject(dm, false);
+  blades.customDepthMaterial = dm;
+  blades.castShadow = blades.receiveShadow = true;
+  blades.frustumCulled = false;
+  scene.add(blades);
+  const reader = place.parts.reader, lens = place.parts.lens, rx = new Spring(), rz = new Spring();
+  rz.x = 2;
+  let fault = -1, fT = 0;
+  const F = { row: 10, x: 0.5 };
+  const listen = (dt: number, time: number) => {
+    wu.uTime.value = time;
+    fT += dt;
+    // break up, be noticed, be marked, clear
+    if (fault < 0 || fT > 7.5) {
+      fault++;
+      fT = 0;
+      f1.copy(f0);
+      Object.assign(F, FAULT(fault));
+      f0.set(F.row, F.x, 0, 0);
+    }
+    f0.w = Math.min(1, fT * 1.4);
+    f1.w = Math.max(0, f1.w - dt * 1.2);
+    const go = fT > 1.1;
+    rx.to(go ? (F.x - 0.5) * w : rx.x, 16, 8, dt);
+    rz.to(go ? h0 + ((F.row + 0.5) / rows) * (h1 - h0) : rz.x, 22, 9, dt);
+    reader.position.x = lens.position.x = rx.x;
+    lens.position.y = rz.x;
+  };
+
+  // ───────────────────────────── the title press
+  interface Drum { x: number; w: number; f: number[] }
+  const drums = place.info.drums as Drum[], faces = (place.info.press as number[])[4];
+  const D = drums.map((_, i) => ({ o: place.parts[`drum${i}`], s: new Spring(), at: 0 }));
+  let round = -1, pT = 99;
+  const press = (dt: number) => {
+    pT += dt;
+    if (pT > 11) {
+      round++;
+      pT = 0;
+    }
+    D.forEach((x, i) => {
+      // spin up, look through a few, settle: left to right, as a sentence is written
+      const go = 0.5 + i * 0.62, k = pT - go;
+      if (k > 0 && k - dt <= 0) x.at += faces + 3 + ((round * 5 + i * 7) % faces);
+      const near = Math.abs(x.at - x.s.x);
+      // fast far away, then click into the slot
+      x.s.to(x.at, near > 1.2 ? 5 : 90, near > 1.2 ? 4.4 : 15, dt);
+      x.o.rotation.x = (x.s.x * 2 * Math.PI) / faces;
+    });
+  };
+
+  const R = STOPS[1].rests, end = STOPS[1].end;
+  const shot = path([
+    { t: 0, pos: [-12.2, -8.9 - STAND, 1.5], at: [-12.2, -4, 1.5], mm: 24, ap: 0 },
+    { t: 1.0, pos: [-12.2, -7.2, 1.5], at: [-11.6, -2, 1.55], mm: 24, ap: 0 },
+    { t: 1.7, pos: [-11.6, -4.7, 1.5], at: [-9.0, 1.2, 1.9], mm: 23, ap: 0.05 },
+    { t: R[0], pos: [-9.9, -2.55, 1.85], at: [-9.35, 1.5, 2.3], mm: 23, ap: 0.12, focus: 4.1, rest: true },
+    { t: 6.3, pos: [-4.3, -1.6, 1.6], at: [-1.6, 1.9, 2.0], mm: 24, ap: 0.12 },
+    { t: R[1], pos: [1.5, -3.5, 1.5], at: [0.05, 2, 1.55], mm: 23, ap: 0.08, focus: 5, rest: true },
+    { t: 10.7, pos: [5.0, -1.8, 2.1], at: [7.6, 1.4, 1.9], mm: 26, ap: 0.2 },
+    { t: R[2], pos: [8.9, -1.72, 1.92], at: [9.15, 1.3, 1.78], mm: 25, ap: 0.16, focus: 2.75, rest: true },
+    { t: 14.4, pos: [11.7, 0.2, 1.55], at: [12.5, 4, 1.4], mm: 25, ap: 0 },
+    { t: 15.2, pos: [12.4, 3.4, 1.5], at: [12.4, 8, 1.5], mm: 24, ap: 0 },
+    { t: end, pos: [12.4, 5.8 - STAND, 1.5], at: [12.4, 9, 1.5], mm: 24, ap: 0 },
+  ]);
+  let seen = -1;
+  const L = look({ exposure: 0.6, contrast: 1.07, saturation: 1.0, bloom: 0.02, vignette: 0.1, ao: 0.85, aoR: 0.3 });
+  const enter = leaves(scene, [-12.2, -8.9, 0], L.exposure), exit = leaves(scene, [12.4, 5.8, 0], L.exposure);
+  const wall = new THREE.Plane(new THREE.Vector3(0, 0, 1), yb), hit = new THREE.Vector3(), feel = new Spring(), shove = new Spring();
+  return {
+    scene, place, look: L, sway: 0.13, shot,
+    update(c: Ctx) {
+      const u = c.u;
+      enter(u / 1.4);
+      exit(1 - (u - 13.8) / 1.2);
+      // the sun's shadow follows whichever machine you're at
+      const fx = u < 6.2 ? -8.2 : u < 10.6 ? 0 : 8.2, dx = fx + 8;
+      key.position.set(at0.x + dx, at0.y, at0.z);
+      key.target.position.set(tg0.x + dx, tg0.y, tg0.z);
+      if (seen < 0) seen = c.clicks;
+      const click = c.clicks !== seen;
+      seen = c.clicks;
+      if (u < 7) {
+        if (click) hurry = 3;
+        router(c.dt, c.time);
+      }
+      if (u > 4.4 && u < 12.6) {
+        const on = c.has && !c.moving && Math.abs(u - R[1]) < 0.6 && c.ray.ray.intersectPlane(wall, hit);
+        if (on) wu.uHit.value.set(hit.x, hit.y, 0, 0);
+        if (click) shove.v = 7;
+        wu.uHit.value.z = feel.to(on ? 1 : 0, 40, 10, c.dt);
+        wu.uHit.value.w = shove.to(0, 5, 2.2, c.dt);
+        listen(c.dt, c.time);
+      }
+      if (u > 8.7) {
+        if (click && Math.abs(u - R[2]) < 0.6) pT = 99;
+        press(c.dt);
+      }
+    },
+  };
+};

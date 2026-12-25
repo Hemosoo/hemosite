@@ -1,0 +1,145 @@
+/**
+ * PennSori: a chord you can stand inside. Four rings of rods hang in a round
+ * concrete room, one ring to a voice, the bass outermost and longest. Each
+ * ring swings as a standing wave, and the four waves are in the whole-number
+ * ratios of the chord being held, so the shapes only close up when the
+ * voices agree. Under them a black plate of sand finds the same chord as a
+ * figure. Lean the pointer in and a voice drifts off pitch; press and the
+ * chord sounds, and moves to the next.
+ */
+import * as THREE from "three";
+import { loadPlace } from "../../stage/place";
+import { look } from "../../stage/post";
+import { clamp01, damp, path } from "../../stage/shot";
+import type { Ctx, LoadPlace } from "../../stage/types";
+import { STOPS } from "../script";
+import { leaves, motor, Spring, STAND, sun } from "./parts";
+import { sing } from "./voices";
+
+/** Four-part chords as ratios over one root: root position, first inversion, a fourth above, a dominant. */
+const CHORDS = [[2, 3, 4, 5], [5, 6, 8, 10], [4, 6, 9, 12], [3, 4, 5, 8]];
+const VOICES = [
+  { r: 3, n: 40, len: 2.3, w: 0.021, col: "ink" },
+  { r: 2, n: 34, len: 1.75, w: 0.016, col: "brass" },
+  { r: 1, n: 26, len: 1.25, w: 0.0125, col: "ceramic" },
+  { r: 0, n: 18, len: 0.85, w: 0.0095, col: "brass" },
+];
+
+export const load: LoadPlace = async (gl) => {
+  const place = await loadPlace({ name: "chord", macro: { ando: 0.16, floor: 0.2 }, keys: [[0, 0, 8, 1.4]] }, gl);
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0.78, 0.88, 1.05).multiplyScalar(2.6);
+  scene.add(place.group);
+  sun(scene, place, 14.3, "#ffe6c4", [0, 0, 3], [4.4, 5.6]);
+  const rings = place.info.rings as number[], top = place.info.top as number;
+  const L = look({ exposure: 0.82, contrast: 1.08, saturation: 1.0, bloom: 0.03, vignette: 0.16, ao: 0.8, aoR: 0.4 });
+  const mats: Record<string, THREE.Material> = {
+    ink: place.live({ color: [0.012, 0.012, 0.014], rough: 0.3 }),
+    brass: place.live({ color: [0.5, 0.29, 0.095], rough: 0.24, metal: 1 }),
+    ceramic: place.live({ color: [0.8, 0.77, 0.7], rough: 0.2 }),
+  };
+  const wire = place.live({ color: [0.3, 0.3, 0.3], rough: 0.4, metal: 0.8 });
+  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0), T = new THREE.Vector3(), D = new THREE.Vector3();
+  const rows = VOICES.map((v) => {
+    const cap = v.w * 0.9, prof = [[0, -v.len / 2], [v.w * 0.7, -v.len / 2], [v.w, -v.len / 2 + cap], [v.w, v.len / 2 - cap], [v.w * 0.7, v.len / 2], [0, v.len / 2]].map(([x, y]) => new THREE.Vector2(x, y));
+    const rod = new THREE.InstancedMesh(new THREE.LatheGeometry(prof, 18), mats[v.col], v.n), line = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.0022, 0.0022, 1, 4, 1, true).translate(0, 0.5, 0), wire, v.n);
+    rod.castShadow = rod.receiveShadow = true;
+    rod.frustumCulled = line.frustumCulled = false;
+    scene.add(rod, line);
+    return { v, rod, line, ph: 0, amp: 0, det: new Spring(), push: Array.from({ length: v.n }, () => new Spring()), n: new Spring() };
+  });
+  rows.forEach((r, i) => (r.n.x = CHORDS[0][i]));
+
+  // ── the plate: sand gathers where the plate is still ──
+  const [pr, pz] = place.info.plate as number[];
+  const su = { m: { value: new THREE.Vector4(2, 3, 4, 5) }, k: { value: 1 }, time: place.u.uTime, sun: { value: new THREE.Vector3(...(place.info.sun as [number, number, number])).normalize() }, e: { value: 1 }, hit: { value: new THREE.Vector4(9, 9, 0, 0) } };
+  const sand = new THREE.Mesh(
+    new THREE.CircleGeometry(pr - 0.02, 96).rotateX(-Math.PI / 2),
+    new THREE.ShaderMaterial({
+      uniforms: su, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+      vertexShader: "varying vec3 v; void main(){ v = (modelMatrix * vec4(position, 1.)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(v, 1.); }",
+      fragmentShader: `varying vec3 v; uniform vec4 m, hit; uniform vec3 sun; uniform float k, e, time;
+float h(vec2 p){ p = fract(p * vec2(.1031, .1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+// modes of a round plate: rings from the high voices, spokes from the low
+float mode(vec2 p){ float r = length(p) / ${pr.toFixed(2)}, a = atan(p.y, p.x); float s = cos(r * 3.1416 * m.z * .72) * cos(a * m.x) + cos(r * 3.1416 * m.w * .62 + .6) * cos(a * m.y * 2.) * .8 + cos(r * 3.1416 * (m.x + m.y) * .5) * .45; return s; }
+float heap(vec2 p){ vec2 w = (vec2(n2(p * 7.), n2(p * 7. + 40.)) - .5) * .05; float s = abs(mode(p + w)); float d = exp(-s * s * mix(3., 26., k)); return d * smoothstep(1., .93, length(p) / ${pr.toFixed(2)}) * (1. - hit.w * exp(-dot(p - hit.xy, p - hit.xy) * 14.)); }
+void main(){ vec2 p = v.xz; float H = heap(p); vec2 c = floor(p * 210.); float g = h(c), gr = h(floor(p * 420.)); float on = step(1. - H * 1.25 - .012, g);
+  float ex = .012; vec3 n = normalize(vec3(-(heap(p + vec2(ex, 0.)) - H) / ex * .05, 1., -(heap(p + vec2(0., ex)) - H) / ex * .05)); n = normalize(n + (vec3(gr, .5, h(floor(p * 420.) + 9.)) - .5) * .55);
+  float li = .30 + .9 * max(0., dot(n, normalize(vec3(sun.x, sun.z, -sun.y)))); vec3 col = mix(vec3(.62, .5, .34), vec3(.86, .77, .6), gr) * li; gl_FragColor = vec4(col * e, on * smoothstep(0., .1, H + .02)); }`,
+    })
+  );
+  sand.position.y = pz + 0.0025;
+  sand.receiveShadow = true;
+  scene.add(sand);
+
+  const enter = leaves(scene, [0, -8.5, 0], L.exposure), exit = leaves(scene, [0, 8.5, 0], L.exposure);
+  const rest = STOPS[3].rests[0], end = STOPS[3].end;
+  const shot = path([
+    { t: 0, pos: [0, -8.5 - STAND, 1.5], at: [0, -4, 1.5], mm: 24, ap: 0 },
+    { t: 1.6, pos: [0, -5.9, 1.2], at: [0, 0, 2.6], mm: 22, ap: 0.05 },
+    { t: 3.6, pos: [0.5, -2.6, 0.75], at: [0, 0.35, 5.2], mm: 20, ap: 0.06 },
+    { t: rest, pos: [-2.9, -4.75, 2.5], at: [0.75, 0.3, 2.02], mm: 21, ap: 0.05, focus: 5, rest: true },
+    { t: 7.4, pos: [-3.6, 1.2, 1.8], at: [-0.6, 6, 1.6], mm: 23, ap: 0.05 },
+    { t: 8.4, pos: [0, 5.7, 1.5], at: [0, 9, 1.5], mm: 24, ap: 0 },
+    { t: end, pos: [0, 8.5 - STAND, 1.5], at: [0, 13, 1.5], mm: 24, ap: 0 },
+  ]);
+  let chord = 0, seen = -1, held = 0, tune = 1;
+  const plate = new THREE.Plane(new THREE.Vector3(0, 1, 0), -pz), hit = new THREE.Vector3();
+  const move = (loud: boolean) => {
+    chord = (chord + 1) % CHORDS.length;
+    held = 0;
+    tune = 0;
+    if (loud) sing(CHORDS[chord]);
+    rows.forEach((r) => (r.det.v += 1.6));
+  };
+  return {
+    scene, place, look: L, sway: 0.18, shot,
+    update(c: Ctx) {
+      const u = c.u, still = !c.moving && Math.abs(u - rest) < 0.5;
+      enter(clamp01(u / 1.5));
+      exit(1 - clamp01((u - 7.7) / 1.1));
+      if (seen < 0) seen = c.clicks;
+      if (c.clicks !== seen && still) move(true);
+      seen = c.clicks;
+      held += c.dt;
+      if (held > 15 && still) move(false);
+      tune = damp(tune, 1, 0.7, c.dt);
+      const ray = c.ray.ray, grow = motor((u - 0.6) / 2.6);
+      let off = 0;
+      rows.forEach((r, i) => {
+        const n = r.n.to(CHORDS[chord][i], 9, 4.2, c.dt), R = rings[r.v.r], base = 1.55 + (3 - i) * 0.0 + r.v.len / 2 + i * 0.42;
+        r.det.to(0, 6, 1.4, c.dt);
+        // slow enough to read: the ratio is kept, the pitch is three hundred times lower
+        r.ph += c.dt * n * 0.24 * (1 + r.det.x * 0.05);
+        r.amp = damp(r.amp, (0.34 - i * 0.045) * (0.75 + 0.25 * Math.sin(c.time * 0.23 + i)), 1.5, c.dt);
+        for (let k = 0; k < r.v.n; k++) {
+          const a = (k / r.v.n) * Math.PI * 2, x = Math.cos(a) * R, z = Math.sin(a) * R;
+          const wave = Math.sin(a * Math.round(n) + 0.6) * Math.cos(r.ph) + 0.35 * Math.sin(a * Math.round(n) - r.ph * 0.5);
+          P.set(x, base + wave * r.amp + (1 - grow) * (top - base - r.v.len / 2 - 0.15), z);
+          let want = 0;
+          if (still && c.has) want = Math.max(0, 1 - Math.sqrt(ray.distanceSqToPoint(P)) / 0.6);
+          const p = r.push[k].to(want, 30, 3.2, c.dt);
+          off = Math.max(off, want);
+          // it hangs on one long wire, so a nudge is a swing
+          T.set(x, top, z);
+          D.set(x, 0, z).normalize().multiplyScalar(p * 0.42);
+          D.x += Math.sin(c.time * 0.9 + k * 1.7 + i) * 0.006;
+          P.x += D.x;
+          P.z += D.z;
+          Q.setFromUnitVectors(up, D.copy(T).sub(P).normalize());
+          r.rod.setMatrixAt(k, M.compose(P, Q, S.set(1, 1, 1)));
+          D.set(0, r.v.len / 2, 0).applyQuaternion(Q).add(P);
+          r.line.setMatrixAt(k, M.compose(D, Q, S.set(1, D.distanceTo(T), 1)));
+        }
+        r.rod.instanceMatrix.needsUpdate = r.line.instanceMatrix.needsUpdate = true;
+        su.m.value.setComponent(i, n);
+      });
+      su.k.value = damp(su.k.value, tune * (1 - off * 0.6), 2.4, c.dt);
+      su.e.value = 0.95;
+      const on = still && c.has && ray.intersectPlane(plate, hit) && Math.hypot(hit.x, hit.z) < pr;
+      if (on) su.hit.value.set(hit.x, hit.z, 0, su.hit.value.w);
+      su.hit.value.w = damp(su.hit.value.w, on ? 0.85 : 0, 3, c.dt);
+    },
+  };
+};
