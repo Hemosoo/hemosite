@@ -52,7 +52,7 @@ export function createNav(h: { onArrive(c: Checkpoint, i: number): void; onLeave
   };
   function tick(now: number) {
     raf = 0;
-    const dt = Math.min(0.05, (now - (last || now - 16)) / 1000);
+    const dt = Math.min(0.12, (now - (last || now - 16)) / 1000);
     last = now;
     if (jump && !jump.done) {
       film.dip = Math.min(1, film.dip + dt / 0.34);

@@ -217,7 +217,8 @@ function Director({ tier, onTier, onFirst, onLoad }: { tier: Tier; onTier: (t: T
         Object.assign(c, { left: -rad, right: rad, top: rad, bottom: -rad, near: 20, far: 320 });
         c.updateProjectionMatrix();
       }
-      if (r.dirty > 0 && h.sunK > 0) s.needsUpdate = true;
+      // drawn once even at night: a shadow sampler with no map behind it stops every draw
+      if (!s.map || (r.dirty > 0 && h.sunK > 0)) s.needsUpdate = true;
     };
     const pass = (c: THREE.PerspectiveCamera, scale: number, live: number, gain: number, sets: SetName[], lifeOn: boolean, dome: boolean, detail = 1) => {
       for (const s of SETS) model.sets[s].root.visible = sets.includes(s);
@@ -231,6 +232,8 @@ function Director({ tier, onTier, onFirst, onLoad }: { tier: Tier; onTier: (t: T
     };
     const inHall = t > 45.6 && t < 58.6, sealed = t > 58.9 && t < 67.4;
     model.sets.gym.u.uMirrorK.value = model.sets.theatre.u.uMirrorK.value = inHall ? 0.9 : 0;
+    const f = r.v.copy(e.at).sub(e.pos).setY(0).normalize(), box = onBench ? 15 : t < 13 ? 46 : 34;
+    shadow(0, onBench ? 3 : e.pos.x + f.x * box * 0.62, onBench ? 2 : 2, onBench ? -17 : e.pos.z + f.z * box * 0.62, e.f ? 74 : box);
     gl.autoClear = false;
     if (inHall) {
       sky.uMirror.value = null;
@@ -243,8 +246,6 @@ function Director({ tier, onTier, onFirst, onLoad }: { tier: Tier; onTier: (t: T
     }
     gl.setRenderTarget(post.scene);
     gl.clear();
-    const f = r.v.copy(e.at).sub(e.pos).setY(0).normalize(), box = onBench ? 15 : t < 13 ? 46 : 34;
-    shadow(0, onBench ? 3 : e.pos.x + f.x * box * 0.62, onBench ? 2 : 2, onBench ? -17 : e.pos.z + f.z * box * 0.62, e.f ? 74 : box);
     // the workshop
     if (!sealed) {
       pass(cOut, K, 0, 1 + 0.5 * (1 - Math.log(1 / Math.max(air, 1 / K)) / Math.log(K)), t > SWITCH && t < 41.6 ? AROUND_NEAR : AROUND, false, true, 0.5);

@@ -4,7 +4,7 @@
  * Stroke only, no fills — matching the reference, where the figures read as
  * technical drawings rather than illustrations. Each is drawn in a 100 x 132
  * box and stroked with a gradient that runs from the suit colour at the crown
- * to violet at the shoulders, which is the deck's signature on these cards.
+ * to the second ink at the shoulders, which is the deck's signature on these cards.
  *
  * The grouping exists so the assembly reveal can fly a crown in separately
  * from a robe. Painting order is preserved and a <g> inherits stroke and
