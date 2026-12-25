@@ -57,6 +57,7 @@ import { forge } from "./forge";
 import { COMPILE } from "./compile";
 import { curveAt, makeKatana, POMMEL, TIP } from "./katana";
 import { makeSwordAura } from "./swordAura";
+import { makeWorld, worldNoise, type WorldKind } from "./worlds";
 import { makeTrail } from "./trail";
 import { dissolve, makeTitle, titleUniforms, type TitleSpec } from "./titles";
 import { layout } from "./letters";
@@ -196,6 +197,27 @@ const FRAMES: Record<Exclude<Kind, "plant" | "hand">, { d: number; h: number; y:
   table: { d: 6.6, h: 2.1, y: -0.5 },
 };
 const kindOf = (k: number) => STOPS[k].kind as keyof typeof FRAMES;
+/**
+ * The worlds beyond the bamboo: three samples, for choosing by. Seen in
+ * development and in a preview build only; the live site stays as it was.
+ */
+const WORLDS_ON = import.meta.env.DEV || import.meta.env.VITE_WORLDS === "1";
+const WORLDS: Partial<Record<Kind, WorldKind>> = { arch: "campus", forge: "city", mic: "hall" };
+/** Each world, the way it faces: down the lens's line through the middle of the hold. */
+const VISTAS = STOPS.flatMap((st, k) => {
+  const kind = WORLDS_ON ? WORLDS[st.kind] : undefined;
+  if (!kind) return [];
+  const dir = PATH.getTangentAt(STATION_U[k], new THREE.Vector3()).setY(0).normalize().applyAxisAngle(UP, st.side * 0.77);
+  return [{ k, kind, dir, yaw: Math.atan2(-dir.x, -dir.z) }];
+});
+/** Bamboo standing between a stop and its world, bar a few stalks. */
+const inVista = (x: number, z: number, roll: number) =>
+  VISTAS.some(({ k, kind, dir }) => {
+    const dx = x - STATIONS[k].x;
+    const dz = z - STATIONS[k].z;
+    const d = Math.hypot(dx, dz);
+    return d < 40 && d > 1 && (dx * dir.x + dz * dir.z) / d > 0.8 && (kind === "city" || roll > 0.1);
+  });
 /** Each stop's frame, in stop order (every stop but the finale). */
 const FRAME = STOPS.slice(0, N - 1).map((st) => FRAMES[st.kind as keyof typeof FRAMES]);
 
@@ -510,7 +532,17 @@ function Director({ isLite, tier }: { isLite: boolean; tier: Tier }) {
         cuts.push({ u: uu, side: -STOPS[j].side, colour: a.clone() });
       }
     }
-    return makeGrove({ lite: isLite, clearings, fromU: 0.016, cuts });
+    return makeGrove({ lite: isLite, clearings, open: VISTAS.length ? inVista : undefined, fromU: 0.016, cuts });
+  }, [isLite]);
+  const worlds = useMemo(() => {
+    const noise = VISTAS.length ? worldNoise() : null;
+    const list = VISTAS.map(({ k, kind, yaw }) => {
+      const wd = makeWorld(kind, noise!, isLite);
+      wd.group.position.set(STATIONS[k].x, GROUND_Y, STATIONS[k].z);
+      wd.group.rotation.y = yaw;
+      return { k, wd };
+    });
+    return { list, dispose: () => (list.forEach((x) => x.wd.dispose()), noise?.dispose()) };
   }, [isLite]);
   const leafFall = useMemo(() => makeLeafFall(isLite), [isLite]);
   const finale = useMemo(() => {
@@ -1085,10 +1117,10 @@ function Director({ isLite, tier }: { isLite: boolean; tier: Tier }) {
       pj.wake = null;
       env.dispose();
       pm.dispose();
-      [ground, mist, ridges, shafts, embers, motes, theCard, katana, swordAura, trail].forEach((x) => x.dispose());
+      [ground, mist, ridges, shafts, embers, motes, theCard, katana, swordAura, worlds, trail].forEach((x) => x.dispose());
       glow.dispose();
     };
-  }, [gl, scene, camera, invalidate, ground, mist, ridges, shafts, embers, motes, theCard, katana, swordAura, trail, glow, extras]);
+  }, [gl, scene, camera, invalidate, ground, mist, ridges, shafts, embers, motes, theCard, katana, swordAura, worlds, trail, glow, extras]);
 
   const hemi = useRef<THREE.HemisphereLight>(null);
   const key = useRef<THREE.DirectionalLight>(null);
@@ -2396,6 +2428,15 @@ function Director({ isLite, tier }: { isLite: boolean; tier: Tier }) {
     (scene.background as THREE.Color).copy(s.g.fog);
     (scene.fog as THREE.FogExp2).color.copy(s.g.fog);
     (scene.fog as THREE.FogExp2).density = k < 0 ? 0.025 : 0.042;
+    // What lies beyond the bamboo comes up on the approach and sinks back on the way out.
+    let vista = 0;
+    worlds.list.forEach(({ k: j, wd }) => {
+      const show = k === j ? (w.phase === "travel" ? smooth(seg(w.s, 0.3, 0.85)) : 1) : k === j + 1 && w.phase === "travel" ? 1 - smooth(seg(w.s, 0.06, 0.42)) : 0;
+      vista = Math.max(vista, show);
+      wd.set(show, time, s.g.fog);
+    });
+    // The far ridges are flat black cards: they'd stand in front of it.
+    ridges.group.visible = vista < 0.002;
     mist.set(time, s.mistC.copy(s.g.sky).lerp(WHITE, 0.12));
     grade.shadows.copy(s.g.shadows);
     grade.highlights.copy(s.g.highlights);
@@ -2489,7 +2530,8 @@ function Director({ isLite, tier }: { isLite: boolean; tier: Tier }) {
       const ia = k <= 0 ? 0 : k - 1;
       const ib = k < 0 ? 0 : k;
       s.fr = FOCUS_RANGE[ia] + (FOCUS_RANGE[ib] - FOCUS_RANGE[ia]) * gt;
-      if (dof.current) dof.current.bokehScale = BOKEH[ia] + (BOKEH[ib] - BOKEH[ia]) * gt;
+      // Beyond the bamboo there is something to see: softened, not dissolved.
+      if (dof.current) dof.current.bokehScale = (BOKEH[ia] + (BOKEH[ib] - BOKEH[ia]) * gt) * (1 - 0.68 * vista);
     }
 
     // Focus: the card, the blade, then the piece.
@@ -2964,6 +3006,9 @@ function Director({ isLite, tier }: { isLite: boolean; tier: Tier }) {
       ))}
       <primitive object={fx.group} />
       <primitive object={grove.group} />
+      {worlds.list.map(({ k, wd }) => (
+        <primitive key={`world${k}`} object={wd.group} />
+      ))}
       <primitive object={leafFall.mesh} />
       <primitive object={extras.group} />
       <primitive object={finale.root} />

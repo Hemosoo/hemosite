@@ -171,6 +171,8 @@ export interface CutStalk {
 export function makeGrove(opts: {
   lite: boolean;
   clearings: Clearing[];
+  /** Thinned out here, so what stands beyond can be seen. */
+  open?: (x: number, z: number, roll: number) => boolean;
   /** The path runs from here (skip the stretch in front of the card). */
   fromU: number;
   /** Stalks the sword severs: where along the path, and which side they fall. */
@@ -220,7 +222,7 @@ export function makeGrove(opts: {
         const d = 2.7 + Math.pow(r(), 1.3) * 15;
         const x = P.x + L.x * side * d + (r() - 0.5) * 0.9;
         const z = P.z + L.z * side * d + (r() - 0.5) * 0.9;
-        if (!clear(x, z)) continue;
+        if (!clear(x, z) || opts.open?.(x, z, r())) continue;
         stalks.push({ x, z, h: 9 + r() * 7, rad: 0.055 + r() * 0.05, tint: r(), u });
       }
     }
