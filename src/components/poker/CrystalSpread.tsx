@@ -306,7 +306,7 @@ export default function CrystalSpread({
                     }}
                     points={shardPoints(sh)}
                     fill="none"
-                    stroke="#56b6c2"
+                    stroke="#e3c27c"
                     strokeWidth="1.2"
                     display="none"
                   />
@@ -325,7 +325,7 @@ export default function CrystalSpread({
                   height={CARD_H - 2}
                   rx={CARD_R}
                   fill="none"
-                  stroke="#d7dce5"
+                  stroke="#f7efdf"
                   strokeWidth="2.5"
                   opacity="0"
                 />

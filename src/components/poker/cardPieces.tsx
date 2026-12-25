@@ -15,7 +15,7 @@ import SuitIcon from "./SuitIcon";
 /**
  * The blank stock: fill, an optional tint wash, then the edge.
  *
- * The violet edge used to be the ace of spades' permanently, as a hero card.
+ * The coloured edge used to be the ace of spades' permanently, as a hero card.
  * It now means one thing only — this card is carrying the hand — so an ace
  * that is doing nothing looks like any other card. The ace keeps the gradient
  * on its big spade and its inner outline; that is artwork, not a signal.
@@ -36,7 +36,7 @@ export function CardBody({ tint }: { tint?: string }) {
         width={CARD_W}
         height={CARD_H}
         rx={CARD_R}
-        fill={tint ?? INK.violet}
+        fill={tint ?? INK.gold}
         opacity={tint ? 0.13 : 0}
         style={{ transition: `opacity ${TINT_FADE_MS}ms ease-out` }}
       />
@@ -88,7 +88,7 @@ export function AceGradient({ gid }: { gid: string }) {
   return (
     <linearGradient id={gid} x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stopColor={SUIT_COLOR.spades} />
-      <stop offset="1" stopColor={INK.violet} />
+      <stop offset="1" stopColor={INK.second} />
     </linearGradient>
   );
 }

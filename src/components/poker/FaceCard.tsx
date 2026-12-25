@@ -7,7 +7,7 @@ export function FaceGradient({ suit, gid }: { suit: Suit; gid: string }) {
     <linearGradient id={gid} x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stopColor={SUIT_COLOR[suit]} />
       <stop offset="0.55" stopColor={SUIT_COLOR[suit]} stopOpacity="0.92" />
-      <stop offset="1" stopColor={INK.violet} />
+      <stop offset="1" stopColor={INK.second} />
     </linearGradient>
   );
 }

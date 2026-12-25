@@ -128,8 +128,10 @@
 /* ── the game, dealt on the felt the camera is looking at ── */
 .f-poker { position: fixed; inset: 0; z-index: 70; pointer-events: none;
   --color-text: #f6f3ec; --color-subtle: #ddd8ce; --color-dim: #b9b3a8; --color-line: rgba(246, 243, 236, 0.2); --color-surface: #17150f; --color-surface-2: #2b2720;
-  --color-primary: #f0dcb4; --color-cyan: #f3e3bd; --color-yellow: #e3c27c; --color-orange: #e2a35c; --font-mono: "Familjen Grotesk Variable", system-ui, sans-serif; }
+  --primary: #f0dcb4; --color-primary: #f0dcb4; accent-color: #c9a45c; --color-cyan: #f3e3bd; --color-yellow: #e3c27c; --color-orange: #e2a35c; --font-mono: "Familjen Grotesk Variable", system-ui, sans-serif; }
 .f-poker.is-dealt { pointer-events: auto; }
+/* at the table there is only the table */
+.f-all[inert] > *:not(.f-canvas) { opacity: 0 !important; transition: opacity 0.4s; }
 .f-poker > .fixed { background: radial-gradient(75% 75% at 50% 48%, rgba(10, 13, 22, 0.36), rgba(12, 10, 9, 0.86)) !important; backdrop-filter: none !important; }
 .f-poker.is-plain > .fixed { background: #10131a !important; }
 .f-poker [class*="rounded-[45%]"] { background: none !important; border-color: rgba(246, 243, 236, 0.12) !important; }
