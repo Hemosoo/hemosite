@@ -172,7 +172,8 @@ function Director({ tier, onTier, onFirst, onLoad }: { tier: Tier; onTier: (t: T
     sky.uAirK.value = h.airK * air;
     sky.uTime.value = time;
     sun.color.setRGB(h.sunC.x, h.sunC.y, h.sunC.z);
-    sun.intensity = 4.2 * h.sunK;
+    // no daylight reaches the tunnel
+    sun.intensity = 4.2 * h.sunK * (1 - ease(span(t, 9.3, 10)) * (1 - ease(span(t, 13, 13.8))));
     const lampsIn: Partial<Record<SetName, number>> = { works: 1, studio: 0.25 + 0.75 * h.lamps, theatre: t < 44 ? h.lamps : 1, gym: t < 44 ? h.lamps : 1, den: 1 };
     for (const s of SETS) {
       const u = model.sets[s].u, inside = s in lampsIn;

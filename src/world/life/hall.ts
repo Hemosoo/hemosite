@@ -99,6 +99,8 @@ export function court(k: Kit): Life {
   const root = new THREE.Group(), hall = new THREE.Group(), ball = k.model.parts.ball;
   ball.removeFromParent();
   ball.position.set(0, 0, 0);
+  // small and always moving, so it takes a little more of the room's light than a wall would
+  ball.traverse((o) => { if (o instanceof THREE.Mesh) (o.material as THREE.MeshStandardMaterial).envMapIntensity = 2.6; });
   const hoop = new Hoop(ball, 4, plain(k, "gym", [0.8, 0.79, 0.75], 0.9), { glass: -0.379, x: [-9, 9], z: [-1.5, 26.5], hole: 1.05 });
   const dark = contact(hoop.balls, 12, 14, 0, 5.4);
   hall.add(hoop.group, dark.mesh);
