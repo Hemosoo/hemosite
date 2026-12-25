@@ -35,8 +35,8 @@ const AROUND: SetName[] = ["studio", "city"], AROUND_NEAR: SetName[] = ["studio"
 const thick = (t: number) => (t < SWITCH ? 1 : Math.exp(-Math.log(K) * (1 - ease(span(t, SWITCH, 42.9))) - 2.1 * ease(span(t, 75, 78.4))));
 /** What the eye settles to, room by room: seconds, stops of light, contrast, colour. */
 const EXPOSE: [number, number, number, number][] = [
-  [0, 1.0, 1.1, 1.0], [8.6, 1.05, 1.1, 1.0], [10, 1.9, 1.14, 0.95], [13, 1.7, 1.12, 0.95], [16, 1.15, 1.1, 0.98], [28, 1.05, 1.1, 1.0], [31, 1.5, 1.08, 0.98], [36, 1.5, 1.08, 0.98], [40, 1.35, 1.1, 1.0],
-  [43, 1.2, 1.12, 1.0], [46, 1.7, 1.14, 0.98], [50, 1.8, 1.14, 0.98], [53, 1.35, 1.1, 0.98], [57, 1.35, 1.1, 0.98], [60, 1.5, 1.14, 0.95], [67, 1.5, 1.14, 0.95], [70, 1.6, 1.12, 1.0], [79, 1.75, 1.1, 1.0],
+  [0, 1.28, 1.14, 1.14], [6.5, 1.24, 1.14, 1.12], [8.8, 1.15, 1.12, 1.05], [10, 1.9, 1.14, 0.95], [13, 1.7, 1.12, 0.95], [16, 1.15, 1.1, 0.98], [28, 1.05, 1.1, 1.0], [31, 1.5, 1.08, 0.98], [36, 1.5, 1.08, 0.98], [40, 1.35, 1.1, 1.0],
+  [43, 1.2, 1.12, 1.0], [46, 2.2, 1.12, 1.0], [50, 1.95, 1.12, 1.0], [53, 1.7, 1.1, 1.0], [57, 1.55, 1.1, 1.0], [60, 1.5, 1.14, 0.95], [67, 1.5, 1.14, 0.95], [70, 1.6, 1.12, 1.0], [79, 1.75, 1.1, 1.0],
 ];
 const expose = (t: number) => {
   let i = 0;
@@ -208,6 +208,7 @@ function Director({ tier, onTier, onFirst, onLoad }: { tier: Tier; onTier: (t: T
       sun.shadow = s;
       // whole texels, so edges don't crawl
       const q = (rad * 2) / s.mapSize.x, snap = (v: number) => Math.round(v / q) * q;
+      s.normalBias = Math.max(0.035, q * 1.7);
       sun.target.position.set(snap(x), snap(y), snap(z));
       sun.position.copy(sun.target.position).addScaledVector(h.sun, 160);
       sun.target.updateMatrixWorld();

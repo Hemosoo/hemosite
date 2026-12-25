@@ -192,6 +192,8 @@ export async function loadModel(gl: THREE.WebGLRenderer, o: { lamp: number; day:
     }
     if (d.emit) P.emissive = new THREE.Color().setRGB(...d.emit);
     if (d.alpha !== undefined && d.alpha < 1) Object.assign(P, { transparent: true, opacity: d.alpha, depthWrite: false });
+    // window glass only reflects; lamps near a pane shouldn't turn it to fog
+    if (name === "glass") (P.color as THREE.Color).multiplyScalar(0.05);
     const m = new THREE.MeshStandardMaterial(P);
     m.name = name;
     made.push(m);

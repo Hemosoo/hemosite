@@ -192,6 +192,13 @@ export function lift(k: Kit): Life {
   at([0, 0, 2.2], glow.position);
   car.add(glow);
   root.add(car);
+  // the shaft going by: guide rails on their brackets, a ladder, a line of caged bulbs
+  for (const x of [-0.62, 0.62]) add(root, box(0.07, 0.09, 5.4), black, [9.7 + x, -13.27, -2.9]);
+  for (let i = 0; i < 6; i++) add(root, box(1.5, 0.05, 0.07), black, [9.7, -13.24, -5.1 + i * 0.95]);
+  for (const y of [-15.62, -15.2]) add(root, box(0.05, 0.04, 5.4), black, [10.94, y, -2.9]);
+  for (let i = 0; i < 17; i++) add(root, box(0.03, 0.42, 0.03), black, [10.94, -15.41, -5.4 + i * 0.31]);
+  add(root, box(0.03, 0.03, 5.4), brass, [11.02, -14.1, -2.9]);
+  for (let i = 0; i < 4; i++) add(root, new THREE.SphereGeometry(0.055, 14, 10), lamp, [10.96, -14.1, -4.55 + i * 1.3], false);
   const cable = [-0.1, 0.1].map((x) => add(root, new THREE.CylinderGeometry(0.014, 0.014, 60, 6), black, [9.7 + x, -14.6, 0], false));
   const weight = add(root, box(1.1, 0.16, 1.7), black, [9.7, -13.42, 0]);
   return {
@@ -203,7 +210,7 @@ export function lift(k: Kit): Life {
       weight.position.y = 41 - ride;
       const open = Math.max(1 - ease((t - 68.2) / 0.7), ease((t - 73.2) / 0.6));
       gate.forEach((g, i) => (g.position.z = -1.1 + (i / 11) * 2.2 * (1 - open * 0.86)));
-      glow.intensity = t > 67 && t < 74.6 ? 3.4 : 0;
+      glow.intensity = t > 67 && t < 74.6 ? 0.25 + 3.2 * (1 - ease((ride + 3.4) / 3)) : 0;
     },
   };
 }

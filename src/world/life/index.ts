@@ -5,7 +5,7 @@ import type { Eye, Hour } from "../route";
 import { clock, crumbs, fallen, tram, trolley } from "./campus";
 import { lift, table } from "./den";
 import { court, curtain } from "./hall";
-import { planes } from "./roof";
+import { lantern, planes } from "./roof";
 import { thread } from "./route";
 import { exchange, press, sorting } from "./works";
 
@@ -51,5 +51,5 @@ export interface Kit {
 }
 export async function lives(k: Kit): Promise<Life[]> {
   // `court` takes the ball out of the model, and `table` keeps a copy of it
-  return [crumbs(k), thread(k), tram(k), fallen(k), clock(k), trolley(k), sorting(k), exchange(k), press(k), curtain(k), await table(k), court(k), lift(k), planes(k)];
+  return [crumbs(k), thread(k), tram(k), fallen(k), clock(k), trolley(k), sorting(k), exchange(k), press(k), curtain(k), await table(k), court(k), lift(k), lantern(k), planes(k)];
 }

@@ -65,12 +65,12 @@
 .c-notes { position: absolute; left: var(--edge); right: var(--edge); bottom: var(--low); display: grid; grid-template-columns: repeat(3, minmax(0, 23em)); justify-content: space-between; gap: 2em; }
 .c-notes dt { font-weight: 640; color: var(--ink); margin-bottom: 0.25em; }
 /* ── PennSori ── */
-.w-pennsori h2 { position: absolute; left: var(--edge); bottom: calc(var(--low) + 6.4em); font-size: clamp(56px, 9vw, 170px); }
+.w-pennsori h2 { position: absolute; left: var(--edge); bottom: calc(var(--low) + clamp(62px, 9.5vh, 100px)); font-size: clamp(52px, 7.6vw, 146px); }
 .w-pennsori .c-lead { position: absolute; left: var(--edge); bottom: var(--low); width: min(23em, 32vw); }
 .w-pennsori .c-print { position: absolute; right: var(--edge); bottom: var(--low); width: clamp(150px, 15vw, 290px); aspect-ratio: 3 / 2; }
 /* ── Dunking ── */
 .w-dunking { --shade: linear-gradient(90deg, rgba(10, 11, 16, 0.62), transparent 52%); }
-.w-dunking h2 { position: absolute; left: var(--edge); top: var(--top); width: 6.6em; font-size: clamp(46px, 7vw, 134px); }
+.w-dunking h2 { position: absolute; left: var(--edge); top: var(--top); width: 7.6em; font-size: clamp(44px, 5.8vw, 112px); }
 .w-dunking .c-print { position: absolute; left: var(--edge); bottom: calc(var(--low) + 3em); width: clamp(110px, 10.5vw, 200px); aspect-ratio: 3 / 4; }
 .w-dunking .c-links { position: absolute; left: var(--edge); bottom: var(--low); font-size: 1.1em; }
 /* ── Poker ── */
