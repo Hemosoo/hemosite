@@ -102,7 +102,12 @@ export default function App() {
       onArrive(c, i) {
         setAt(i);
         if (film.t >= 0) setUp(true);
-        if (c.k >= 0 && !film.locked) film.words[i]?.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true });
+        const el = film.words[i];
+        if (c.k < 0 || film.locked || !el) return;
+        // if the last stride was a long one they haven't been drawn yet, and nothing hidden takes focus
+        el.style.visibility = "visible";
+        el.inert = false;
+        el.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true });
       },
       onLeave: (_f, to) => (setUp(true), setAt(to)),
     });
