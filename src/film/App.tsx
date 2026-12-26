@@ -197,7 +197,8 @@ export default function App() {
           </ol>
         </nav>
         <p className={`f-hint${at === 0 && here && up ? " is-on" : ""}`} aria-hidden>
-          Scroll
+          <span>Scroll. Click to cut.</span>
+          <span>Swipe. Tap to cut.</span>
         </p>
         <p className="f-wait" ref={(el) => void (film.wait = el)} role="status">
           Loading the next place

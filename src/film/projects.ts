@@ -16,12 +16,12 @@ export const F_PROJECTS: readonly Project[] = [
     slug: "hemosoo",
     name: "This website",
     tag: "hemosoo.com",
-    lead: "Seven modelled places and one camera, built with React, React Three Fiber and three.js.",
+    lead: "Seven modelled places, one camera and one sword, built with React, React Three Fiber and three.js.",
     notes: [
       // art/kit.py (bake), src/stage/surface.ts
       { key: "Light", text: "Each place is modelled from code in Blender and its bounced light is path traced into lightmaps. The browser adds the reflections." },
-      // src/stage/surface.ts, mirror.ts
-      { key: "Surfaces", text: "A custom shader restores relief from normal maps, corrects reflections to the room's walls, and mirrors polished floors live." },
+      // src/blade/slice.ts, worldcut.ts, src/film/rig.ts
+      { key: "Cuts", text: "What the sword goes through is really divided: the mesh is split along the plane of the stroke and its inside filled in. Click, and that includes yours." },
       // src/film/places/projects.ts
       { key: "This room", text: "The scanner over the model reveals its stages: wireframe, clay, baked light, finished. It's the first scene's real geometry." },
       // src/film/nav.ts, script.ts

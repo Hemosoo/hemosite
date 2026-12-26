@@ -59,6 +59,8 @@ export function createNav(h: { onArrive(c: Checkpoint, i: number): void; onLeave
     }
     film.dip = Math.max(0, film.dip - dt / 420);
     // wait at a cut for a place that hasn't arrived yet
+    // the first frames are the dearest: the opening counts only the time it was seen
+    if (tw.from < 0) tw.t0 = Math.max(tw.t0, now - (film.t - tw.from) * 1000 - 60);
     const f = Math.min(1, (now - tw.t0) / (tw.dur * 1000));
     film.t = tw.from + (tw.to - tw.from) * (tw.from < 0 ? f : ease(f));
     if (f < 1 || film.dip > 0) {
