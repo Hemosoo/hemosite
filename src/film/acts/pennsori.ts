@@ -13,6 +13,7 @@ import { crossed } from "../cuts";
 import type { Act } from "../rig";
 import { STOPS } from "../script";
 import { impact, lensCut, lensHold, pulse, shake, within } from "./kit";
+import { score, stock } from "./props";
 
 export function pennsoriAct(p: PlaceScene, man: Man): Act {
   const END = STOPS[3].end, shot = p.shot, HIT = 8.24, lights = p.bits!.lights as { end: number; k: number };
@@ -43,7 +44,9 @@ export function pennsoriAct(p: PlaceScene, man: Man): Act {
   const sp = new Sparks(90, 3, [9, 6.4, 3.6], 77);
   p.scene.add(sp.mesh);
   const at = new THREE.Vector3(X + 0.55, 1.95, Z + 0.25);
+  const toss = stock(p, score(p.place.env));
   return {
+    toss,
     home: [0.02, 0.3],
     leave: crossed(shot(END, newShot()), { tilts: [33, -33], over: 1.7, hold: 0.36, back: 3, open: 62, slide: 0.05 }),
     pose: (u, o) => void k.at(u, o),

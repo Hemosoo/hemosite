@@ -14,6 +14,7 @@ import { across } from "../cuts";
 import type { Act } from "../rig";
 import { STOPS } from "../script";
 import { impact, lensHold, onLens, pulse, shake, within } from "./kit";
+import { parcel, stock } from "./props";
 
 const RUN = [5.45, 6.12] as const, H = 1.47, THROW = 9.62, HIT = 9.86;
 export function amazonAct(p: PlaceScene, man: Man): Act {
@@ -91,7 +92,9 @@ export function amazonAct(p: PlaceScene, man: Man): Act {
   const hot = new Sparks(120, 6, [5, 6.4, 10], 21, { from: new THREE.Vector3(-5, 0.6, W.z + 0.1), to: new THREE.Vector3(5.6, 4, W.z + 0.1), dur: 0.12 }, new THREE.Vector3(0, 1, 3));
   p.scene.add(hot.mesh);
   const o = new THREE.Vector3(0.1, 1.45, -5), n = new THREE.Vector3(-Math.sin(0.62), Math.cos(0.62), 0), f = new THREE.Vector3(0, 0.08, -1).normalize();
+  const toss = stock(p, parcel(p.place.env));
   return {
+    toss,
     home: (u) => (u < 6.3 ? [0.38, -0.1] : u < 10.5 ? [0.74, 0.3] : [0.1, 0.36]),
     leave: across(shot(END, newShot()), { tilt: 1.5, off: -0.075, over: 1.9, hold: 0.42, slide: 0.35, back: 2.2, open: [74, 9] }),
     pose: (u, out) => void k.at(u, out),

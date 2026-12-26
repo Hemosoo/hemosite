@@ -12,6 +12,7 @@ import { across } from "../cuts";
 import type { Act } from "../rig";
 import { STOPS } from "../script";
 import { impact, lensHold, pulse, shake, within } from "./kit";
+import { block, stock } from "./props";
 
 export function projectsAct(p: PlaceScene, man: Man): Act {
   const END = STOPS[2].end, shot = p.shot, HIT = 7.42;
@@ -41,7 +42,9 @@ export function projectsAct(p: PlaceScene, man: Man): Act {
   const sp = new Sparks(130, 2.2, [6, 5.4, 4.6], 31, { from: new THREE.Vector3(0.02, 2.05, -0.2), to: new THREE.Vector3(0.02, 0.92, 0.35), dur: 0.05 });
   p.scene.add(sp.mesh);
   const lamp = { from: new THREE.Vector3(5.4, 1.15, 2.2), at: new THREE.Vector3(0, 1.55, 1.3), fov: 40, k: 0 };
+  const toss = stock(p, block(p.place.env));
   return {
+    toss,
     home: [0.46, -0.1],
     leave: across(shot(END, newShot()), { tilt: 90, off: 0, over: 1.9, hold: 0.42, slide: 0, back: 1.6, open: [80, 80] }),
     pose: (u, o) => void k.at(u, o),

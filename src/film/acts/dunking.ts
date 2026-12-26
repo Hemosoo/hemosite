@@ -11,6 +11,7 @@ import { across } from "../cuts";
 import type { Act } from "../rig";
 import { STOPS } from "../script";
 import { impact, lensHold, pulse, shake, within } from "./kit";
+import { hollow, stock } from "./props";
 
 export const AIR = new THREE.Vector3(0.02, 3.5, 0.62);
 export function dunkingAct(p: PlaceScene, man: Man): Act {
@@ -58,7 +59,9 @@ export function dunkingAct(p: PlaceScene, man: Man): Act {
   });
   p.scene.add(ball);
   const lamp = { from: new THREE.Vector3(-0.9, 1.25, 8.2), at: new THREE.Vector3(0.05, 2.6, 0.9), fov: 42, k: 0 };
+  const toss = stock(p, hollow(m0.material as THREE.Material, p.place.env, g.boundingSphere!.radius));
   return {
+    toss,
     home: [0.44, -0.12],
     leave: across(shot(END, newShot()), { tilt: -25, off: 0, over: 1.8, hold: 0.32, slide: 0.03, back: 0.5, open: [84, 70] }),
     pose: (u, o) => void k.at(u > 6.9 ? slow(u) : u, o),

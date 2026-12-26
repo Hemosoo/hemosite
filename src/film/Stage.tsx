@@ -16,6 +16,7 @@ import { WorldCut } from "../blade/worldcut";
 import { newInk, type InkState } from "../blade/ink";
 import type { WorldStrike } from "./cuts";
 import { ACTS } from "./acts";
+import { impact, shake } from "./acts/kit";
 import { Opening, SPLIT } from "./opening";
 import { Rig } from "./rig";
 import { PLACES } from "./places";
@@ -61,6 +62,8 @@ function Director({ tier, onTier, onFirst }: { tier: Tier; onTier: (t: Tier) => 
     ink: newInk(),
     rig: null as Rig | null,
     was: -1,
+    /** Seconds of idle life. A slow machine sees it slower, never out of step with itself. */
+    clock: 0,
     open: null as Opening | null,
     last: new THREE.Vector3(),
   });
@@ -139,12 +142,12 @@ function Director({ tier, onTier, onFirst }: { tier: Tier; onTier: (t: Tier) => 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gl]);
 
-  useFrame((state, dtRaw) => {
+  useFrame((_, dtRaw) => {
     if (film.paused) return;
-    const s = S.current, dt = Math.min(0.05, dtRaw), time = state.clock.elapsedTime;
+    const s = S.current, dt = film.step || Math.min(0.06, dtRaw), time = (s.clock += dt);
+    film.frames++;
     const { k, u } = where(film.t);
     const p = s.got[k];
-    // the opening waits on its last black frame for the place behind it
     if (film.wait) film.wait.classList.toggle("is-on", !p && s.first);
     if (!p) return;
     if (!s.first) {
@@ -193,6 +196,11 @@ function Director({ tier, onTier, onFirst }: { tier: Tier; onTier: (t: Tier) => 
     } else if (s.rig && p.act) {
       s.rig.frame(c, p.act, p, film.t, STARTS[k]);
       p.act.ink?.(u, ink);
+      const d = time - s.rig.lands;
+      if (d > -0.1 && d < 0.6) {
+        shake(ink, d, s.rig.threw ? 0.008 : 0.004);
+        if (s.rig.threw) impact(ink, d, { len: 0.055, first: 0.03 });
+      }
     }
 
     // ── draw ──

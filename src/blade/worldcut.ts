@@ -138,11 +138,18 @@ void main(){
     const tint = heat.tint ?? [0.5, 0.78, 1.6];
     for (const [a, b] of this.twins) {
       const x = a as THREE.MeshStandardMaterial, y = b as THREE.MeshStandardMaterial;
-      if (x.isMeshStandardMaterial) (y.envMapIntensity = x.envMapIntensity), y.emissive.copy(x.emissive), y.color.copy(x.color);
+      if (x.isMeshStandardMaterial) {
+        y.envMapIntensity = x.envMapIntensity;
+        y.emissive.copy(x.emissive);
+        y.color.copy(x.color);
+      }
       y.opacity = x.opacity;
       y.visible = x.visible;
     }
-    for (const c of this.caps.children) c.matrix.copy((c.userData.of as THREE.Mesh).matrixWorld), (c.visible = seen(c.userData.of as THREE.Object3D));
+    for (const c of this.caps.children) {
+      c.matrix.copy((c.userData.of as THREE.Mesh).matrixWorld);
+      c.visible = seen(c.userData.of as THREE.Object3D);
+    }
     this.swap(true);
     const auto = gl.shadowMap.autoUpdate;
     gl.shadowMap.autoUpdate = false;

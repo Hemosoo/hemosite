@@ -11,7 +11,7 @@ import { clamp01, ease, span } from "../../stage/shot";
 import type { PlaceScene } from "../../stage/types";
 import type { Act } from "../rig";
 import { STOPS } from "../script";
-import { impact, onScreen, pulse, shake, within } from "./kit";
+import { impact, pulse, shake, within } from "./kit";
 
 export const PLANT = new THREE.Vector3(2.25, 0.6, -0.95);
 export function contactAct(p: PlaceScene, man: Man): Act {
@@ -48,8 +48,8 @@ export function contactAct(p: PlaceScene, man: Man): Act {
   slit.n.value[0].copy(N0);
   slit.c.value[0].copy(C0);
   const yours: { t: number; slot: number }[] = [];
-  let slot = 0, taken = false;
-  const tip = new THREE.Vector2(), at = new THREE.Vector3(PLANT.x, 0.75, PLANT.z), v = new THREE.Vector3();
+  let slot = 0, taken = false, since = 0, last = 0, press = 0;
+  const was = new THREE.Vector2(), v = new THREE.Vector3();
   const chips = new Chips({ n: 46, size: [0.003, 0.011], colours: ["#2b2119", "#4a3a2c"], long: 3, floor: 0.0, ambient: 0.35, each: (_i, r, q, w) => {
     const a = r() * 6.28;
     q.set(PLANT.x + Math.cos(a) * 0.03, 0.012, PLANT.z + Math.sin(a) * 0.03);
@@ -60,15 +60,23 @@ export function contactAct(p: PlaceScene, man: Man): Act {
     home: [0.5, -0.2],
     pose: (u, o) => void k.at(u, o),
     loose: (u) => ease(span(u, REST - 0.4, REST - 0.1)),
+    // it stands in the ground until you reach for it, and goes back there if you leave it alone
     kept(u, c) {
-      if (u < REST - 0.3) return !(taken = false);
-      onScreen(at, c.cam, tip);
-      const near = c.has && Math.hypot((c.px * 0.5 + 0.5 - tip.x) * c.cam.aspect, c.py * 0.5 + 0.5 - tip.y) < 0.12;
-      if (near) taken = true;
+      if (u < REST - 0.3) {
+        taken = false;
+        since = last = c.time;
+        press = c.clicks;
+        return true;
+      }
+      const moved = Math.hypot(c.px - was.x, c.py - was.y) > 0.004;
+      was.set(c.px, c.py);
+      if (moved || c.clicks !== press) last = c.time;
+      if (c.clicks !== press || (moved && c.has && c.time - since > 1.6)) taken = true;
+      else if (c.time - last > 11) taken = false;
+      press = c.clicks;
       return !taken;
     },
     open(dir, along) {
-      if (!taken) return;
       slot = (slot % 3) + 1;
       const n = v.crossVectors(dir, along).normalize();
       if (n.y < 0) n.negate();

@@ -12,6 +12,7 @@ import { across } from "../cuts";
 import type { Act } from "../rig";
 import { STOPS } from "../script";
 import { impact, lensCut, lensHold, onLens, onScreen, pulse, shake, sheath, within } from "./kit";
+import { leaf, stock } from "./props";
 import { leafGeometry, leafMaterial } from "./leaf";
 
 export const WIDE = 8.15;
@@ -46,7 +47,9 @@ export function pennAct(p: PlaceScene, man: Man): Act {
   whole.add(...halves);
   p.scene.add(whole);
   const slow = warp([[CUT, 0], [CUT + 0.35, 0.05], [CUT + 0.9, 0.2], [CUT + 1.9, 1.15], [CUT + 3, 2.4]]), P = newPose(), n = pl.normal, him = new THREE.Vector3(0, 1.15, 14.4);
+  const toss = stock(p, leaf());
   return {
+    toss,
     home: [0.5, -0.12],
     leave: across(shot(END, newShot()), { tilt: 20, off: 0.12, over: 1.9, hold: 0.45, slide: 0.9, back: 7, open: [88, 52] }),
     pose: (u, o) => void k.at(u, o),

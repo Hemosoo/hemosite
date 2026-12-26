@@ -150,7 +150,10 @@ void main(){ if (off()) discard; float s = stage(); vec3 n = normalize(vN) * (gl
       clock += c.dt;
       const over = c.has && !c.moving && c.ray.ray.intersectPlane(tab, hit) && Math.abs(hit.x) < 2.6 && Math.abs(hit.z + 0.2) < 1.25;
       held = damp(held, over ? 1 : 0, 4, c.dt);
-      if (c.u > rest + 0.7) (lo = hi = 3), (clock = RUN);
+      if (c.u > rest + 0.7) {
+        lo = hi = 3;
+        clock = RUN;
+      }
       let g = from + (-from * 2) * ease(span(clock, 0, RUN));
       if (over && hit) g += (THREE.MathUtils.clamp(hit.x, -2.1, 2.1) - g) * ease(held);
       U.uG.value = damp(U.uG.value, g, 7, c.dt);

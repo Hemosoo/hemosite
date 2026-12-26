@@ -202,8 +202,14 @@ export class Man {
         bx.copy(cf).multiplyScalar(1).addScaledVector(by, -cf.dot(by)).normalize();
         // palms to the thighs
         bz.crossVectors(bx, by);
-        if (bz.dot(side) < 0) bx.negate(), bz.negate();
-        if (k === "r") bx.negate(), bz.crossVectors(bx, by).negate();
+        if (bz.dot(side) < 0) {
+          bx.negate();
+          bz.negate();
+        }
+        if (k === "r") {
+          bx.negate();
+          bz.crossVectors(bx, by).negate();
+        }
         B[`h${k}`].matrix.makeBasis(k === "r" ? bx.negate() : bx, by, bz).setPosition(w);
       }
     }

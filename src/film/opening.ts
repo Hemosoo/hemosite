@@ -35,6 +35,10 @@ export class Opening {
     box(5, 0.5, [0.5, 4, 1.6], 9, "#fff2e2");
     box(0.35, 4.4, [-4, 0.6, 2.4], 7, "#cfe0ff");
     box(1.2, 0.25, [3.4, -1.4, -3], 3, "#8fb0ff");
+    // what the flat of the blade sees
+    box(4.2, 0.5, [2.4, -3.0, -0.5], 10, "#dfe9ff");
+    box(2.8, 1.3, [1.2, -3.7, -1.2], 4.5, "#e6eeff");
+    box(3.0, 0.16, [0.4, -3.4, 0.9], 6, "#ffe9cf");
     const pm = new THREE.PMREMGenerator(gl);
     this.rt = pm.fromScene(room, 0.02);
     this.env = this.rt.texture;
@@ -62,9 +66,9 @@ void main(){ float d = v.y; vec3 c = vec3(.0022, .0025, .0036) * (.7 + .6 * h(fl
     const S: Pose = newPose();
     const shot = setups(
       [-99, path([
-        { t: OPENING, pos: [-0.25, -0.31, 0.12], at: [0.028, 0, 0.002], mm: 44, ap: 0.5, focus: 0.36 },
-        { t: DRAW, pos: [-0.21, -0.33, 0.10], at: [0.022, 0, 0.002], mm: 44, ap: 0.5, focus: 0.36, rest: true },
-        { t: DRAW + 0.3, pos: [-0.23, -0.35, 0.10], at: [-0.06, 0, 0.01], mm: 40, ap: 0.4, focus: 0.36 },
+        { t: OPENING, pos: [-0.17, -0.235, 0.085], at: [0.012, 0, 0.004], mm: 46, ap: 0.5, focus: 0.29 },
+        { t: DRAW, pos: [-0.115, -0.235, 0.075], at: [0.022, 0, 0.004], mm: 46, ap: 0.5, focus: 0.28, rest: true },
+        { t: DRAW + 0.3, pos: [-0.14, -0.27, 0.08], at: [-0.05, 0, 0.01], mm: 38, ap: 0.4, focus: 0.29 },
       ])],
       [DRAW + 0.24, path([
         { t: DRAW + 0.24, pos: [0, -3, 1], at: [0, 0, 1], mm: 30 },
@@ -75,7 +79,7 @@ void main(){ float d = v.y; vec3 c = vec3(.0022, .0025, .0036) * (.7 + .6 * h(fl
       free([-99, CLICK], (_u, o) => void drawnFrom(S, 0, o)),
       free([CLICK, CLICK + 0.07], (u, o) => void drawnFrom(S, 0.022 * u, o)),
       free([DRAW, DRAW + 0.24], (u, o) => void drawnFrom(S, 0.022 + 1.1 * u * u * u, o)),
-      lensHold(shot, [DRAW + 0.25, -2.1], [0.62, 0.5, -1.0], [0.5, 0.85, -0.1], [-0.8, 0.5, 0]),
+      lensHold(shot, [DRAW + 0.25, -2.1], [0.34, 0.12, -1.25], [0.62, 0.78, 0.05], [-0.8, 0.5, 0]),
       lensCut(shot, { t: [-1.98, -1.28], c: [0.42, -0.46, -0.86], from: [0.7, 1, 0.1], through: [-0.8, 0.5, -0.1], r: 0.42, hit: 0.52, past: 1.1, lag: 0.8 }),
     ]);
     const act: Act = {
@@ -106,8 +110,8 @@ void main(){ float d = v.y; vec3 c = vec3(.0022, .0025, .0036) * (.7 + .6 * h(fl
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
     const up = ease(span(u, OPENING + 0.15, OPENING + 1.1));
-    this.lights[0].intensity = 2.6 * up;
-    this.lights[1].intensity = 1.8 * up;
+    this.lights[0].intensity = 4.2 * up;
+    this.lights[1].intensity = 3.2 * up;
     this.p.steel = 1.25 * up;
     const d = u - SPLIT, a = 0.44, g = 0.004 * clamp01(d / 0.05) + 3.4 * Math.pow(clamp01((d - 0.34) / (-SPLIT - 0.3)), 2.3), nx = -Math.sin(a), ny = Math.cos(a);
     this.halves.forEach((m, i) => {

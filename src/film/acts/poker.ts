@@ -9,6 +9,7 @@ import { across } from "../cuts";
 import type { Act } from "../rig";
 import { STOPS } from "../script";
 import { impact, lensHold, pulse, shake, within } from "./kit";
+import { chip, stock } from "./props";
 
 const HAND: [string, number, number, number, number, number, number][] = [
   // which, where it hangs, and how it is turned: tilt back, swing, roll
@@ -64,7 +65,9 @@ export function pokerAct(p: PlaceScene, man: Man): Act {
     return { root, halves, at, q, n: ln, i };
   });
   const from = new THREE.Vector3(), spin = new THREE.Quaternion(), ax = new THREE.Vector3(), lamp = { from: new THREE.Vector3(1.0, 0.95, 3.0), at: new THREE.Vector3(0.1, 1.5, 1.2), fov: 60, k: 0 };
+  const toss = stock(p, chip(p.place.env));
   return {
+    toss,
     home: [0.42, 0.16],
     leave: across(shot(END, newShot()), { tilt: 17.5, off: 0, over: 1.8, hold: 0.3, slide: 0.004, back: 0.12, open: [86, 74] }),
     pose: (u, o) => void k.at(u > HIT ? HIT + (u - HIT) * 0.8 : u, o),

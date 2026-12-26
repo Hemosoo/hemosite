@@ -11,6 +11,7 @@ import { Marks, Wave } from "../blade/bits";
 import { copyPose, newPose, swing, type Pose } from "../blade/kata";
 import { loadKatana, type Katana } from "../blade/katana";
 import { inkSkin, Man } from "../blade/man";
+import { Toss, type Tossed } from "../blade/toss";
 import { Aura, Trail } from "../blade/trail";
 import type { InkState } from "../blade/ink";
 import type { WorldStrike } from "./cuts";
@@ -55,11 +56,13 @@ export interface Act {
   hide?(u: number): boolean;
   /** What becomes of the place at the end: how it comes apart. */
   leave?: WorldStrike;
+  /** What this place throws into the visitor's stroke. */
+  toss?(u: number): Tossed;
   /** What the pointer's cuts land on. */
   solid?: THREE.Object3D[];
 }
 const A = newPose(), B = newPose(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), q1 = new THREE.Quaternion();
-const HOLD = 0.46;
+const HOLD = 0.46, HAND = 1.25, STROKE = 0.62, MEET = 0.45;
 
 export class Rig {
   K!: Katana;
@@ -69,6 +72,11 @@ export class Rig {
   aura = new Aura();
   wave = new Wave();
   marks = new Marks();
+  toss = new Toss();
+  /** Real time at which the visitor's last stroke lands. */
+  lands = -9;
+  threw = false;
+  private due: (() => void) | null = null;
   group = new THREE.Group();
   /** Drawn only by the mirror. */
   ghost = new THREE.Group();
@@ -84,6 +92,7 @@ export class Rig {
   private hist: { t: number; f: number; k: number; h: number; p: Pose }[] = [];
   private hold = 0;
   private strike = -9;
+  private wish = -9;
   private flip = 1;
   private hand = { p: new THREE.Vector3(), v: new THREE.Vector3(), roll: 0 };
   private clicks = -1;
@@ -92,7 +101,7 @@ export class Rig {
   static async load() {
     const r = new Rig();
     [r.K, r.man] = await Promise.all([loadKatana({ saya: "#07080c", cord: "#20335f", wrap: "#14151b" }), Man.load(r.ink.skin)]);
-    r.group.add(r.K.group, r.arc.mesh, r.wake.mesh, r.aura.mesh, r.wave.mesh, r.marks.group);
+    r.group.add(r.K.group, r.arc.mesh, r.wake.mesh, r.aura.mesh, r.wave.mesh, r.marks.group, r.toss.group);
     r.sheath = r.K.saya.clone();
     r.ghost.add(r.man.group, r.sheath);
     r.group.add(r.ghost);
@@ -122,13 +131,15 @@ export class Rig {
     this.ink.u.uRim.value.set(r[0], r[1], r[2]);
     if (r.length > 3) this.ink.u.uKey.value.set(r[3], r[4], r[5]).normalize();
     this.marks.clear();
+    this.toss.clear();
+    this.due = null;
     this.hist.length = 0;
     this.at = p;
   }
   /** Where the pointer would hold it: the tip is the pointer. */
   private byPointer(c: Ctx, act: Act, out: Pose) {
-    const { hand } = this, cam = c.cam, D = 1.25, h = Math.tan((cam.fov * Math.PI) / 360) * D, w = h * cam.aspect;
-    const has = c.has, home = typeof act.home === "function" ? act.home(c.u) : act.home, mx = has ? c.px : home[0] + Math.sin(c.time * 0.37) * 0.02, my = has ? c.py : home[1] + Math.sin(c.time * 0.53) * 0.03;
+    const { hand } = this, cam = c.cam, D = HAND, h = Math.tan((cam.fov * Math.PI) / 360) * D, w = h * cam.aspect;
+    const has = c.has || c.time - this.strike < 1.3, home = typeof act.home === "function" ? act.home(c.u) : act.home, mx = has ? c.px : home[0] + Math.sin(c.time * 0.37) * 0.02, my = has ? c.py : home[1] + Math.sin(c.time * 0.53) * 0.03;
     v1.set(mx * w, my * h, 0);
     // a sprung follow, so it leans into its turns
     const dt = Math.min(c.dt, 0.033);
@@ -143,15 +154,19 @@ export class Rig {
     out.p.set(hand.p.x - v1.x, hand.p.y - v1.y, -D);
     // a press: one cut through where it points
     const ts = c.time - this.strike;
-    if (ts < 0.62) {
-      const f = this.flip, sw = swing({ t: [0, 0.46], c: [hand.p.x + 0.2 * f, hand.p.y - 0.15, -D], from: [0.62 * f, 1, 0.12], through: [-0.9 * f, 0.42, -0.1], r: 0.05, past: 0.9, hit: 0.42, lag: 0.5 });
-      sw.at(Math.min(ts, 0.46), A);
-      const k = THREE.MathUtils.smoothstep(ts, 0.46, 0.62) + 1 - THREE.MathUtils.smoothstep(ts, 0, 0.05);
+    if (ts < STROKE + 0.16) {
+      this.stroke().at(Math.min(ts, STROKE), A);
+      const k = THREE.MathUtils.smoothstep(ts, STROKE, STROKE + 0.16) + 1 - THREE.MathUtils.smoothstep(ts, 0, 0.09);
       out.p.lerp(A.p, 1 - k);
       out.q.slerp(A.q, 1 - k);
     }
     out.p.applyMatrix4(cam.matrixWorld);
     out.q.premultiply(q1.setFromRotationMatrix(cam.matrixWorld));
+  }
+  /** The visitor's own cut, in the eye's space: left to right, then right to left. */
+  private stroke() {
+    const f = this.flip, { p } = this.hand;
+    return swing({ t: [0, STROKE], c: [p.x + 0.2 * f, p.y - 0.15, -HAND], from: [0.62 * f, 1, 0.12], through: [-0.9 * f, 0.42, -0.1], r: 0.05, past: 0.9, hit: MEET, lag: 0.5 });
   }
   frame(c: Ctx, act: Act, p: PlaceScene, filmT: number, start: number) {
     const u = c.u;
@@ -175,19 +190,39 @@ export class Rig {
     if (this.clicks < 0) this.clicks = c.clicks;
     if (c.clicks !== this.clicks) {
       this.clicks = c.clicks;
-      if (!c.moving && h > 0.5) {
+      this.wish = c.time;
+    }
+    // it may have to come to hand first
+    if (c.time - this.wish < 0.9) {
+      if (!c.moving && h > 0.5 && c.time - this.strike > 0.45) {
+        this.wish = -9;
         this.strike = c.time;
         this.flip = -this.flip;
-        const list = act.solid ?? p.place.baked, hit = c.ray.intersectObjects(list, false)[0];
-        v1.set(-0.93 * this.flip, -0.3, 0).applyQuaternion(q1.setFromRotationMatrix(c.cam.matrixWorld));
-        if (!hit) act.open?.(c.ray.ray.direction.clone(), v1.clone());
-        if (hit?.face) {
-          const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
-          if (n.dot(c.ray.ray.direction) > 0) n.negate();
-          this.marks.hit(hit.point, n, v1.clone(), THREE.MathUtils.clamp(hit.distance * 0.34, 0.12, 6));
+        this.threw = false;
+        this.lands = c.time + STROKE * MEET;
+        const list = act.solid ?? p.place.baked, hit = c.ray.intersectObjects(list, false)[0], cq = q1.setFromRotationMatrix(c.cam.matrixWorld);
+        const along = new THREE.Vector3(-0.93 * this.flip, -0.3, 0).applyQuaternion(cq), dir = c.ray.ray.direction.clone();
+        const what = act.toss?.(u);
+        if (what) {
+          const { p: h } = this.hand, tan = Math.tan((c.cam.fov * Math.PI) / 360) * HAND;
+          v1.set(c.px * tan * c.cam.aspect, c.py * tan, -HAND).lerp(h, 0.3).applyMatrix4(c.cam.matrixWorld);
+          this.threw = true;
+          this.toss.throw(what, c.cam, v1, this.stroke().n.clone().applyQuaternion(cq), STROKE * MEET);
         }
+        this.due = () => {
+          if (!hit) act.open?.(dir, along);
+          if (!hit?.face) return;
+          const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
+          if (n.dot(dir) > 0) n.negate();
+          this.marks.hit(hit.point, n, along, THREE.MathUtils.clamp(hit.distance * 0.34, 0.12, 6));
+        };
       }
     }
+    if (this.due && c.time >= this.lands) {
+      this.due();
+      this.due = null;
+    }
+    this.toss.update(c.dt);
     this.marks.update(c.dt);
     // ── the sword ──
     const g = this.K.group;

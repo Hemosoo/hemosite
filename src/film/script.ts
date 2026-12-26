@@ -70,5 +70,8 @@ export const film = {
   /** The words for each checkpoint, faded by the stage. */
   words: [] as (HTMLElement | null)[],
   marks: [] as (HTMLElement | null)[],
+  /** Frames drawn; and, for pictures of it, a fixed step in place of the real one. */
+  frames: 0,
+  step: 0,
   wait: null as HTMLElement | null,
 };

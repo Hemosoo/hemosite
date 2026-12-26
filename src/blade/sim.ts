@@ -32,7 +32,10 @@ export function hullOf(g: THREE.BufferGeometry, max = 26) {
     for (let k = 0; k < pos.count; k++) {
       v.fromBufferAttribute(pos, k).sub(c);
       const s = v.dot(d);
-      if (s > best) (best = s), far.copy(v);
+      if (s > best) {
+        best = s;
+        far.copy(v);
+      }
     }
     if (!out.some((o) => o.distanceToSquared(far) < 1e-8)) out.push(far);
   }

@@ -18,7 +18,7 @@ export interface Nav {
 }
 const smooth = (x: number) => x * x * (3 - 2 * x);
 const ease = (t: number) => t + (smooth(t) - t) * 0.35;
-const LEAD = 2.6;
+const LEAD = 2.6, SKIP = -1.85;
 
 export function createNav(h: { onArrive(c: Checkpoint, i: number): void; onLeave(from: number, to: number): void }): Nav {
   const fromHash = () => {
@@ -81,6 +81,7 @@ export function createNav(h: { onArrive(c: Checkpoint, i: number): void; onLeave
     }
   };
   function goTo(i: number, o: { fromHistory?: boolean; fast?: boolean } = {}) {
+    if (i === 0 && skip()) return;
     i = Math.max(0, Math.min(CPS.length - 1, i));
     if (!tw && i === at) return;
     const base = tw ? tw.target : at;
@@ -99,8 +100,23 @@ export function createNav(h: { onArrive(c: Checkpoint, i: number): void; onLeave
   function step(d: number) {
     goTo((tw ? tw.target : at) + d);
   }
+  const play = (from: number) => {
+    tw = { from, to: 0, t0: performance.now(), dur: -from, target: 0, hist: true, dip: 0, jumped: false };
+    film.moving = true;
+    last = 0;
+    raf ||= requestAnimationFrame(tick);
+  };
+  const open = () => {
+    if (film.t < 0 && !tw && !still) play(film.t);
+  };
+  // anything pressed during the opening brings the cut forward
+  const skip = () => {
+    if (!tw || film.t >= 0) return false;
+    if (film.t < SKIP) play(SKIP);
+    return true;
+  };
   const intent = (d: number) => {
-    if (film.locked || film.paused) return;
+    if (film.locked || film.paused || skip()) return;
     if (!tw) return step(d);
     if (performance.now() - tw.t0 < 900 || (tw.dip && !tw.jumped)) return;
     goTo(tw.target, { fast: true });
@@ -154,7 +170,7 @@ export function createNav(h: { onArrive(c: Checkpoint, i: number): void; onLeave
   };
   const down = (e: PointerEvent) => {
     point(e);
-    if (!(e.target as Element | null)?.closest?.("a, button, input, .f-poker, .qv") && !film.locked) film.mouse.down++;
+    if (!(e.target as Element | null)?.closest?.("a, button, input, .f-poker, .qv") && !film.locked && !skip()) film.mouse.down++;
   };
   addEventListener("wheel", wheel, { passive: true });
   addEventListener("touchstart", ts, { passive: true });
@@ -163,13 +179,6 @@ export function createNav(h: { onArrive(c: Checkpoint, i: number): void; onLeave
   addEventListener("popstate", pop);
   addEventListener("pointermove", point, { passive: true });
   addEventListener("pointerdown", down, { passive: true });
-  const open = () => {
-    if (film.t >= 0 || tw || still) return;
-    tw = { from: film.t, to: 0, t0: performance.now(), dur: -film.t, target: 0, hist: true, dip: 0, jumped: false };
-    film.moving = true;
-    last = 0;
-    raf ||= requestAnimationFrame(tick);
-  };
   return {
     open,
     goTo,
