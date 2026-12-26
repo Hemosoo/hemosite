@@ -59,7 +59,7 @@ function Director({ tier, onTier, onFirst, onLoad }: { tier: Tier; onTier: (t: T
     model: Model; scene: THREE.Scene; life: Life[]; him: Hero; sun: THREE.DirectionalLight; shadows: THREE.DirectionalLight["shadow"][]; spot: THREE.SpotLight; dome: THREE.Mesh;
   }>(null);
   const R = useRef({
-    eye: newEye(), hour: newHour(), cams: [0, 1, 2].map(() => new THREE.PerspectiveCamera()), ray: new THREE.Raycaster(), rayIn: new THREE.Raycaster(), lid: Object.assign(new THREE.PerspectiveCamera(), { matrixAutoUpdate: false, matrixWorldAutoUpdate: false }), mx: 0, my: 0, seated: 0, lastT: -9, dirty: 9, beat: 0, gov: governor(), first: false, focus: 5,
+    eye: newEye(), hour: newHour(), cams: [0, 1, 2].map(() => new THREE.PerspectiveCamera()), ray: new THREE.Raycaster(), rayIn: new THREE.Raycaster(), lid: Object.assign(new THREE.PerspectiveCamera(), { matrixAutoUpdate: false, matrixWorldAutoUpdate: false }), pan: 0, mx: 0, my: 0, seated: 0, lastT: -9, dirty: 9, beat: 0, gov: governor(), first: false, focus: 5,
     look: look({ bloom: 0.05, vignette: 0.2 }), v: new THREE.Vector3(),
   });
 
@@ -153,7 +153,13 @@ function Director({ tier, onTier, onFirst, onLoad }: { tier: Tier; onTier: (t: T
     cam.translateY(r.my * sway * 0.45 + Math.sin(time * 0.41 + 2) * 0.0011 * far);
     cam.lookAt(e.at);
     if (e.roll) cam.rotateZ(e.roll);
-    if (narrow > 0) cam.setViewOffset(size.width, size.height, 0, size.height * 0.15 * narrow, size.width, size.height);
+    // a tall window is a narrow slice of the picture: slide it along so he stays inside
+    if (narrow > 0) {
+      cam.updateMatrixWorld();
+      const p = w.him.where(r.v).applyMatrix4(cam.matrixWorldInverse), x = p.z < -0.5 ? p.x / -p.z / (Math.tan((cam.fov * Math.PI) / 360) * a) : 0, over = Math.max(0, Math.min(0.9, Math.abs(x) - 0.52)) * Math.sign(x);
+      r.pan = damp(r.pan, over * 0.5, film.moving ? 2 : 4, dt);
+      cam.setViewOffset(size.width, size.height, r.pan * size.width * narrow, size.height * 0.15 * narrow, size.width, size.height);
+    }
     else cam.clearViewOffset();
     const lens = (c: THREE.PerspectiveCamera, k: number) => {
       if (c !== cam) {

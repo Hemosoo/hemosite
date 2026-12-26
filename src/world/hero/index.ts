@@ -6,7 +6,7 @@ import { Body, drawnFrom, palm } from "../../blade/man";
 import { Aura, Trail } from "../../blade/trail";
 import type { Beat, Kit, Life } from "../life";
 import { sky } from "../model";
-import { K, outOf, SWITCH } from "../route";
+import { into, K, outOf, SWITCH } from "../route";
 import { film, LENGTH } from "../script";
 import { block, gate, type Barrier } from "./barriers";
 import { deck, lines, misfit, plunge, sheet, shutter, tether } from "./strikes";
@@ -21,6 +21,8 @@ export type Pass = "out" | "here" | "in" | "low" | "lid" | "loose";
 export interface Hero extends Life {
   /** Which picture is about to be drawn. */
   pass(w: Pass): void;
+  /** Where he is, so the picture can keep hold of him. */
+  where(o: THREE.Vector3): THREE.Vector3;
   finale: Finale;
   parry: Parry;
   print: PrintState;
@@ -138,6 +140,7 @@ export async function hero(k: Kit): Promise<Hero> {
   };
   return {
     root, on: [-9, 99], print, finale: fin, parry,
+    where: (o) => (now > 75.78 ? into(o.copy(MAKER)).setY(28) : o.setFromMatrixPosition(man.bones.pelvis.matrix).multiplyScalar(size).add(home)),
     pass(w) {
       const here = w === "here" || w === "lid", giant = w === "out" && now > 75.78;
       root.visible = w !== "in" || !film.seated;
