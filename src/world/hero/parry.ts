@@ -32,7 +32,7 @@ function props(k: Kit): { to: number; o: Tossed }[] {
   };
   const house = new THREE.Shape();
   house.moveTo(-0.17, -0.17).lineTo(0.17, -0.17).lineTo(0.17, 0.08).lineTo(0, 0.24).lineTo(-0.17, 0.08).closePath();
-  const parcel = M("works", [1, 1, 1], 0.9), roll = M("works", [1, 1, 1], 0.88), ball = M("gym", [1, 1, 1], 0.7), chip = M("den", [1, 1, 1], 0.45);
+  const parcel = M("works", [1, 1, 1], 0.9), roll = M("works", [1, 1, 1], 0.88), ball = M("gym", [1, 1, 1], 0.7), chip = M("den", [1.9, 1.9, 1.9], 0.45);
   parcel.map = canvas(256, 256, (x) => {
     x.fillStyle = "#b08a5a";
     x.fillRect(0, 0, 256, 256);
@@ -54,7 +54,7 @@ function props(k: Kit): { to: number; o: Tossed }[] {
     x.fillStyle = "#e8dcc0";
     for (let i = 0; i < 8; i++) x.fillRect(i * 64, 0, 28, 64);
   });
-  const line = M("theatre", [0.012, 0.012, 0.014], 0.3);
+  const line = M("theatre", [0.05, 0.05, 0.06], 0.25);
   return [
     // the title: an offcut of the block he came out of
     { to: 2.5, o: { g: solid(new THREE.BoxGeometry(0.34, 0.42, 0.3)), mats: [stuff(k, "campus", "bass"), stuff(k, "campus", "bass", { color: [1.15, 0.92, 0.62] })] } },

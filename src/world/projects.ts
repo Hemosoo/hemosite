@@ -20,8 +20,8 @@ export const F_PROJECTS: readonly Project[] = [
     notes: [
       // src/world/Stage.tsx (pass), route.ts (into, outOf)
       { key: "Scale", text: "It's one model, drawn at three sizes in the same frame. The sky outside is this room, and this bench stands in the model." },
-      // src/world/route.ts, nav.ts
-      { key: "Route", text: "A single camera path runs from the first shot to the last, with no cuts. Scrolling moves you along it, forwards or back." },
+      // src/blade/slice.ts, src/world/hero/parry.ts, finale.ts
+      { key: "Sword", text: "Every cut divides the real mesh along the plane of the stroke and fills in the faces. Drag, and the plane is yours." },
       // art/world.py, src/world/model.ts
       { key: "Light", text: "Daylight and lamplight are path traced separately in Blender, then mixed as the day goes on. The sun is live." },
     ],
