@@ -53,18 +53,19 @@ export interface Act {
 /** The quick draw: out, across, back to the mouth of the scabbard, in, and home with a click. */
 export const IAI = { out: 0.11, back: 1.12, slide: 1.62, click: 1.84 };
 /** The parts in the order they go on, how far off each waits (along the sword, and out from it), and how it turns on. */
-export const PARTS: { names: string[]; x: number; y?: number; z?: number; turn: number }[] = [
+/** (`big` and `face`: the small ones are hung a little larger and turned to be looked at.) */
+export const PARTS: { names: string[]; x: number; y?: number; z?: number; turn: number; big?: number; face?: number }[] = [
   { names: ["blade", "tang"], x: 0.2, turn: 0 },
-  { names: ["habaki"], x: -0.05, turn: 0 },
-  { names: ["seppa_a"], x: -0.1, turn: 0.6 },
-  { names: ["tsuba"], x: -0.165, turn: -1.4 },
-  { names: ["seppa_b"], x: -0.225, turn: 0.6 },
-  { names: ["fuchi"], x: -0.27, turn: -0.5 },
-  { names: ["same"], x: -0.315, turn: 0 },
-  { names: ["menuki", "menuki_b"], x: -0.33, y: 0.085, turn: 0 },
-  { names: ["ito"], x: -0.6, turn: -0.9 },
-  { names: ["mekugi"], x: -0.31, y: -0.075, z: 0.03, turn: 0 },
-  { names: ["kashira"], x: -0.66, turn: 2.4 },
+  { names: ["habaki"], x: -0.055, turn: 0, big: 0.7, face: -0.5 },
+  { names: ["seppa_a"], x: -0.115, turn: 0.6, big: 0.6, face: 0.9 },
+  { names: ["tsuba"], x: -0.2, turn: -1.4, big: 0.9, face: 0.95 },
+  { names: ["seppa_b"], x: -0.285, turn: 0.6, big: 0.6, face: 0.9 },
+  { names: ["fuchi"], x: -0.33, turn: -0.5, big: 0.6, face: 0.6 },
+  { names: ["same"], x: -0.37, turn: 0 },
+  { names: ["menuki", "menuki_b"], x: -0.36, y: 0.1, turn: 0, big: 1 },
+  { names: ["ito"], x: -0.65, turn: -0.9 },
+  { names: ["mekugi"], x: -0.36, y: -0.09, z: 0.03, turn: 0, big: 0.9 },
+  { names: ["kashira"], x: -0.7, turn: 2.4, big: 0.8, face: 0.75 },
 ];
 const A = newPose(), B = newPose(), S0 = newPose(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), q1 = new THREE.Quaternion();
 const HOLD = 0.46, HAND = 1.25, STROKE = 0.58, MEET = 0.46, TILT = 0.5;
@@ -253,13 +254,18 @@ export class Rig {
       let near = 0;
       if (k > 0.6 && c.has) {
         v1.set((d.names[0] === "blade" ? 0.45 : d.x < -0.3 ? d.x - 0.13 : d.x), d.y ?? 0, d.z ?? 0).applyMatrix4(K.sword.matrixWorld);
-        near = Math.max(0, 1 - Math.sqrt(c.ray.ray.distanceSqToPoint(v1)) / (0.16 * cur.s)) * k;
+        near = Math.max(0, 1 - Math.sqrt(c.ray.ray.distanceSqToPoint(v1)) / (0.14 * cur.s)) * k;
       }
       const e = this.nudge[i].to(near, 40, 7, c.dt), idle = Math.sin(c.time * 0.5 + i * 1.9) * 0.0035 * k;
       d.names.forEach((n, j) => {
         const m = K.parts[n], z = (d.z ?? 0) + (d.names.length > 1 && d.y ? (j ? 0.05 : -0.05) : 0);
         m.position.set(d.x * k + (i ? -0.012 : 0.02) * e, (d.y ?? 0) * k + idle + 0.022 * e, z * k);
-        m.rotation.x = d.turn * k * Math.PI + (i ? 1 : 0.25) * e * 1.3 + Math.sin(c.time * 0.31 + i) * 0.1 * k;
+        // the near one of a pair faces away when it's on
+        m.rotation.set((d.turn + (d.names.length > 1 && !j && i ? 1 : 0)) * k * Math.PI + (i ? 1 : 0.25) * e * 1.3 + Math.sin(c.time * 0.31 + i) * 0.1 * k, (d.face ?? 0) * k, 0, "YXZ");
+        const big = 1 + (d.big ?? 0) * k, mid = this.middle(m);
+        m.scale.setScalar(big);
+        // about its own middle, not the guard's
+        if (d.big) m.position.add(mid).sub(v2.copy(mid).multiplyScalar(big).applyEuler(m.rotation));
       });
       v1.set((d.names[0] === "blade" ? 0.37 : d.names[0] === "same" || d.names[0] === "ito" ? -0.13 : d.names[0] === "kashira" ? -0.26 : 0) + d.x * k, (d.y ?? 0) * k + 0.02 + idle, 0).applyMatrix4(K.sword.matrixWorld);
       this.wires.setMatrixAt(i, M.compose(v1, I, S.set(1, Math.max(0.001, (12 - v1.y) * hang), 1)));
@@ -309,6 +315,22 @@ export class Rig {
     K.sword.visible = !none;
     if (none) for (const o of [this.arc, this.wake, this.aura]) o.mesh.visible = false;
     act.update?.(u, c, this);
+  }
+  private mids = new Map<THREE.Object3D, THREE.Vector3>();
+  private middle(m: THREE.Object3D) {
+    let c = this.mids.get(m);
+    if (!c) {
+      const b = new THREE.Box3();
+      m.traverse((o) => {
+        const g = (o as THREE.Mesh).geometry;
+        if (!g) return;
+        g.computeBoundingBox();
+        o.updateMatrix();
+        b.union(o === m ? g.boundingBox! : g.boundingBox!.clone().applyMatrix4(o.matrix));
+      });
+      this.mids.set(m, (c = b.getCenter(new THREE.Vector3())));
+    }
+    return c;
   }
   leave() {
     this.at = null;

@@ -27,7 +27,7 @@ import { motor, Spring, STAND, sun } from "./parts";
 const Y = (x: number, y: number, z: number): V3 => [x, z, -y];
 /** When the gate is struck, and along what line. */
 const HIT = 4.25, A = at([-4.7, -0.7, 1.75]), B = at([4.7, -0.7, 4.0]);
-const BIG = 4.3;
+const BIG = innerWidth / innerHeight < 0.9 ? 2.5 : 4.3;
 
 export const load: LoadPlace = async (gl) => {
   const place = await loadPlace({ name: "gate", paint: ["floor"], scored: { clay: [0.11, 0.036], slate: [0.13, 0.075] }, macro: { plas: 0.1, floor: 0.2, lime: 0.25, clay: 0.28, slate: 0.3 }, keys: [[0, -1, 8, 1], [0, 4, 8, 0.6], [-5, -6, 8, 0.6]] }, gl);
@@ -35,16 +35,16 @@ export const load: LoadPlace = async (gl) => {
   scene.background = new THREE.Color(0.74, 0.86, 1.05).multiplyScalar(2.2);
   scene.add(place.group);
   sun(scene, place, 12, "#ffeacd", [0, 0, 2.6], [8.6, 7.6], 3072);
-  const L = look({ exposure: 0.86, contrast: 1.06, saturation: 1.02, shadows: [0.004, 0.003, 0.002], highlights: [0, 0, 0], bloom: 0.025, vignette: 0.1, ao: 0.9, aoR: 0.5 });
+  const L = look({ exposure: 0.92, contrast: 1.24, saturation: 1.02, shadows: [0.004, 0.003, 0.002], highlights: [0, 0, 0], bloom: 0.025, vignette: 0.1, ao: 0.9, aoR: 0.5 });
 
   // the name on the floor you walk in over, drawn long so it stands up from the door
   const t = await letter([{ text: "Hemosoo Woo", x: 0.12, y: 0.36, size: 1.5, weight: 660, track: -0.04 }], 9.2, 1.7, 400);
   onFloor(place.u, t, -3.2, -5.7, 6.9, 3.5);
   // and on the sheet you see it through
-  const tall = innerWidth / innerHeight < 0.9, k = tall ? 0.34 : 0.56;
-  const sheet = await letter(tall ? [{ text: "Hemosoo", x: 2.5, y: 2.36, size: k, weight: 620, align: "center", track: -0.05 }, { text: "Woo", x: 2.5, y: 2.06, size: k, weight: 620, align: "center", track: -0.05 }] : [{ text: "Hemosoo Woo", x: 2.5, y: 2.14, size: k, weight: 620, align: "center", track: -0.05 }], 5, 4.6, 700);
+  const tall = innerWidth / innerHeight < 0.9, k = tall ? 0.34 : 0.56, HS = tall ? 8.4 : 4.6;
+  const sheet = await letter(tall ? [{ text: "Hemosoo", x: 2.5, y: HS / 2 + 0.06, size: k, weight: 620, align: "center", track: -0.05 }, { text: "Woo", x: 2.5, y: HS / 2 - 0.24, size: k, weight: 620, align: "center", track: -0.05 }] : [{ text: "Hemosoo Woo", x: 2.5, y: 2.14, size: k, weight: 620, align: "center", track: -0.05 }], 5, HS, tall ? 460 : 700);
   const EYE: V3 = [0.4, -10.7, 2.55], SHEET: V3 = [0.385, -8.8, 2.585];
-  const name = page(scene, SHEET, L.exposure, "name", { w: 5, h: 4.6, text: sheet, quick: [0, 0.78, 0.96], wet: [0.42, 0.08, 0.08] }), T0 = -3.42;
+  const name = page(scene, SHEET, L.exposure, "name", { w: 5, h: HS, text: sheet, quick: [0, 0.78, 0.96], wet: [0.42, 0.08, 0.08] }), T0 = -3.42;
 
   type Row = number[];
   const rows = place.info.pieces as Row[];
