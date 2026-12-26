@@ -54,6 +54,8 @@ const B0: V3 = [-53.2, -26.35, 0.04], T0: V3 = [-53.3, -27.1, 0.04], FRONT = fac
 export const ROOF: V3 = [6.9, -11.3, 46], LOOK = face(1, 0.6);
 /** On the bench he leaves the ground at one size and lands at another; see `stature`. */
 export const LEAP: [number, number] = [39.25, 41.35];
+/** The top of it, and which way he's facing then: out over the roofs. */
+const TOP = 40.3, OVER = face(-1, -0.22);
 export const KEYS: BodyKey[] = [
   // out of the block
   k(-99, [...B0], FRONT, { hands: "none", low: 1, step: 0.35, bend: 0.75, nod: 0.5 }),
@@ -87,8 +89,8 @@ export const KEYS: BodyKey[] = [
   k(11.54, [-24.0, -1.35, -5.4], N, { hands: "both", low: 0.7, step: -0.9, turn: 0.35, bend: 0.1 }),
   k(11.66, [-24.0, -1.2, -5.4], N, { hands: "both", low: 0.65, step: -1, turn: -0.35, bend: 0.12 }),
   k(11.86, [-24.0, -1.1, -5.4], N, { hands: "right", low: 0.55, step: -0.9, turn: -0.5, bend: 0.1, walk: true }),
-  k(12.8, [-24.0, 9.9, -5.4], N, { hands: "none", low: 0.85, step: 0.3, bend: 0.4 }),
-  k(13.75, [-24.6, 12.6, 0.6], face(-1, 0.4), { hands: "none", low: 0.8, step: 0.6, bend: 0.4 }),
+  k(12.5, [-24.0, 9.9, -5.4], N, { hands: "none", low: 0.85, step: 0.3, bend: 0.4 }),
+  k(13.25, [-24.6, 12.6, 0.6], face(-1, 0.4), { hands: "none", low: 0.8, step: 0.6, bend: 0.4 }),
   // 2026: what doesn't fit
   k(14.35, [-24.8, 12.7, 0.6], W, { hands: "both", low: 0.25, step: 0.55, bend: 0, turn: 0 }),
   k(14.85, [-24.8, 12.7, 0.6], W, { hands: "both", low: 0.15, step: 0.5, bend: -0.08, turn: -0.1, nod: 0.05 }),
@@ -135,9 +137,11 @@ export const KEYS: BodyKey[] = [
   k(LEAP[0] - 0.02, [5.5, 17.5, 1.0], face(-0.7, 1), { hands: "left", low: 0.95, step: 0.4, bend: 0.5, nod: -0.2 }),
   // in the air he's his own middle; `stature` carries him
   k(LEAP[0], [0, 0, 0], face(-0.7, 1), { hands: "left", low: 0.95, step: 0.4, bend: 0.5, nod: -0.2 }),
-  k(39.7, [0, 0, 0], face(-0.7, 1), { hands: "both", low: 0.1, step: 0.7, bend: -0.25, nod: 0.1, air: 0.02 }),
-  k(40.2, [0, 0, 0], face(-0.7, 1), { hands: "both", low: 0.35, step: 0.8, bend: -0.3, nod: 0.2, air: 0.02 }),
-  k(40.5, [0, 0, 0], face(-0.7, 1), { hands: "both", low: 0.6, step: 0.8, bend: 0.5, nod: 0.1, air: 0.02 }),
+  k(39.62, [0, 0, 0], face(-1, 0.4), { hands: "draw", low: 0.25, step: 0.75, bend: -0.1, turn: 0.3 }),
+  k(40.0, [0, 0, 0], OVER, { hands: "both", low: 0.75, step: 1, bend: -0.34, nod: 0.25 }),
+  k(40.24, [0, 0, 0], OVER, { hands: "both", low: 0.85, step: 1.05, bend: -0.42, nod: 0.3 }),
+  k(40.42, [0, 0, 0], OVER, { hands: "both", low: 0.7, step: 0.95, bend: 0.5, nod: 0.2 }),
+  k(40.8, [0, 0, 0], OVER, { hands: "both", low: 0.8, step: 0.95, bend: 0.6, nod: 0.1 }),
   k(LEAP[1] - 0.01, [0, 0, 0], face(0, -1), { hands: "right", low: 1, step: 0.9, bend: 0.5, nod: -0.2 }),
   k(LEAP[1], [31, 42, 0], face(0, -1), { hands: "right", low: 1, step: 0.9, bend: 0.5, nod: -0.2 }),
   k(41.7, [31, 42, 0], face(0, -1), { hands: "none", low: 0.6, step: 0.6, bend: 0.3, walk: true }),
@@ -242,6 +246,7 @@ export const CUT = {
   web3: from([-25.0, 11.88, 11.2], N, { t: [23.98, 24.28], c: [0, 1.15, 0.05], from: [-0.55, -0.72, 0.2], through: [0.05, 0.2, 1], r: 0.48, hit: 0.32, past: 0.7, lag: 0.6 }),
   curtain: from([30.78, 8.35, 1.12], S0, { t: [48.06, 48.62], c: [-0.05, 1.25, 0.05], from: [0.9, -0.2, -0.35], through: [0.02, 0.28, 1], r: 0.54, hit: 0.24, past: 0.95, lag: 0.7 }),
   deck: from([28.93, -21.72, -5.58], face(1, 0.45), { t: [60.9, 61.32], c: [-0.05, 1.22, 0.05], from: [0.9, 0.1, -0.35], through: [0.02, 0.06, 1], r: 0.5, hit: 0.24, past: 0.7, lag: 0.7 }),
+  dive: from([0, 0, 0], OVER, { t: [40.18, 40.78], c: [0, 1.22, 0.04], from: [0.06, 0.86, -0.5], through: [-0.02, -0.18, 1], r: 0.5, hit: 0.3, past: 0.5, lag: 0.75 }),
   town: from(ROOF, LOOK, { t: [77.56, 78.16], c: [-0.04, 1.02, 0.05], from: [0.94, 0.1, -0.3], through: [0.02, -0.04, 1], r: 0.54, hit: 0.235, past: 0.85, lag: 0.7 }),
   rope: from([10.45, -13.95, -5.55], face(0.35, -1), { t: [68.22, 68.56], c: [-0.05, 1.2, 0.04], from: [0.9, -0.3, -0.2], through: [0.02, 0.2, 1], r: 0.42, hit: 0.3, past: 0.6, lag: 0.6 }),
 };
@@ -277,6 +282,7 @@ export const moves = (b: Body): Move[] => [
   { on: [13.95, 17.2], items: [sheath(b, [13.95, 14.2], 0, 1.02, quick), CUT.card, sheath(b, [16.55, 16.95], 1.02, 0.1), sheath(b, [17.05, 17.2], 0.1, 0)] },
   { on: [19.2, 21.75], items: [sheath(b, [19.2, 19.34], 0, 0.05, settle), sheath(b, [19.56, 19.66], 0.05, 1.02, quick), CUT.line, sheath(b, [21.2, 21.55], 1.02, 0.1), sheath(b, [21.62, 21.75], 0.1, 0)] },
   { on: [23.2, 26.0], items: [sheath(b, [23.2, 23.42], 0, 1.02, quick), CUT.web1, CUT.web2, CUT.web3, sheath(b, [25.5, 25.85], 1.02, 0.1), sheath(b, [25.9, 26.0], 0.1, 0)] },
+  { on: [39.4, 41.32], items: [sheath(b, [39.4, 39.7], 0, 1.02, quick), CUT.dive, sheath(b, [40.98, 41.32], 1.02, 0)] },
   { on: [47.6, 50.6], items: [sheath(b, [47.6, 47.75], 0, 0.05, settle), sheath(b, [47.95, 48.06], 0.05, 1.02, quick), CUT.curtain, sheath(b, [49.7, 50.2], 1.02, 0.1), sheath(b, [50.45, 50.6], 0.1, 0)] },
   { on: [60.5, 62.0], items: [sheath(b, [60.5, 60.65], 0, 0.05, settle), sheath(b, [60.8, 60.9], 0.05, 1.02, quick), CUT.deck, sheath(b, [61.45, 61.75], 1.02, 0.1), sheath(b, [61.88, 62.0], 0.1, 0)] },
   { on: [67.95, 69.6], items: [sheath(b, [67.95, 68.2], 0, 1.02, quick), CUT.rope, sheath(b, [68.9, 69.3], 1.02, 0.1), sheath(b, [69.5, 69.6], 0.1, 0)] },
@@ -292,11 +298,11 @@ export type { Pose };
 export const RIDE = -5.55;
 /** Off the edge of the bench and down into the street: where he is in the model's metres, and how many times too big. */
 export function stature(t: number, p: THREE.Vector3) {
-  const u = Math.max(0, Math.min(1, (t - LEAP[0]) / (LEAP[1] - LEAP[0]))), a = [(5.5 - 3) * 24 - 3, (17.5 - 17) * 24, (1.0 - 1.336) * 24], b = [31, 42, 0];
-  // up first, then down like a dropped plumb
-  const e = u * u * (3 - 2 * u), arc = 26 * Math.sin(Math.PI * Math.min(1, u / 0.8)) * (1 - u * 0.4), z = a[2] + (b[2] - a[2]) * Math.min(1, u * 1.4) + arc * Math.max(0, 1 - Math.max(0, u - 0.8) * 5);
-  p.set(a[0] + (b[0] - a[0]) * e, Math.max(z, a[2]), -(a[1] + (b[1] - a[1]) * e));
-  return Math.exp(Math.log(24) * (1 - Math.max(0, Math.min(1, (u - 0.12) / 0.86)) ** 0.8));
+  const S = THREE.MathUtils.smoothstep, a = [(5.5 - 3) * 24 - 3, (17.5 - 17) * 24, (1.0 - 1.336) * 24], q = [61, 45, 7], b = [31, 42, 0];
+  // up and over the corner of the town, as big as he ever was; and once the edge has gone through he drops, and is the right size when he lands
+  const u = Math.min(1, (t - LEAP[0]) / (TOP - LEAP[0])), w = Math.max(0, (t - TOP) / (LEAP[1] - TOP)), e = u * (2 - u), f = w ** 1.6;
+  p.set(a[0] + (q[0] - a[0]) * e + (b[0] - q[0]) * f, a[2] + (q[2] - a[2]) * Math.sin((u * Math.PI) / 2) + (b[2] - q[2]) * f, -(a[1] + (q[1] - a[1]) * e + (b[1] - q[1]) * f));
+  return Math.exp(Math.log(24) * (1 - S(w, 0.06, 0.97) ** 0.75));
 }
 
 // ── how he's lit ─────────────────────────────────────────────────────────
@@ -327,6 +333,7 @@ export const LAMPS: Lamp[] = [
   l(28.5, "works", 1.0, [-10, 9, 14], [0.9, 0.75, 0.55], [2, 20, 9], [1.2, 0.95, 0.7]),
   l(30.5, "studio", 1.2, [8, 9, 5.6], [0.8, 0.62, 0.42], [-1, 21, 4], [1.2, 0.9, 0.6]),
   l(39, "studio", 1.2, [9, 14, 5], [0.8, 0.6, 0.4], [0, 22, 4], [1.2, 0.9, 0.65]),
+  l(40.3, "studio", 1.2, [96, 110, 30], [0.34, 0.3, 0.3], [-20, 120, 70], [2.6, 1.9, 1.2]),
   l(41.2, "city", 1.6, [36, 36, 6], [1.2, 0.85, 0.5], [31, 30, 6], [1.8, 1.1, 0.5]),
   l(44, "theatre", 1.0, [27, 27, 6], [0.9, 0.6, 0.36], [31, 8, 5], [1.2, 0.8, 0.5]),
   l(47, "theatre", 1.0, [26.5, 27, 9.1], [0.5, 0.36, 0.22], [35, 4, 6.4], [1.5, 0.9, 0.5], 0),

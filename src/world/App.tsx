@@ -15,6 +15,7 @@ const Stage = lazy(() => import("./Stage"));
 const PokerTable = lazy(() => import("../components/PokerTable"));
 const QuickView = lazy(() => import("./QuickView"));
 
+const LAST = CHECKPOINTS.length - 1;
 const webglOK = () => {
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
   try {
@@ -188,8 +189,8 @@ export default function App() {
           </nav>
         </header>
         <Section at={k} go={(i) => nav.current?.goTo(nav.current.stopIndex(i))} />
-        <p className={`c-hint${at === 0 && up ? " is-on" : ""}`} aria-hidden>
-          Scroll to walk, drag to cut
+        <p className={`c-hint${(at === 0 || at === LAST) && up ? " is-on" : ""}`} aria-hidden>
+          {at === LAST ? "Drag across the town to cut it again" : "Scroll to walk, drag to cut"}
         </p>
         <p className="c-tip" aria-hidden ref={(el) => void (film.tip = el)} />
       </div>

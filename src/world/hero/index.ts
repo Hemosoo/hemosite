@@ -9,7 +9,7 @@ import { sky } from "../model";
 import { K, outOf, SWITCH } from "../route";
 import { film, LENGTH } from "../script";
 import { block, gate, type Barrier } from "./barriers";
-import { deck, lines, misfit, sheet, shutter, tether } from "./strikes";
+import { deck, lines, misfit, plunge, sheet, shutter, tether } from "./strikes";
 import { cast } from "./cast";
 import { Finale, MAKER } from "./finale";
 import { Parry } from "./parry";
@@ -27,7 +27,7 @@ export interface Hero extends Life {
 }
 const clamp = THREE.MathUtils.clamp;
 export async function hero(k: Kit): Promise<Hero> {
-  const barriers: Barrier[] = [...(await Promise.all([block(k), deck(k)])), gate(k), shutter(k), misfit(k), lines(k), sheet(k), tether(k)];
+  const barriers: Barrier[] = [...(await Promise.all([block(k), deck(k)])), gate(k), shutter(k), misfit(k), lines(k), sheet(k), plunge(), tether(k)];
   const C = await cast(k.model), { man, sword, dress, lit: L } = C, root = new THREE.Group(), fx = new THREE.Group();
   const fin = new Finale(k), parry = new Parry(k), a0 = new THREE.Raycaster(), a1 = new THREE.Raycaster();
   root.add(C.root, fx, fin.root, parry.root);
@@ -235,7 +235,8 @@ export async function hero(k: Kit): Promise<Hero> {
       const inside = t > 56.6 && t < 58.4 ? 0.2 : t > 9.4 && t < 13.2 ? 0.25 : t > 13.4 && t < 39 ? 0.45 : t > 44 && t < 67.8 ? 0.3 : 1, gust = 0.6 + 0.4 * Math.sin(time * 0.7) * Math.sin(time * 0.31 + 1);
       wind.set(3.6, 0.35, -2.2).multiplyScalar(inside * gust);
       if (t > 68.4 && t < 73.6) wind.set(0.4, -7, 0.4);
-      if (air) wind.set(-2, 9 * (t < 39.8 ? -1 : 1), 2);
+      // going up, over the top, and down
+      if (air) wind.set(...((t < 39.8 ? [2, -7, 1] : t < 40.3 ? [5, -1, -1] : [8, 3, -2]) as [number, number, number]));
       dress.update(man, dt * (0.25 + 0.75 * slow), time, wind, air ? -99 : Math.min(man.bones.ol.matrix.elements[13], man.bones.or.matrix.elements[13]) - 0.11);
 
       // ── strokes the visitor has drawn ──

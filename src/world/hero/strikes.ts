@@ -289,3 +289,15 @@ export function tether(k: Kit): Barrier {
     },
   };
 }
+/** Over the bench: one crescent, down through the streets he's about to be small enough to walk along. */
+export function plunge(): Barrier {
+  const root = new THREE.Group(), wave = new Wave(), s0 = new Since(HIT.dive), O = new THREE.Vector3(56, 24, -43), F = new THREE.Vector3(-1, -0.32, 0.22).normalize(), N = new THREE.Vector3(-0.22, 0, -1).normalize();
+  root.add(wave.mesh);
+  return {
+    root, on: [40.3, 42],
+    update(t, dt) {
+      const c = s0.step(t, dt);
+      wave.set(O, F, N, 14 + 130 * (1 - Math.exp(-c * 3)), c > 0 ? 1.2 * Math.exp(-c * 3.4) : 0, 0.24, 0.95);
+    },
+  };
+}
