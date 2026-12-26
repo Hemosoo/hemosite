@@ -13,6 +13,8 @@ export interface Stop {
   pages?: string[];
   /** On a phone, how far to slide the picture sideways at each rest, in widths, so the work itself stays in it. */
   aside?: number[];
+  /** In a wide window, how far the exhibit moves aside for the photograph at each rest, in widths: up is left. */
+  slide?: number[];
   /** When the place is left, on its own clock. */
   end: number;
   /** How much of the take to play when arriving from further off, seconds. */
@@ -23,19 +25,21 @@ export const STOPS: Stop[] = [
   { id: "about", slug: "penn", label: "Penn", rests: [5.6], aside: [-0.16], end: 10.4 },
   { id: "work", slug: "amazon", label: "Amazon", rests: [4.4, 8.6, 13], pages: ["2026", "2025", "2024"], aside: [0.27, 0, -0.3], end: 15.6 },
   { id: "projects", slug: "projects", label: "Projects", rests: [5.6], end: 9.6 },
-  { id: "pennsori", slug: "pennsori", label: "PennSori", rests: [6], end: 9.4 },
-  { id: "dunking", slug: "dunking", label: "Dunking", rests: [5.6], end: 9 },
-  { id: "poker", slug: "poker", label: "Poker", rests: [6.6], end: 9.6 },
+  { id: "pennsori", slug: "pennsori", label: "PennSori", rests: [6], slide: [0.15], end: 9.4 },
+  { id: "dunking", slug: "dunking", label: "Dunking", rests: [5.6], slide: [-0.07], end: 9 },
+  { id: "poker", slug: "poker", label: "Poker", rests: [6.6], slide: [0.07], end: 9.6 },
   { id: "contact", slug: "contact", label: "Contact", rests: [6], end: 6 },
 ];
 /** The visit starts before its title: a sheet of paper, a name, and a sword. */
 export const OPENING = -4.6;
 export const N = STOPS.length;
-export const asideAt = (k: number, u: number) =>
-  (STOPS[k].aside ?? []).reduce((s, x, i) => {
+const nearRest = (xs: number[] | undefined, k: number, u: number) =>
+  (xs ?? []).reduce((s, x, i) => {
     const d = Math.min(1, Math.abs(u - STOPS[k].rests[i]) / 2.1);
     return s + x * (1 - d * d * (3 - 2 * d));
   }, 0);
+export const asideAt = (k: number, u: number) => nearRest(STOPS[k].aside, k, u);
+export const slideAt = (k: number, u: number) => nearRest(STOPS[k].slide, k, u);
 export const STARTS = STOPS.reduce<number[]>((a, _s, i) => [...a, i ? a[i - 1] + STOPS[i - 1].end : 0], []);
 export const LENGTH = STARTS[N - 1] + STOPS[N - 1].end;
 

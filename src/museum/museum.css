@@ -32,7 +32,7 @@
 .f-act:hover { background: #9c2c0a; }
 .f-act:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; }
 .f-links { display: flex; flex-wrap: wrap; gap: 0.6em 1.6em; align-items: center; }
-.f-print { overflow: hidden; pointer-events: none; }
+.f-print { overflow: hidden; pointer-events: none; box-shadow: 0 1px 2px rgba(24, 18, 12, 0.4), 0 20px 34px -16px rgba(24, 18, 12, 0.55); }
 .f-print img { display: block; width: 100%; height: 100%; object-fit: cover; }
 
 /* ── the title: the name is on the wall behind the gate ── */
@@ -41,9 +41,10 @@
 
 /* ── Penn: a label on the end wall, and the photograph beside it ── */
 .w-penn { --wash: radial-gradient(46% 62% at 8% 92%, rgba(205, 198, 186, 0.9), rgba(205, 198, 186, 0.62) 52%, transparent); }
-.w-penn h2 { position: absolute; left: var(--edge); top: clamp(76px, 11.5vh, 130px); font-size: clamp(72px, 11.5vw, 214px); }
-.w-penn .f-body { position: absolute; left: var(--edge); bottom: var(--foot); width: clamp(280px, 24vw, 440px); display: grid; gap: 1.05em; }
-.w-penn .f-print { position: absolute; left: var(--edge); top: calc(clamp(76px, 11.5vh, 130px) + clamp(72px, 11.5vw, 214px) * 1.02); width: clamp(150px, 12vw, 230px); aspect-ratio: 4 / 3; }
+.w-penn { --col: clamp(280px, 27vw, 540px); box-sizing: border-box; display: grid; grid-template: auto minmax(0, 1fr) auto / var(--col); gap: clamp(12px, 2.4vh, 30px); padding: clamp(76px, 11.5vh, 130px) 0 var(--foot) var(--edge); }
+.w-penn h2 { font-size: clamp(72px, 11.5vw, 214px); }
+.w-penn .f-body { grid-row: 3; display: grid; gap: 1.05em; }
+.w-penn .f-print { grid-row: 2; height: 100%; max-height: calc(var(--col) * 0.75); }
 .f-degree { display: grid; gap: 0.1em; }
 .f-degree b { font-weight: 650; color: var(--ink); }
 
@@ -72,21 +73,22 @@
 .f-notes dt { font-weight: 650; color: var(--ink); margin-bottom: 0.15em; }
 
 /* ── PennSori: on the bare curve of wall beside the rods ── */
-.w-pennsori h2 { position: absolute; right: var(--edge); top: clamp(76px, 11.5vh, 130px); font-size: clamp(56px, 6.3vw, 118px); }
-.w-pennsori .f-lead { position: absolute; right: var(--edge); top: calc(clamp(76px, 11.5vh, 130px) + clamp(56px, 6.3vw, 118px) * 1.05 + 0.9em); width: calc(clamp(56px, 6.3vw, 118px) * 3.62); }
-.w-pennsori .f-print { position: absolute; right: var(--edge); bottom: calc(var(--foot) + clamp(120px, 21vh, 210px)); width: clamp(180px, 15vw, 290px); aspect-ratio: 3 / 2; }
+.w-pennsori { --col: clamp(270px, 28vw, 560px); box-sizing: border-box; display: grid; grid-template: auto auto minmax(0, 1fr) / var(--col); gap: clamp(12px, 2.2vh, 26px); justify-content: end; padding: clamp(76px, 11.5vh, 130px) var(--edge) calc(var(--foot) + clamp(120px, 20vh, 210px)) 0; }
+.w-pennsori h2 { font-size: calc(var(--col) / 3.66); }
+.w-pennsori .f-print { height: 100%; max-height: calc(var(--col) * 0.668); }
 
 /* ── Dunking: high and to the right, over the bare wall ── */
 .w-dunking { --wash: radial-gradient(48% 52% at 8% 94%, rgba(205, 198, 186, 0.86), rgba(205, 198, 186, 0.56) 54%, transparent); }
-.w-dunking h2 { position: absolute; left: var(--edge); bottom: calc(var(--foot) + clamp(34px, 5vh, 50px)); width: 7em; font-size: clamp(44px, 4.7vw, 92px); }
-.w-dunking .f-links { position: absolute; left: var(--edge); bottom: var(--foot); font-size: 1.1em; }
-.w-dunking .f-print { position: absolute; left: var(--edge); top: clamp(80px, 12vh, 136px); width: clamp(120px, 10vw, 190px); aspect-ratio: 3 / 4; }
+.w-dunking { --col: clamp(200px, 23vw, 460px); box-sizing: border-box; display: grid; grid-template: minmax(0, 1fr) auto auto / auto; gap: clamp(12px, 2.4vh, 28px); justify-content: start; padding: clamp(76px, 11.5vh, 130px) 0 var(--foot) var(--edge); }
+.w-dunking h2 { grid-row: 2; width: 7em; font-size: clamp(44px, 4.7vw, 92px); }
+.w-dunking .f-links { grid-row: 3; font-size: 1.1em; }
+.w-dunking .f-print { grid-row: 1; height: 100%; max-height: calc(var(--col) * 1.4); aspect-ratio: 5 / 7; }
 
 /* ── Poker ── */
 .w-poker { --wash: linear-gradient(0deg, rgba(16, 12, 9, 0.8), rgba(16, 12, 9, 0.28) 28%, transparent 42%), linear-gradient(250deg, rgba(16, 12, 9, 0.9) 10%, rgba(16, 12, 9, 0.66) 24%, transparent 42%); }
 .w-poker .f-head { position: absolute; left: var(--edge); bottom: var(--foot); width: clamp(300px, 34vw, 560px); display: grid; gap: 1em; justify-items: start; }
 .w-poker h2 { font-size: clamp(64px, 10.4vw, 196px); }
-.w-poker .f-side { position: absolute; right: var(--edge); top: clamp(80px, 12vh, 136px); width: clamp(200px, 17vw, 310px); display: grid; gap: 0.8em; }
+.w-poker .f-side { position: absolute; right: var(--edge); top: clamp(76px, 11.5vh, 130px); width: clamp(250px, 27vw, 540px); display: grid; gap: 0.9em; }
 .w-poker .f-print { aspect-ratio: 3 / 2; }
 
 /* ── Contact: the address is the room; this is the link that lies over it ── */
@@ -155,7 +157,7 @@
 .qv-back, .qv-copy, .qv-inline { all: unset; cursor: pointer; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.26em; padding: 6px 0; }
 .qv-copy { margin-left: 1.4em; }
 .qv-hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 28px; padding: 40px 0 44px; }
-.qv-face { order: 2; width: 132px; height: 165px; object-fit: cover; object-position: 50% 30%; }
+.qv-face { order: 2; width: clamp(180px, 21vw, 236px); height: auto; aspect-ratio: 4 / 5; object-fit: cover; object-position: 50% 30%; }
 .qv h1 { font: 620 clamp(52px, 9vw, 124px)/0.88 var(--face); letter-spacing: -0.05em; }
 .qv-intro { margin-top: 18px !important; font-size: 1.16em; }
 .qv-links { margin-top: 12px !important; display: flex; flex-wrap: wrap; gap: 4px 24px; }
@@ -183,7 +185,15 @@
   .w-amazon li[data-rank="2"] { display: none; }
   .w-amazon-1 .f-body ul { grid-template-columns: repeat(2, 1fr); }
 }
-@media (max-height: 580px) and (min-width: 821px) { .w-amazon li[data-rank="1"], .f-notes, .w-penn .f-print { display: none; } }
+@media (max-height: 580px) and (min-width: 821px) {
+  .w-amazon li[data-rank="1"], .f-notes, .w-penn .f-print { display: none; }
+  .m-plan { width: 150px; }
+  .w-pennsori { gap: 9px; padding-bottom: calc(var(--foot) + 78px); }
+  .w-pennsori h2 { font-size: 46px; }
+  .w-pennsori .f-lead { font-size: 1.05em; }
+  .w-pennsori .f-print { aspect-ratio: 3 / 2; justify-self: start; }
+  .w-poker .f-side { width: 214px; gap: 0.6em; }
+}
 
 /* ── phones: the work above, its label below ── */
 @media (max-width: 820px) {
@@ -191,13 +201,16 @@
   .f-site[data-room="projects"] .f-words, .f-site[data-room="poker"] .f-words { --wash: linear-gradient(0deg, rgba(22, 20, 18, 0.94) 22%, rgba(22, 20, 18, 0.72) 42%, transparent 64%) !important; }
   .f-words > *, .f-words .f-head, .f-words .f-body, .f-words .f-side, .f-words .f-print, .f-words h2, .f-words .f-lead, .f-words .f-links, .f-notes { position: static !important; width: auto !important; max-width: none; text-align: left !important; }
   .f-words h2 { font-size: clamp(44px, 14vw, 72px) !important; }
-  .f-words .f-print { width: 36vw !important; order: -1; }
+  .f-words .f-print { width: min(60vw, 36svh) !important; height: auto; max-height: none; flex: none; order: -1; aspect-ratio: 3 / 2; }
+  .w-penn .f-print { aspect-ratio: 4 / 3; }
+  .w-dunking .f-print { width: min(52vw, 24svh) !important; aspect-ratio: 5 / 7; }
   .w-title .f-name { display: block; font-size: 23.4vw; line-height: 0.8; white-space: normal; }
   .w-amazon h2 { font-size: clamp(33px, 10vw, 50px) !important; }
   .w-amazon .f-role, .w-amazon li[data-rank="2"] { display: none; }
   .w-amazon ul, .w-amazon-1 .f-body ul { grid-template-columns: 1fr !important; gap: 0.5em; }
   .f-notes { grid-template-columns: 1fr 1fr; gap: 10px 16px; font-size: 13px; }
-  .w-poker .f-print { display: none; }
+  .w-poker .f-side { display: contents; }
+  .w-poker .f-print { width: 47vw !important; }
   .m-painted { position: absolute !important; }
   .f-top { font-size: 14.5px; }
   .m-plan { right: auto; left: 20px; bottom: calc(16px + env(safe-area-inset-bottom)); width: 168px; }
@@ -206,6 +219,6 @@
   .qv-sec > *, .qv-sec > h2 { grid-column: 1; grid-row: auto; }
   .qv-sec > h2 { margin-bottom: 10px; }
   .qv-hero { grid-template-columns: 1fr; }
-  .qv-face { order: 0; width: 96px; height: 120px; }
+  .qv-face { order: 0; width: 46vw; }
 }
 @media (max-width: 820px) and (max-height: 740px) { .f-words { font-size: 13.5px; } .f-words .f-print, .f-notes div[data-rank="3"], .w-amazon li[data-rank="1"] { display: none; } }

@@ -17,7 +17,7 @@ import type { Ctx, PlaceScene } from "../stage/types";
 import { newInk, type InkState } from "../blade/ink";
 import { Rig } from "./rig";
 import { PLACES } from "./rooms";
-import { asideAt, CHECKPOINTS, film, N, STARTS, where } from "./script";
+import { asideAt, CHECKPOINTS, film, N, slideAt, STARTS, where } from "./script";
 import { inkStrip, StripPass } from "./strip";
 
 // ?pass=n: one stage of the picture, still, on black (see surface.ts)
@@ -181,7 +181,9 @@ function Director({ tier, onTier, onFirst }: { tier: Tier; onTier: (t: Tier) => 
     cam.lookAt(sh.at);
     cam.near = 0.03;
     cam.far = 900;
-    if (narrow > 0) cam.setViewOffset(size.width, size.height, -size.width * asideAt(k, u) * narrow, size.height * 0.15 * narrow, size.width, size.height);
+    // and in a wide one the exhibit makes room for the photograph
+    const x = (film.eye || PASS ? 0 : slideAt(k, u) * free * Math.max(0, 1 - narrow * 2.2)) - asideAt(k, u) * narrow;
+    if (narrow > 0 || x) cam.setViewOffset(size.width, size.height, size.width * x, size.height * 0.15 * narrow, size.width, size.height);
     else cam.clearViewOffset();
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();

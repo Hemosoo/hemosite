@@ -139,7 +139,7 @@ export const load: LoadPlace = async (gl) => {
     pose: (u, o) => void move.at(u, o),
     loose: (u) => ours(u) * (1 - Math.min(1, sit * 2.5)),
     hide: () => sit > 0.5,
-    home: [0.7, 0.05],
+    home: [0.57, -0.1],
     aura: () => 0.65,
     ink(u, s) {
       impact(s, u - HIT, { len: 0.045, first: 0.03 });
