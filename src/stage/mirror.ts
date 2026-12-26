@@ -18,7 +18,7 @@ export class Mirror {
     this.scale = scale;
     this.target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
   }
-  render(gl: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, w: number, h: number, hide: THREE.Object3D[]) {
+  render(gl: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, w: number, h: number, hide: THREE.Object3D[], only: THREE.Object3D[] = []) {
     const W = Math.max(8, Math.round(w * this.scale)), H = Math.max(8, Math.round(h * this.scale));
     if (this.target.width !== W || this.target.height !== H) this.target.setSize(W, H);
     const c = this.cam, y = this.y;
@@ -51,8 +51,10 @@ export class Mirror {
     P.elements[10] = v.z + 1;
     P.elements[14] = v.w;
     c.projectionMatrixInverse.copy(P).invert();
-    const vis = hide.map((o) => o.visible);
+    const vis = hide.map((o) => o.visible), was = only.map((o) => o.visible);
     hide.forEach((o) => (o.visible = false));
+    // what can only be seen in the glass
+    only.forEach((o) => (o.visible = true));
     const old = gl.getRenderTarget(), auto = gl.shadowMap.autoUpdate;
     gl.shadowMap.autoUpdate = false;
     gl.setRenderTarget(this.target);
@@ -61,6 +63,7 @@ export class Mirror {
     gl.setRenderTarget(old);
     gl.shadowMap.autoUpdate = auto;
     hide.forEach((o, i) => (o.visible = vis[i]));
+    only.forEach((o, i) => (o.visible = was[i]));
   }
   dispose() {
     this.target.dispose();

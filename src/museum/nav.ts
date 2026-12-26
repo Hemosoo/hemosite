@@ -6,9 +6,11 @@
  * picks the take up shortly before where it's going. Every resting point has
  * its own address.
  */
-import { CHECKPOINTS as CPS, film, STOPS, type Checkpoint } from "./script";
+import { CHECKPOINTS as CPS, film, OPENING, STOPS, type Checkpoint } from "./script";
 
 export interface Nav {
+  /** Play what comes before the title. */
+  open(): void;
   goTo(i: number, o?: { fromHistory?: boolean }): void;
   step(d: number): void;
   stopIndex(k: number): number;
@@ -16,7 +18,7 @@ export interface Nav {
 }
 const smooth = (x: number) => x * x * (3 - 2 * x);
 const ease = (t: number) => t + (smooth(t) - t) * 0.35;
-const LEAD = 2.6;
+const LEAD = 2.6, SKIP = -2.05;
 
 export function createNav(h: { onArrive(c: Checkpoint, i: number): void; onLeave(from: number, to: number): void }): Nav {
   const fromHash = () => {
@@ -31,8 +33,10 @@ export function createNav(h: { onArrive(c: Checkpoint, i: number): void; onLeave
   let tw: null | { from: number; to: number; t0: number; dur: number; target: number; hist: boolean; dip: number; jumped: boolean } = null;
   let queued = 0;
   let raf = 0;
+  // ?shot holds the film still for pictures of it; ?shot=open keeps the opening too
+  const q = new URLSearchParams(location.search), still = q.has("shot") ? q.get("shot") || "1" : "";
   let last = 0;
-  film.t = CPS[at].t;
+  film.t = at || matchMedia("(prefers-reduced-motion: reduce)").matches || (still && still !== "open") ? CPS[at].t : OPENING;
   film.arrivedAt = performance.now();
   film.want(Math.max(0, CPS[at].k));
   h.onArrive(CPS[at], at);
@@ -55,8 +59,10 @@ export function createNav(h: { onArrive(c: Checkpoint, i: number): void; onLeave
     }
     film.dip = Math.max(0, film.dip - dt / 420);
     // wait at a cut for a place that hasn't arrived yet
+    // the first frames are the dearest: the opening counts only the time it was seen
+    if (tw.from < 0) tw.t0 = Math.max(tw.t0, now - (film.t - tw.from) * 1000 - 60);
     const f = Math.min(1, (now - tw.t0) / (tw.dur * 1000));
-    film.t = tw.from + (tw.to - tw.from) * ease(f);
+    film.t = tw.from + (tw.to - tw.from) * (tw.from < 0 ? f : ease(f));
     if (f < 1 || film.dip > 0) {
       raf = requestAnimationFrame(tick);
       return;
@@ -77,12 +83,13 @@ export function createNav(h: { onArrive(c: Checkpoint, i: number): void; onLeave
     }
   };
   function goTo(i: number, o: { fromHistory?: boolean; fast?: boolean } = {}) {
+    if (i === 0 && skip()) return;
     i = Math.max(0, Math.min(CPS.length - 1, i));
     if (!tw && i === at) return;
     const base = tw ? tw.target : at;
     const to = CPS[i].t;
     const jump = Math.abs(i - base) > 1;
-    const from = jump ? Math.max(0, to - (i === 0 ? 0 : LEAD)) : film.t;
+    const from = jump ? Math.max(0, to - (i === 0 ? 0 : CPS[i].lead ?? LEAD)) : film.t;
     let dur = Math.abs(to - from) * (to < from ? 0.55 : 1);
     if (o.fast) dur = Math.min(dur, 0.5);
     film.want(Math.max(0, CPS[i].k));
@@ -95,8 +102,23 @@ export function createNav(h: { onArrive(c: Checkpoint, i: number): void; onLeave
   function step(d: number) {
     goTo((tw ? tw.target : at) + d);
   }
+  const play = (from: number) => {
+    tw = { from, to: 0, t0: performance.now(), dur: -from, target: 0, hist: true, dip: 0, jumped: false };
+    film.moving = true;
+    last = 0;
+    raf ||= requestAnimationFrame(tick);
+  };
+  const open = () => {
+    if (film.t < 0 && !tw && !still) play(film.t);
+  };
+  // anything pressed during the opening brings the cut forward
+  const skip = () => {
+    if (!tw || film.t >= 0) return false;
+    if (film.t < SKIP) play(SKIP);
+    return true;
+  };
   const intent = (d: number) => {
-    if (film.locked || film.paused) return;
+    if (film.locked || film.paused || skip()) return;
     if (!tw) return step(d);
     if (performance.now() - tw.t0 < 900 || (tw.dip && !tw.jumped)) return;
     goTo(tw.target, { fast: true });
@@ -119,11 +141,24 @@ export function createNav(h: { onArrive(c: Checkpoint, i: number): void; onLeave
       intent(acc > 0 ? 1 : -1);
     }
   };
-  let tx = 0, ty = 0;
-  const ts = (e: TouchEvent) => ((tx = e.touches[0].clientX), (ty = e.touches[0].clientY));
+  /** The sword: `angle` is the way the edge goes on the screen, or null for the way it's held. */
+  const cut = (x: number, y: number, angle: number | null) => {
+    if (film.locked || skip()) return;
+    film.mouse.x = (x / innerWidth) * 2 - 1;
+    film.mouse.y = 1 - (y / innerHeight) * 2;
+    film.mouse.has = true;
+    film.mouse.cut = angle;
+    film.mouse.down++;
+  };
+  const onPage = (t: EventTarget | null) => !!(t as Element | null)?.closest?.("a, button, input, .m-plan, .f-poker, .qv");
+  let tx = 0, ty = 0, tl = false;
+  const ts = (e: TouchEvent) => ((tx = e.touches[0].clientX), (ty = e.touches[0].clientY), (tl = onPage(e.target)));
   const te = (e: TouchEvent) => {
-    const dy = ty - e.changedTouches[0].clientY, dx = tx - e.changedTouches[0].clientX;
+    const { clientX: x, clientY: y } = e.changedTouches[0], dy = ty - y, dx = tx - x;
+    // up and down turns the page; across, or a tap, cuts
     if (Math.abs(dy) > 40 && Math.abs(dy) > Math.abs(dx)) intent(dy > 0 ? 1 : -1);
+    else if (!tl && Math.hypot(dx, dy) > 34) cut((x + tx) / 2, (y + ty) / 2, Math.atan2(dy, -dx));
+    else if (!tl && Math.hypot(dx, dy) < 12) cut(x, y, null);
   };
   const key = (e: KeyboardEvent) => {
     if (film.locked || film.paused || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -148,18 +183,34 @@ export function createNav(h: { onArrive(c: Checkpoint, i: number): void; onLeave
     film.mouse.has = true;
     film.mouse.touch = e.pointerType === "touch";
   };
+  // a drag cuts along itself as soon as its direction is clear, and goes on cutting; a press cuts when it's let go
+  let held: null | { x: number; y: number; t: number; cut: boolean } = null;
   const down = (e: PointerEvent) => {
     point(e);
-    if (!(e.target as Element | null)?.closest?.("a, button, input, .f-poker, .qv") && !film.locked) film.mouse.down++;
+    held = e.pointerType !== "touch" && e.button === 0 && !onPage(e.target) ? { x: e.clientX, y: e.clientY, t: 0, cut: false } : null;
+  };
+  const drag = (e: PointerEvent) => {
+    point(e);
+    if (!held) return;
+    const dx = e.clientX - held.x, dy = held.y - e.clientY, now = performance.now();
+    if (Math.hypot(dx, dy) < Math.min(90, innerHeight * 0.1) || now - held.t < 430) return;
+    cut(e.clientX, e.clientY, Math.atan2(dy, dx));
+    held = { x: e.clientX, y: e.clientY, t: now, cut: true };
+  };
+  const up = (e: PointerEvent) => {
+    if (held && !held.cut) cut(e.clientX, e.clientY, null);
+    held = null;
   };
   addEventListener("wheel", wheel, { passive: true });
   addEventListener("touchstart", ts, { passive: true });
   addEventListener("touchend", te, { passive: true });
   addEventListener("keydown", key);
   addEventListener("popstate", pop);
-  addEventListener("pointermove", point, { passive: true });
+  addEventListener("pointermove", drag, { passive: true });
+  addEventListener("pointerup", up, { passive: true });
   addEventListener("pointerdown", down, { passive: true });
   return {
+    open,
     goTo,
     step: intent,
     stopIndex: (k) => CPS.findIndex((c) => c.k === k),
@@ -170,7 +221,8 @@ export function createNav(h: { onArrive(c: Checkpoint, i: number): void; onLeave
       removeEventListener("touchend", te);
       removeEventListener("keydown", key);
       removeEventListener("popstate", pop);
-      removeEventListener("pointermove", point);
+      removeEventListener("pointermove", drag);
+      removeEventListener("pointerup", up);
       removeEventListener("pointerdown", down);
     },
   };

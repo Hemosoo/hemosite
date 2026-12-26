@@ -18,7 +18,8 @@ import { path } from "../../stage/shot";
 import { at } from "../../stage/screens";
 import type { Ctx, LoadPlace } from "../../stage/types";
 import { STOPS } from "../script";
-import { firstMesh, leaves, motor, Spring, STAND, sun } from "./parts";
+import { firstMesh, motor, Spring, STAND, sun } from "./parts";
+import { IN, page } from "../wall";
 
 type P3 = [number, number, number];
 /** A path walked by distance. */
@@ -280,14 +281,14 @@ float turn(vec2 c){ float r = c.y, x = c.x / ${cols}.; float sp = .10 + .05 * h1
   ]);
   let seen = -1;
   const L = look({ exposure: 0.6, contrast: 1.07, saturation: 1.0, bloom: 0.02, vignette: 0.1, ao: 0.85, aoR: 0.3 });
-  const enter = leaves(scene, [-12.2, -8.9, 0], L.exposure), exit = leaves(scene, [12.4, 5.8, 0], L.exposure);
+  const enter = page(scene, [-12.2, -8.9, 0], L.exposure, "slope");
+  page(scene, [12.4, 5.8, 0], L.exposure, "blank").at(-9);
   const wall = new THREE.Plane(new THREE.Vector3(0, 0, 1), yb), hit = new THREE.Vector3(), feel = new Spring(), shove = new Spring();
   return {
     scene, place, look: L, sway: 0.13, shot,
     update(c: Ctx) {
       const u = c.u;
-      enter(u / 1.4);
-      exit(1 - (u - 13.8) / 1.2);
+      enter.at(u - IN);
       // the sun's shadow follows whichever machine you're at
       const fx = u < 6.2 ? -8.2 : u < 10.6 ? 0 : 8.2, dx = fx + 8;
       key.position.set(at0.x + dx, at0.y, at0.z);

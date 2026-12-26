@@ -36,6 +36,8 @@ export default function App() {
   const [scene] = useState(webglOK);
   const [here, setHere] = useState(false);
   const [gone, setGone] = useState(false);
+  /** The opening is over: the title and everything around it may show. */
+  const [up, setUp] = useState(false);
   const [poker, setPoker] = useState(false);
   const [dealt, setDealt] = useState(false);
   const [quick, setQuick] = useState(quickInUrl);
@@ -99,9 +101,10 @@ export default function App() {
     const n = createNav({
       onArrive(c, i) {
         setAt(i);
+        if (film.t >= 0) setUp(true);
         if (c.k >= 0 && !film.locked) film.words[i]?.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true });
       },
-      onLeave: (_f, to) => setAt(to),
+      onLeave: (_f, to) => (setUp(true), setAt(to)),
     });
     nav.current = n;
     if (import.meta.env.DEV || new URLSearchParams(location.search).has("shot")) Object.assign(window, { __film: film, __nav: n, __goto: (k: number, u: number) => (film.want(k), (film.t = STARTS[k] + u), setAt(CHECKPOINTS.reduce((b, c, i) => (Math.abs(c.t - film.t) < Math.abs(CHECKPOINTS[b].t - film.t) ? i : b), 0))) });
@@ -126,6 +129,7 @@ export default function App() {
 
   const first = useCallback(() => {
     setHere(true);
+    nav.current?.open();
     setTimeout(() => setGone(true), 1600);
   }, []);
   const table = poker && (
@@ -152,7 +156,7 @@ export default function App() {
   return (
     <div className="f-site" data-room={STOPS[room].slug}>
       <h1 className="f-sr">{PERSON.name}</h1>
-      <div className={`f-all${here ? " is-here" : ""}`} inert={quick || poker ? true : undefined}>
+      <div className={`f-all${here && up ? " is-here" : ""}`} inert={quick || poker ? true : undefined}>
         <div className="f-canvas" aria-hidden>
           <Suspense fallback={null}>
             <Stage onFirst={first} />
@@ -187,8 +191,9 @@ export default function App() {
           </nav>
         </header>
         <Plan at={Math.max(0, k)} go={(i) => nav.current?.goTo(nav.current.stopIndex(i))} />
-        <p className={`f-hint${at === 0 && here ? " is-on" : ""}`} aria-hidden>
-          Scroll
+        <p className={`f-hint${at === 0 && here && up ? " is-on" : ""}`} aria-hidden>
+          <span>Scroll. Drag to cut.</span>
+          <span>Swipe up. Swipe across to cut.</span>
         </p>
         <p className="f-wait" ref={(el) => void (film.wait = el)} role="status">
           Opening the next room

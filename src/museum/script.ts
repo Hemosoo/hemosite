@@ -15,6 +15,8 @@ export interface Stop {
   aside?: number[];
   /** When the place is left, on its own clock. */
   end: number;
+  /** How much of the take to play when arriving from further off, seconds. */
+  lead?: number;
 }
 export const STOPS: Stop[] = [
   // rests[0] is Penn's own; the opening title rests at 0 of the same take.
@@ -26,6 +28,8 @@ export const STOPS: Stop[] = [
   { id: "poker", slug: "poker", label: "Poker", rests: [6.6], end: 9.6 },
   { id: "contact", slug: "contact", label: "Contact", rests: [6], end: 6 },
 ];
+/** The visit starts before its title: a sheet of paper, a name, and a sword. */
+export const OPENING = -4.6;
 export const N = STOPS.length;
 export const asideAt = (k: number, u: number) =>
   (STOPS[k].aside ?? []).reduce((s, x, i) => {
@@ -41,10 +45,11 @@ export interface Checkpoint {
   /** Stop, or −1 for the opening title. */
   k: number;
   page: number;
+  lead?: number;
 }
 export const CHECKPOINTS: Checkpoint[] = [
   { t: 0, hash: "", k: -1, page: 0 },
-  ...STOPS.flatMap((s, k) => s.rests.map((r, i) => ({ t: STARTS[k] + r, hash: s.pages ? `${s.slug}-${s.pages[i]}` : s.slug, k, page: i }))),
+  ...STOPS.flatMap((s, k) => s.rests.map((r, i) => ({ t: STARTS[k] + r, hash: s.pages ? `${s.slug}-${s.pages[i]}` : s.slug, k, page: i, lead: s.lead }))),
 ];
 export function where(t: number) {
   let k = N - 1;
@@ -65,7 +70,7 @@ export const film = {
   dip: 0,
   /** The poker game is open: the camera sits down at the table. */
   seated: false,
-  mouse: { x: 0, y: 0, has: false, touch: false, down: 0 },
+  mouse: { x: 0, y: 0, has: false, touch: false, down: 0, cut: null as number | null },
   /** Set by the stage: is place k ready to draw? */
   ready: (() => false) as (k: number) => boolean,
   want: (() => {}) as (k: number) => void,
@@ -76,6 +81,9 @@ export const film = {
   /** Told which room the camera is in, when that changes. */
   room: (() => {}) as (k: number) => void,
   wait: null as HTMLElement | null,
+  /** Frames drawn; and, for pictures of it, a fixed step in place of the real one. */
+  frames: 0,
+  step: 0,
   /** The dot on the floor plan: room, and where in it (metres). */
   dot: (() => {}) as (k: number, x: number, y: number, heading: number) => void,
   /** The painted address in the last room is also a link; the room keeps it over the paint. */

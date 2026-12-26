@@ -10,10 +10,11 @@
 import * as THREE from "three";
 import { loadPlace } from "../../stage/place";
 import { look } from "../../stage/post";
-import { clamp01, damp, path } from "../../stage/shot";
+import { damp, path } from "../../stage/shot";
 import type { Ctx, LoadPlace } from "../../stage/types";
 import { STOPS } from "../script";
-import { leaves, motor, Spring, STAND, sun } from "./parts";
+import { motor, Spring, STAND, sun } from "./parts";
+import { IN, page } from "../wall";
 import { sing } from "./voices";
 
 /** Four-part chords as ratios over one root: root position, first inversion, a fourth above, a dominant. */
@@ -73,7 +74,8 @@ void main(){ vec2 p = v.xz; float H = heap(p); vec2 c = floor(p * 210.); float g
   sand.receiveShadow = true;
   scene.add(sand);
 
-  const enter = leaves(scene, [0, -8.5, 0], L.exposure), exit = leaves(scene, [0, 8.5, 0], L.exposure);
+  const enter = page(scene, [0, -8.5, 0], L.exposure, "moon");
+  page(scene, [0, 8.5, 0], L.exposure, "blank").at(-9);
   const rest = STOPS[3].rests[0], end = STOPS[3].end;
   const shot = path([
     { t: 0, pos: [0, -8.5 - STAND, 1.5], at: [0, -4, 1.5], mm: 24, ap: 0 },
@@ -97,8 +99,7 @@ void main(){ vec2 p = v.xz; float H = heap(p); vec2 c = floor(p * 210.); float g
     scene, place, look: L, sway: 0.18, shot,
     update(c: Ctx) {
       const u = c.u, still = !c.moving && Math.abs(u - rest) < 0.5;
-      enter(clamp01(u / 1.5));
-      exit(1 - clamp01((u - 7.7) / 1.1));
+      enter.at(u - IN);
       if (seen < 0) seen = c.clicks;
       if (c.clicks !== seen && still) move(true);
       seen = c.clicks;

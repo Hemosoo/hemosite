@@ -9,11 +9,12 @@
 import * as THREE from "three";
 import { loadPlace, loadTexture } from "../../stage/place";
 import { look } from "../../stage/post";
-import { clamp01, damp, path } from "../../stage/shot";
+import { damp, path } from "../../stage/shot";
 import { letter } from "../../stage/lettering";
 import type { Ctx, LoadPlace } from "../../stage/types";
 import { STOPS } from "../script";
-import { leaves, motor, Spring, STAND, sun } from "./parts";
+import { motor, Spring, STAND, sun } from "./parts";
+import { IN, page } from "../wall";
 
 const NAMES = ["Geometry", "Colour", "Bounced light", "Sun", "Contact", "Frame"];
 export const SUBJECTS = ["gate", "arc", "petals"];
@@ -54,7 +55,8 @@ void main(){ bool back = dot(v, w) < 0.; vec2 p = back ? vec2(1. - q.x, q.y) : q
     return { o, u, m, z: new Spring(), turn: new Spring(), want: 0, home: o.position.z };
   });
   sheet.forEach((s) => (s.z.x = s.home));
-  const enter = leaves(scene, [0, -11.3, 0], L.exposure), exit = leaves(scene, [4.4, 7.4, 0], L.exposure);
+  const enter = page(scene, [0, -11.3, 0], L.exposure, "blinds");
+  page(scene, [4.4, 7.4, 0], L.exposure, "blank").at(-9);
   const rest = STOPS[2].rests[0], end = STOPS[2].end;
   const shot = path([
     { t: 0, pos: [0, -11.3 - STAND, 1.5], at: [0, -8, 1.5], mm: 24, ap: 0 },
@@ -83,8 +85,7 @@ void main(){ bool back = dot(v, w) < 0.; vec2 p = back ? vec2(1. - q.x, q.y) : q
     scene, place, look: L, sway: 0.2, shot,
     update(c: Ctx) {
       const u = c.u, still = !c.moving && Math.abs(u - rest) < 0.5;
-      enter(clamp01(u / 1.5));
-      exit(1 - clamp01((u - 7.0) / 1.2) || 0);
+      enter.at(u - IN);
       if (seen < 0) seen = c.clicks;
       if (still) next -= c.dt;
       if ((c.clicks !== seen && still) || next < 0) {

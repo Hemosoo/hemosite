@@ -14,14 +14,25 @@ import { Film, look } from "../stage/post";
 import { damp, mmToFov, newShot } from "../stage/shot";
 import { firstTier, governor, pinned, remember, small, TIERS, type Tier } from "../stage/tier";
 import type { Ctx, PlaceScene } from "../stage/types";
+import { newInk, type InkState } from "../blade/ink";
+import { Rig } from "./rig";
 import { PLACES } from "./rooms";
-import { asideAt, CHECKPOINTS, film, N, where } from "./script";
+import { asideAt, CHECKPOINTS, film, N, STARTS, where } from "./script";
+import { inkStrip, StripPass } from "./strip";
 
 // ?pass=n: one stage of the picture, still, on black (see surface.ts)
 const PASS = new URLSearchParams(location.search).get("pass");
 if (PASS) only.pass = Number(PASS);
 const PLAIN = look({ exposure: 1.1, contrast: 1, saturation: 1, bloom: 0, vignette: 0 });
 
+const resetInk = (i: InkState) => {
+  i.page = i.invert = i.lines = i.straight = i.smear = i.bars = i.gutter = 0;
+  i.shake.set(0, 0);
+  i.c.set(0.5, 0.5);
+  // what stays coloured on an inked page: vermilion
+  i.hue = 0.035;
+  return i;
+};
 const FADE = { in: 0.75, out: 0.6 };
 
 function Director({ tier, onTier, onFirst }: { tier: Tier; onTier: (t: Tier) => void; onFirst: () => void }) {
@@ -32,6 +43,8 @@ function Director({ tier, onTier, onFirst }: { tier: Tier; onTier: (t: Tier) => 
   useEffect(() => () => post.dispose(), [post]);
   const mirror = useMemo(() => new Mirror(0, T.mirror), [T]);
   useEffect(() => () => mirror.dispose(), [mirror]);
+  const strips = useMemo(() => new StripPass(Math.min(T.msaa, 2)), [T]);
+  useEffect(() => () => strips.dispose(), [strips]);
   const S = useRef({
     got: new Array<PlaceScene | null>(N).fill(null),
     asked: new Set<number>(),
@@ -48,6 +61,11 @@ function Director({ tier, onTier, onFirst }: { tier: Tier; onTier: (t: Tier) => 
     first: false,
     wait: 0,
     gov: governor(),
+    ink: newInk(),
+    rig: null as Rig | null,
+    /** Seconds of idle life. A slow machine sees it slower, never out of step with itself. */
+    clock: 0,
+    last: new THREE.Vector3(),
   });
 
   useEffect(() => {
@@ -55,15 +73,22 @@ function Director({ tier, onTier, onFirst }: { tier: Tier; onTier: (t: Tier) => 
     let dead = false;
     quality.maxTex = small() ? 512 : 1024;
     quality.aniso = Math.min(8, gl.capabilities.getMaxAnisotropy());
+    const rig = Rig.load().then((r) => {
+      if (dead) r.dispose();
+      else s.rig = r;
+      return r;
+    });
     const load = async (k: number) => {
       if (k < 0 || k >= N || s.asked.has(k)) return;
       s.asked.add(k);
       try {
-        const p = await PLACES[k](gl);
+        const [p, r] = await Promise.all([PLACES[k](gl), rig]);
         if (dead) return p.dispose?.();
         // every program ready before its cut
         gl.setRenderTarget(post.scene);
+        r.warm(p.scene);
         const c = gl.compileAsync(p.scene, s.cam);
+        r.cool();
         gl.setRenderTarget(null);
         await c;
         s.got[k] = p;
@@ -85,17 +110,21 @@ function Director({ tier, onTier, onFirst }: { tier: Tier; onTier: (t: Tier) => 
       for (let d = 1; d < N && !dead; d++) await load((k0 + d) % N);
     })();
     const got = s.got;
+    if (import.meta.env.DEV) Object.assign(film, { got, stage: s });
     return () => {
       dead = true;
       s.asked.clear();
       got.forEach((p, i) => ((got[i] = null), p?.place.dispose(), p?.dispose?.()));
+      s.rig?.dispose();
+      s.rig = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gl]);
 
-  useFrame((state, dtRaw) => {
+  useFrame((_, dtRaw) => {
     if (film.paused) return;
-    const s = S.current, dt = Math.min(0.05, dtRaw), time = PASS ? 3 : state.clock.elapsedTime;
+    const s = S.current, dt = film.step || Math.min(0.06, dtRaw), time = PASS ? 3 : (s.clock += dt);
+    film.frames++;
     const { k, u } = where(film.t);
     const p = s.got[k];
     if (film.wait) film.wait.classList.toggle("is-on", !p && s.first);
@@ -132,7 +161,7 @@ function Director({ tier, onTier, onFirst }: { tier: Tier; onTier: (t: Tier) => 
       cam.translateY(s.my * amt * 0.45 + Math.sin(time * 0.41 + 2) * 0.008);
     }
     cam.lookAt(sh.at);
-    cam.near = 0.05;
+    cam.near = 0.03;
     cam.far = 900;
     if (narrow > 0) cam.setViewOffset(size.width, size.height, -size.width * asideAt(k, u) * narrow, size.height * 0.15 * narrow, size.width, size.height);
     else cam.clearViewOffset();
@@ -140,9 +169,26 @@ function Director({ tier, onTier, onFirst }: { tier: Tier; onTier: (t: Tier) => 
     cam.updateMatrixWorld();
     s.ray.setFromCamera(new THREE.Vector2(film.mouse.x, film.mouse.y), cam);
 
-    const c: Ctx = { u, time, dt, cam, gl, mx: s.mx, my: s.my, has: film.mouse.has, clicks: film.mouse.down, moving: film.moving, ray: s.ray, seated: s.seated };
+    const c: Ctx = { u, time, dt, cam, gl, mx: s.mx, my: s.my, px: film.mouse.x, py: film.mouse.y, has: film.mouse.has && !film.mouse.touch, clicks: film.mouse.down, moving: film.moving, ray: s.ray, seated: s.seated };
     p.place.u.uTime.value = time;
     p.update(c);
+    const ink = resetInk(s.ink);
+    if (s.rig && p.act && !film.eye && !PASS) {
+      s.rig.frame(c, p.act, p, film.t, STARTS[k]);
+      p.act.ink?.(u, ink);
+      // the visitor's own stroke: one frame of black and white, and a jolt
+      const d = time - s.rig.lands;
+      if (d > -0.02 && d < 0.4) {
+        const f = Math.floor(d / 0.034), q = Math.exp(-d * 9) * 0.006;
+        ink.shake.set(Math.sin(f * 12.9898) * q, Math.sin(f * 78.233 + 1) * q);
+        if (d < 0.05) {
+          ink.page = 1;
+          ink.invert = d < 0.02 ? 1 : 0;
+        }
+      }
+    }
+    const strip = !film.eye && !PASS ? p.strip?.(u) ?? null : null;
+    inkStrip(ink, strip);
     if (s.room !== k) film.room((s.room = k));
     // where that is on the floor plan
     film.dot(k, sh.pos.x, -sh.pos.z, Math.atan2(sh.at.x - sh.pos.x, -(sh.at.z - sh.pos.z)));
@@ -157,13 +203,18 @@ function Director({ tier, onTier, onFirst }: { tier: Tier; onTier: (t: Tier) => 
       mirror.render(gl, p.scene, cam, w, h, p.mirror.hide);
       p.place.u.uMirror.value = mirror.target.texture;
     }
-    gl.setRenderTarget(post.scene);
-    gl.clear();
-    gl.render(p.scene, cam);
+    if (strip) strips.render(gl, p.scene, strip, w, h, post.scene, () => {});
+    else {
+      gl.setRenderTarget(post.scene);
+      gl.clear();
+      gl.render(p.scene, cam);
+    }
     const aim = sh.focus || cam.position.distanceTo(sh.at);
-    s.focus = k === s.k ? damp(s.focus, aim, 9, dt) : aim;
+    const jump = s.last.distanceToSquared(sh.pos) > 0.6;
+    s.last.copy(sh.pos);
+    s.focus = k === s.k && !jump ? damp(s.focus, aim, 9, dt) : aim;
     s.k = k;
-    post.finish(gl, cam, PASS && PASS !== "5" ? { ...PLAIN, ao: PASS === "4" ? 1.9 : 0, aoR: 0.34 } : film.eye ? { ...p.look, vignette: 0, bloom: 0 } : p.look, { focus: s.focus, ap: sh.ap, fade: 1 - film.dip * film.dip * (3 - 2 * film.dip), time });
+    post.finish(gl, cam, PASS && PASS !== "5" ? { ...PLAIN, ao: PASS === "4" ? 1.9 : 0, aoR: 0.34 } : film.eye ? { ...p.look, vignette: 0, bloom: 0 } : p.look, { focus: s.focus, ap: strip ? 0 : sh.ap, keep: s.rig?.keep ?? 0, fade: 1 - film.dip * film.dip * (3 - 2 * film.dip), time, ink });
 
     // ── words ──
     for (let i = 0; i < CHECKPOINTS.length; i++) {

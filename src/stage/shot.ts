@@ -53,6 +53,12 @@ export function path(keys: Key[]) {
     return out;
   };
 }
+/** Several set-ups in one take: each path runs from its own time to the next one's. */
+export const setups = (...a: [number, (t: number, out: Shot) => Shot][]) => (t: number, out: Shot) => {
+  let i = a.length - 1;
+  while (i > 0 && t < a[i][0]) i--;
+  return a[i][1](t, out);
+};
 export const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 export const ease = (x: number) => ((x = clamp01(x)), x * x * (3 - 2 * x));
 export const span = (t: number, a: number, b: number) => clamp01((t - a) / (b - a));

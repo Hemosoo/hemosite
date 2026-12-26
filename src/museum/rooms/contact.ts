@@ -14,7 +14,8 @@ import { at } from "../../stage/screens";
 import type { Ctx, LoadPlace } from "../../stage/types";
 import { PERSON } from "../../content/profile";
 import { film, STOPS } from "../script";
-import { leaves, STAND, sun } from "./parts";
+import { STAND, sun } from "./parts";
+import { IN, page } from "../wall";
 
 const AIM: [number, number, number] = [0, 2, 2.3];
 
@@ -60,7 +61,7 @@ export const load: LoadPlace = async (gl) => {
   scene.background = bg;
   place.u.uPaintD.value = dt.texture;
 
-  const enter = leaves(scene, [-6.8, -13.6, 0], L.exposure);
+  const enter = page(scene, [-6.8, -13.6, 0], L.exposure, "burst");
   const rest = STOPS[6].rests[0];
   const shot = path([
     { t: 0, pos: [-6.8, -13.6 - STAND, 1.5], at: [-6.8, -9, 1.5], mm: 24, ap: 0 },
@@ -74,7 +75,7 @@ export const load: LoadPlace = async (gl) => {
   return {
     scene, place, look: L, sway: 0.34, shot,
     update(c: Ctx) {
-      enter(c.u / 1.4);
+      enter.at(c.u - IN);
       const el = film.painted;
       if (el && c.u > rest - 1) {
         const [a, b] = corner.map((q) => p.copy(q).project(c.cam) && [p.x * 50 + 50, 50 - p.y * 50]);

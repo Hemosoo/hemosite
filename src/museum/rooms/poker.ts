@@ -13,7 +13,8 @@ import { clamp01, damp, ease, newShot, path, span } from "../../stage/shot";
 import { at } from "../../stage/screens";
 import type { Ctx, LoadPlace } from "../../stage/types";
 import { STOPS } from "../script";
-import { firstMesh, leaves, motor, Spring, STAND, sun } from "./parts";
+import { firstMesh, motor, Spring, STAND, sun } from "./parts";
+import { IN, page } from "../wall";
 
 const CARDS = ["Ah", "Kd", "10s", "9c", "7d", "6h", "2c", "back"];
 
@@ -101,7 +102,8 @@ export const load: LoadPlace = async (gl) => {
   ["7d", "Ah", "10s", "2c", "Kd"].forEach((c, i) => hands.push({ k: card(c), to: new THREE.Vector3((i - 2) * 0.069, 0, 0.225), ry: Math.sin(i * 9) * 0.03, at: 2.6 + (i < 3 ? i * 0.13 : 1.5 + (i - 3) * 1.6), flip: 1, mine: 0 }));
   const LOOP = 17;
 
-  const enter = leaves(scene, [0, -6.4, 0], L.exposure), exit = leaves(scene, [0, 6.4, 0], L.exposure);
+  const enter = page(scene, [0, -6.4, 0], L.exposure, "cross");
+  page(scene, [0, 6.4, 0], L.exposure, "blank").at(-9);
   const rest = STOPS[5].rests[0], end = STOPS[5].end;
   const base = path([
     { t: 0, pos: [0, -6.4 - STAND, 1.5], at: [0, -2, 1.5], mm: 24, ap: 0 },
@@ -133,8 +135,7 @@ export const load: LoadPlace = async (gl) => {
       const u = c.u, still = !c.moving && Math.abs(u - rest) < 0.5;
       sit = c.seated;
       const clear = sit > 0.5;
-      enter(u / 1.4);
-      exit(1 - (u - 7.9) / 1.1);
+      enter.at(u - IN);
       // ── it builds ──
       const rise = motor((u - 0.9) / 1.7), turn = motor((u - 0.9) / 2.3), spin = (1 - turn) * -2.4, low = (H - 0.2) * (1 - rise);
       column.position.y = -low;

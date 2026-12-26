@@ -36,6 +36,13 @@ export interface PlaceUniforms {
   uPaintK: { value: number };
   /** What the eye point can see, so paint only lands where a painter standing there would put it. */
   uPaintD: { value: THREE.Texture | null };
+  /** Somebody's shadow: his outline seen from a lamp, that view, how dark, and how far off he stands. */
+  uSil: { value: THREE.Texture | null };
+  uSilM: { value: THREE.Matrix4 };
+  uSilK: { value: number };
+  uSilD: { value: number };
+  /** Standing water where the action needs it: x, z, radius, how much. */
+  uPool: { value: THREE.Vector4 };
 }
 export const placeUniforms = (): PlaceUniforms => ({
   uKeys: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 100, 0, 0)) },
@@ -54,6 +61,11 @@ export const placeUniforms = (): PlaceUniforms => ({
   uPaintC: { value: new THREE.Color(0.012, 0.012, 0.014) },
   uPaintK: { value: 0.93 },
   uPaintD: { value: null },
+  uSil: { value: null },
+  uSilM: { value: new THREE.Matrix4() },
+  uSilK: { value: 0 },
+  uSilD: { value: 0 },
+  uPool: { value: new THREE.Vector4(0, 0, 1, 0) },
 });
 
 /**
@@ -123,7 +135,7 @@ export function patchSurface(m: THREE.MeshStandardMaterial, o: SurfaceOpts) {
       `#include <common>
 varying vec3 vWP; varying vec3 vWN;${o.scored ? " varying vec2 vScore;" : ""}
 uniform vec4 uKeys[4]; uniform vec3 uProbe, uBoxMin, uBoxMax; uniform float uBoxed, uLight, uMix, uMean, uRange, uRange2, uMirrorK, uMacro, uWet, uLive, uSat;
-uniform sampler2D uMirror, uPaint, uPaintD; uniform mat4 uPaintM; uniform vec3 uPaintC; uniform float uPaintK; uniform vec2 uRes; uniform sampler2D uLm2;
+uniform sampler2D uMirror, uPaint, uPaintD; uniform mat4 uPaintM; uniform vec3 uPaintC; uniform float uPaintK; uniform vec2 uRes; uniform sampler2D uLm2; uniform sampler2D uSil; uniform mat4 uSilM; uniform float uSilK, uSilD; uniform vec4 uPool;
 ${NOISE}
 vec3 boxed(vec3 d, vec3 p){
   if (uBoxed < .5) return d;
@@ -147,7 +159,7 @@ vec3 boxed(vec3 d, vec3 p){
         ` // map done
  float mac = vnoise(vWP * .7) * .55 + vnoise(vWP * 2.9 + 7.) * .3 + vnoise(vWP * 11.) * .15;
  diffuseColor.rgb *= 1. + (mac - .5) * uMacro;
- ${o.wet ? "float wet = smoothstep(.5, .66, vnoise(vWP * .55 + 3.) * .62 + vnoise(vWP * 1.9) * .28 + mac * .12) * uWet; float damp = uWet * .55; diffuseColor.rgb *= mix(1., .5, max(wet, damp));" : ""}`
+ ${o.wet ? "float wet = smoothstep(.5, .66, vnoise(vWP * .55 + 3.) * .62 + vnoise(vWP * 1.9) * .28 + mac * .12) * uWet; wet = max(wet, uPool.w * smoothstep(1., .72, length((vWP.xz - uPool.xy) * vec2(1., .55)) / uPool.z + (vnoise(vWP * 1.3 + 7.) - .5) * .7)); float damp = uWet * .55; diffuseColor.rgb *= mix(1., .5, max(wet, damp));" : ""}`
       );
     if (o.packed)
       f = f
@@ -169,6 +181,8 @@ vec3 boxed(vec3 d, vec3 p){
           `
  vec3 lmL = texture2D(lightMap, vLightMapUv).rgb * uRange * uLight;
  ${o.lm2 ? "lmL = mix(lmL, texture2D(uLm2, vLightMapUv).rgb * uRange2 * uLight, uMix);" : ""}
+ if (uSilK > .001) { vec4 sq = uSilM * vec4(vWP, 1.); vec2 sv = sq.xy / sq.w * .5 + .5; float past = sq.w - uSilD;
+   if (past > 0. && min(sv.x, sv.y) > 0. && max(sv.x, sv.y) < 1.) lmL *= 1. - uSilK * textureLod(uSil, sv, clamp(past * .2, 0., 3.4)).r * smoothstep(0., .4, past); }
  float relief = 1.;
  #ifdef USE_NORMALMAP
  { vec3 n0 = normalize(vWN) * (gl_FrontFacing ? 1. : -1.), n1 = inverseTransformDirection(normal, viewMatrix);

@@ -13,7 +13,8 @@ import { look } from "../../stage/post";
 import { damp, path } from "../../stage/shot";
 import type { Ctx, LoadPlace } from "../../stage/types";
 import { STOPS } from "../script";
-import { leaves, motor, Spring, STAND, sun } from "./parts";
+import { motor, Spring, STAND, sun } from "./parts";
+import { IN, page } from "../wall";
 
 const N = 7, INNER = 0.185;
 
@@ -75,7 +76,8 @@ export const load: LoadPlace = async (gl) => {
   scene.add(next);
   next.traverse((o) => void (o.castShadow = true));
 
-  const enter = leaves(scene, [-3.4, -16, 0], L.exposure), exit = leaves(scene, [0, 6.0, 0], L.exposure);
+  const enter = page(scene, [-3.4, -16, 0], L.exposure, "gash");
+  page(scene, [0, 6.0, 0], L.exposure, "blank").at(-9);
   const rest = STOPS[4].rests[0], end = STOPS[4].end;
   const shot = path([
     { t: 0, pos: [-3.4, -16 - STAND, 1.5], at: [-3.4, -12, 1.5], mm: 24, ap: 0 },
@@ -92,8 +94,7 @@ export const load: LoadPlace = async (gl) => {
     scene, place, look: L, sway: 0.16, shot,
     update(c: Ctx) {
       const u = c.u, still = !c.moving && Math.abs(u - rest) < 0.5, up = motor((u - 1.0) / 2.2);
-      enter(u / 1.4);
-      exit(1 - (u - 7.4) / 1.1);
+      enter.at(u - IN);
       if (seen < 0) seen = c.clicks;
       if (c.clicks !== seen && still) ask = true;
       seen = c.clicks;

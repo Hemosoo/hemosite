@@ -119,6 +119,8 @@
 .m-you { pointer-events: none; fill: #d2431a; }
 .m-you path { opacity: 0.4; }
 .f-hint { position: absolute; left: 50%; bottom: var(--foot); margin: 0; transform: translateX(-50%); font: 560 15.5px/1.2 var(--face); color: var(--ink); opacity: 0; transition: opacity 0.6s; pointer-events: none; }
+.f-hint span:last-child { display: none; }
+@media (hover: none) { .f-hint span:first-child { display: none; } .f-hint span:last-child { display: inline; } }
 .f-hint.is-on { opacity: 1; transition-delay: 1.6s; }
 .f-wait { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); margin: 0; font: 560 16px var(--face); color: var(--ink); opacity: 0; transition: opacity 0.4s; pointer-events: none; }
 .f-wait.is-on { opacity: 1; transition-delay: 0.5s; }
