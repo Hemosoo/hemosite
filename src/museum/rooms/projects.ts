@@ -78,7 +78,7 @@ void main(){ bool back = dot(v, w) < 0.; vec2 p = back ? vec2(1. - q.x, q.y) : q
   place.group.updateMatrixWorld(true);
   const solid: THREE.Mesh[] = [];
   sheet.forEach((s) => s.o.traverse((x) => void ((x as THREE.Mesh).isMesh && solid.push(x as THREE.Mesh))));
-  const cuts = new Cuts(place, solid, { gap: 0.05, slip: 0.09, line: 0.006, hold: 2.9, shut: 0.9 });
+  const cuts = new Cuts(place, solid, { gap: 0.07, slip: 0.13, line: 0.006, hold: 2.9, shut: 0.9 });
   cuts.warm(scene);
   const move = kata([...openers(enter, shot, IN), raised(shot, [HIT - 0.8, HIT - 0.45], true), strike(shot, HIT, a, b, { s: 2.1, near: 0.78 }), ready(shot, [end - 0.45, end + 1])]);
   const way = b.clone().sub(a).normalize(), across = new THREE.Plane().setFromCoplanarPoints(a, b, shot(HIT, newShot()).pos.clone());
