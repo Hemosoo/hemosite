@@ -47,12 +47,14 @@ export const sky = {
   uCutP: { value: new THREE.Vector4(0, 1, 0, 0) },
   uCutS: { value: 0 },
   uCutK: { value: 0 },
+  /** How far along the line the stroke has got: from where, and the radius. The line glows behind it by uCutK. */
+  uSeam: { value: new THREE.Vector4() },
 };
 export type Sky = typeof sky;
 
 /** Goes first in a fragment shader that knows vWP: throws away the half that isn't being drawn, and lights the edge that is. */
 export const CUT = /* glsl */ `
-uniform vec4 uCutP; uniform float uCutS, uCutK;
+uniform vec4 uCutP, uSeam; uniform float uCutS, uCutK;
 float cutD(vec3 p){ return dot(vec4(p, 1.), uCutP); }`;
 /** Where he keeps the light off things. */
 const BODY = /* glsl */ `
@@ -147,7 +149,7 @@ ${NOISE}${AIR}${CUT}${o.baked ? BODY : ""}`)
       f = f
         .replace("#include <lights_fragment_begin>", "#include <lights_fragment_begin>\n reflectedLight.directDiffuse *= uLive; reflectedLight.directSpecular *= uLive;")
         .replace("#include <lights_fragment_maps>", `{ vec3 nW = inverseTransformDirection(normal, viewMatrix); iblIrradiance += PI * textureCubeUV(envMap, nW, 1.).rgb * envMapIntensity * uEnv; ${refl} radiance += env * uEnv; }`);
-    f = f.replace("#include <fog_fragment>", "gl_FragColor.rgb = air(gl_FragColor.rgb, vViewPosition);");
+    f = f.replace("#include <fog_fragment>", "if (uCutK > .002) { float sd = abs(cutD(vWP)); if (distance(vWP, uSeam.xyz) < uSeam.w) gl_FragColor.rgb += (vec3(2.6, 3.3, 4.8) * (1. - smoothstep(0., max(.09, fwidth(sd) * 1.6), sd)) + vec3(.06, .2, .9) * exp(-sd * 2.6)) * uCutK * (1. - .92 * pow(abs(dot(normalize(vWN), uCutP.xyz)), 6.)); }\n gl_FragColor.rgb = air(gl_FragColor.rgb, vViewPosition);");
     s.fragmentShader = f;
   };
   return m;

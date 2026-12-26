@@ -189,7 +189,7 @@ export default function App() {
         </header>
         <Section at={k} go={(i) => nav.current?.goTo(nav.current.stopIndex(i))} />
         <p className={`c-hint${at === 0 && up ? " is-on" : ""}`} aria-hidden>
-          Scroll to walk
+          Scroll to walk, drag to cut
         </p>
         <p className="c-tip" aria-hidden ref={(el) => void (film.tip = el)} />
       </div>

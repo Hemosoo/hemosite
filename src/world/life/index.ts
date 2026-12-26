@@ -33,6 +33,10 @@ export interface Life {
   root: THREE.Object3D;
   /** The stretch of the route it can be seen from. */
   on: [number, number];
+  /** And again at the very end, when the town is open. */
+  also?: [number, number];
+  /** Flies free of the town: the last cut doesn't go through it. */
+  loose?: boolean;
   /** Also drawn in the model on the bench and the workshop around us. */
   everywhere?: boolean;
   /** How much of it to draw, 0..1, in the pass about to start. */
@@ -42,6 +46,8 @@ export interface Life {
   camera?(e: Eye, seated: number, t: number): void;
   dispose?(): void;
 }
+/** Whether something is about at this point of the route. */
+export const about = (l: Life, t: number) => (t >= l.on[0] && t <= l.on[1]) || (!!l.also && t >= l.also[0] && t <= l.also[1]);
 export interface Kit {
   model: Model;
   scene: THREE.Scene;

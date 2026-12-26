@@ -168,10 +168,18 @@ export function createNav(h: { onArrive(c: Checkpoint, i: number): void; onLeave
   };
 
   const wheel = (e: WheelEvent) => push(((e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY) / 100) * PUSH);
-  let ty = 0;
-  const ts = (e: TouchEvent) => (ty = e.touches[0].clientY);
+  // up and down is walking; across is a cut
+  let tx = 0, ty = 0, axis = 0;
+  const ts = (e: TouchEvent) => {
+    tx = e.touches[0].clientX;
+    ty = e.touches[0].clientY;
+    axis = 0;
+  };
   const tm = (e: TouchEvent) => {
-    const y = e.touches[0].clientY;
+    const y = e.touches[0].clientY, ax = Math.abs(e.touches[0].clientX - tx), ay = Math.abs(y - ty);
+    if (!axis && Math.max(ax, ay) < 9) return;
+    axis ||= ay >= ax ? 1 : 2;
+    if (axis === 2) return;
     push(((ty - y) / 100) * PUSH * 1.7);
     ty = y;
   };
@@ -198,15 +206,31 @@ export function createNav(h: { onArrive(c: Checkpoint, i: number): void; onLeave
     film.mouse.has = true;
     film.mouse.touch = e.pointerType === "touch";
   };
-  let dx = 0, dy = 0;
+  let dx = 0, dy = 0, held1 = false;
+  const ctl = "a, button, input, .c-poker, .qv";
   const down = (e: PointerEvent) => {
     point(e);
     dx = e.clientX;
     dy = e.clientY;
+    held1 = e.button === 0 && !(e.target as Element | null)?.closest?.(ctl);
+    if (held1) document.documentElement.classList.add("is-held");
   };
-  // a press is a press, a drag is a walk
+  // a drag cuts along itself as soon as its direction is clear
+  const drag = (e: PointerEvent) => {
+    point(e);
+    const d = Math.hypot(e.clientX - dx, e.clientY - dy), touch = e.pointerType !== "mouse";
+    if (!held1 || film.locked || film.paused || film.seated || film.moving || d < (touch ? 46 : 64) || (touch && axis !== 2)) return;
+    held1 = false;
+    film.cuts.push({ x0: (dx / innerWidth) * 2 - 1, y0: 1 - (dy / innerHeight) * 2, x1: film.mouse.x, y1: film.mouse.y });
+  };
+  const off = () => {
+    held1 = false;
+    document.documentElement.classList.remove("is-held");
+  };
+  // a press is a press
   const up = (e: PointerEvent) => {
-    if (Math.hypot(e.clientX - dx, e.clientY - dy) < 9 && !(e.target as Element | null)?.closest?.("a, button, input, .c-poker, .qv") && !film.locked && !skip()) film.mouse.down++;
+    off();
+    if (Math.hypot(e.clientX - dx, e.clientY - dy) < 9 && !(e.target as Element | null)?.closest?.(ctl) && !film.locked && !skip()) film.mouse.down++;
   };
   addEventListener("wheel", wheel, { passive: true });
   addEventListener("touchstart", ts, { passive: true });
@@ -214,7 +238,8 @@ export function createNav(h: { onArrive(c: Checkpoint, i: number): void; onLeave
   addEventListener("keydown", key);
   addEventListener("popstate", pop);
   addEventListener("hashchange", pop);
-  addEventListener("pointermove", point, { passive: true });
+  addEventListener("pointermove", drag, { passive: true });
+  addEventListener("pointercancel", off);
   addEventListener("pointerdown", down, { passive: true });
   addEventListener("pointerup", up, { passive: true });
   return {
@@ -229,7 +254,9 @@ export function createNav(h: { onArrive(c: Checkpoint, i: number): void; onLeave
       removeEventListener("keydown", key);
       removeEventListener("popstate", pop);
       removeEventListener("hashchange", pop);
-      removeEventListener("pointermove", point);
+      removeEventListener("pointermove", drag);
+      removeEventListener("pointercancel", off);
+      off();
       removeEventListener("pointerdown", down);
       removeEventListener("pointerup", up);
     },

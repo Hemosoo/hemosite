@@ -41,13 +41,13 @@ export class Toss {
     return this.seed / 2147483647;
   }
   /** Meet the blade at `at` after `hit` seconds; `n` is the normal of the stroke; both in the world. */
-  throw(o: Tossed, cam: THREE.Camera, at: THREE.Vector3, n: THREE.Vector3, hit: number) {
+  throw(o: Tossed, cam: THREE.Camera, at: THREE.Vector3, n: THREE.Vector3, hit: number, size = 1) {
     if (this.live.length > 3) this.drop(this.live[0]);
     const cq = cam.getWorldQuaternion(new THREE.Quaternion()), up = new THREE.Vector3(0, 1, 0).applyQuaternion(cq), right = new THREE.Vector3(1, 0, 0).applyQuaternion(cq);
     const f = o.face ?? new THREE.Euler(0.5, 0.6, 0.2), r = () => this.rnd() - 0.5;
     const q = cq.clone().multiply(Q.setFromEuler(E.set(f.x + r() * 0.5, f.y + r() * 0.6, f.z + r() * 0.8)));
     const local = n.clone().applyQuaternion(q.clone().invert()).normalize(), c = r() * 0.012;
-    const h = slice(o.g, new THREE.Plane(local, c)), root = new THREE.Group();
+    const h = slice(size === 1 ? o.g : o.g.clone().scale(size, size, size), new THREE.Plane(local, c)), root = new THREE.Group();
     const halves = [h.over, h.under].map((g) => {
       const m = new THREE.Mesh(g ?? new THREE.BufferGeometry(), o.mats);
       m.renderOrder = 1;
@@ -57,8 +57,8 @@ export class Toss {
     this.group.add(root);
     const side = this.rnd() < 0.5 ? -1 : 1;
     this.live.push({
-      root, halves, t: 0, hit, at: at.clone(), from: at.clone().addScaledVector(up, -0.95).addScaledVector(right, side * 0.42), q,
-      axis: new THREE.Vector3(1, side * 0.6, 0.35 * side).normalize(), spin: (o.spin ?? 7) * -side, n: local, up, s: 1,
+      root, halves, t: 0, hit, at: at.clone(), from: at.clone().addScaledVector(up, -0.95 * size).addScaledVector(right, side * 0.42 * size), q,
+      axis: new THREE.Vector3(1, side * 0.6, 0.35 * side).normalize(), spin: (o.spin ?? 7) * -side, n: local, up, s: size,
     });
     this.update(0);
   }
@@ -80,11 +80,11 @@ export class Toss {
       o.root.position.lerpVectors(o.from, o.at, e);
       o.root.quaternion.copy(o.q).multiply(Q.setFromAxisAngle(o.axis, (e - 1) * o.spin * 0.6));
       if (d <= 0) continue;
-      const w = d < SLOW ? d * 0.17 : SLOW * 0.17 + (d - SLOW) * (0.17 + 0.95 * Math.min(1, (d - SLOW) / 0.35));
+      const w = d < SLOW ? d * 0.22 : SLOW * 0.22 + (d - SLOW) * (0.22 + 0.95 * Math.min(1, (d - SLOW) / 0.35));
       const down = o.up.clone().negate().applyQuaternion(Q.copy(o.root.quaternion).invert());
       o.halves.forEach((m, i) => {
         const s = i ? -1 : 1;
-        m.position.copy(o.n).multiplyScalar(s * (0.026 * (1 - Math.exp(-d * 34)) + 0.5 * w)).addScaledVector(down, 4.4 * w * w * (i ? 1.08 : 0.94) - 0.1 * w);
+        m.position.copy(o.n).multiplyScalar(o.s * s * (0.045 * (1 - Math.exp(-d * 34)) + 0.5 * w)).addScaledVector(down, o.s * (4.4 * w * w * (i ? 1.08 : 0.94) - 0.1 * w));
         X.crossVectors(o.n, down).normalize();
         m.quaternion.setFromAxisAngle(X, s * 3.4 * w);
       });

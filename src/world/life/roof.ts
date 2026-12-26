@@ -5,6 +5,7 @@
  */
 import * as THREE from "three";
 import { ease, span } from "../../stage/shot";
+import { LENGTH } from "../script";
 import { add, at, page, plain } from "./parts";
 import type { Beat, Kit, Life } from "./index";
 
@@ -56,10 +57,10 @@ export function planes(k: Kit): Life {
   };
   const a = new THREE.Vector3(), d = new THREE.Vector3(), d2 = new THREE.Vector3();
   return {
-    root, on: [75.6, 99],
+    root, on: [75.6, 99], loose: true,
     update(b: Beat) {
       if (clicks < 0) clicks = b.clicks;
-      const here = b.t > 77.6;
+      const here = b.t > LENGTH - 0.6;
       next -= b.dt * (here ? 1 : 0);
       if (here && (b.clicks !== clicks || ask > 0 || next < 0)) {
         throwOne(b);

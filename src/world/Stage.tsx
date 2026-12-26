@@ -12,9 +12,9 @@ import { quality } from "../stage/place";
 import { Film, look } from "../stage/post";
 import { damp, ease, span } from "../stage/shot";
 import { firstTier, governor, pinned, remember, small, TIERS, type Tier } from "../stage/tier";
-import { hero, type Hero } from "./hero";
+import { hero, type Hero, type Pass } from "./hero";
 import { PrintPass, printOn } from "./hero/print";
-import { lives, type Beat, type Life } from "./life";
+import { about, lives, type Beat, type Life } from "./life";
 import { loadModel, SETS, sky, type Model, type SetName } from "./model";
 import { eyeAt, hourAt, into, K, newEye, newHour, outOf, SWITCH } from "./route";
 import { CHECKPOINTS, film } from "./script";
@@ -34,11 +34,11 @@ function seen(t: number): SetName[] {
 }
 const AROUND: SetName[] = ["studio", "city"], AROUND_NEAR: SetName[] = ["studio", "city", "campus", "tower", "works", "ground"];
 /** The air is as thick as the size we are. It thickens as we shrink onto the bench, and thins again over the rooftops. */
-const thick = (t: number) => (t < SWITCH ? 1 : Math.exp(-Math.log(K) * (1 - ease(span(t, SWITCH, 42.9))) - 2.1 * ease(span(t, 75, 78.4))));
+const thick = (t: number) => (t < SWITCH ? 1 : Math.exp(-Math.log(K) * (1 - ease(span(t, SWITCH, 42.9))) - 2.1 * ease(span(t, 75.4, 79))));
 /** What the eye settles to, room by room: seconds, stops of light, contrast, colour. */
 const EXPOSE: [number, number, number, number][] = [
   [0, 1.28, 1.14, 1.14], [6.5, 1.24, 1.14, 1.12], [8.8, 1.15, 1.12, 1.05], [10, 1.9, 1.14, 0.95], [13, 1.7, 1.12, 0.95], [16, 1.15, 1.1, 0.98], [28, 1.05, 1.1, 1.0], [31, 1.5, 1.08, 0.98], [36, 1.5, 1.08, 0.98], [40, 1.35, 1.1, 1.0],
-  [43, 1.2, 1.12, 1.0], [46, 2.2, 1.12, 1.0], [50, 1.95, 1.12, 1.0], [53, 1.7, 1.1, 1.0], [57, 1.55, 1.1, 1.0], [60, 1.5, 1.14, 0.95], [67, 1.5, 1.14, 0.95], [70, 1.6, 1.12, 1.0], [79, 1.75, 1.1, 1.0],
+  [43, 1.2, 1.12, 1.0], [46, 2.2, 1.12, 1.0], [50, 1.95, 1.12, 1.0], [53, 1.7, 1.1, 1.0], [57, 1.55, 1.1, 1.0], [60, 1.5, 1.14, 0.95], [67, 1.5, 1.14, 0.95], [70, 1.6, 1.12, 1.0], [79, 1.6, 1.12, 1.0], [83, 1.75, 1.1, 1.0],
 ];
 const expose = (t: number) => {
   let i = 0;
@@ -59,7 +59,7 @@ function Director({ tier, onTier, onFirst, onLoad }: { tier: Tier; onTier: (t: T
     model: Model; scene: THREE.Scene; life: Life[]; him: Hero; sun: THREE.DirectionalLight; shadows: THREE.DirectionalLight["shadow"][]; spot: THREE.SpotLight; dome: THREE.Mesh;
   }>(null);
   const R = useRef({
-    eye: newEye(), hour: newHour(), cams: [0, 1, 2].map(() => new THREE.PerspectiveCamera()), ray: new THREE.Raycaster(), rayIn: new THREE.Raycaster(), mx: 0, my: 0, seated: 0, lastT: -9, dirty: 9, beat: 0, gov: governor(), first: false, focus: 5,
+    eye: newEye(), hour: newHour(), cams: [0, 1, 2].map(() => new THREE.PerspectiveCamera()), ray: new THREE.Raycaster(), rayIn: new THREE.Raycaster(), lid: Object.assign(new THREE.PerspectiveCamera(), { matrixAutoUpdate: false, matrixWorldAutoUpdate: false }), mx: 0, my: 0, seated: 0, lastT: -9, dirty: 9, beat: 0, gov: governor(), first: false, focus: 5,
     look: look({ bloom: 0.05, vignette: 0.2 }), v: new THREE.Vector3(),
   });
 
@@ -103,6 +103,8 @@ function Director({ tier, onTier, onFirst, onLoad }: { tier: Tier; onTier: (t: T
       S.current = { model, scene, life, him, sun, shadows, spot, dome };
       if (import.meta.env.DEV) Object.assign(window, { __world: { model, scene, life, him, THREE, gl } });
       life.forEach((l) => scene.add(l.root));
+      // the faces of the last cut are drawn on their own layer; the same lights, so nothing has to be compiled again
+      scene.traverse((o) => (o as THREE.Light).isLight && o.layers.enable(3));
       // every program compiled before the first frame shows
       gl.setRenderTarget(post.scene);
       const c = gl.compileAsync(scene, R.current.cams[1]);
@@ -129,7 +131,14 @@ function Director({ tier, onTier, onFirst, onLoad }: { tier: Tier; onTier: (t: T
 
     // ── the eye ──
     const e = eyeAt(t, r.eye), [cOut, cam, cIn] = r.cams, a = size.width / size.height, narrow = Math.max(0, Math.min(1, (1.5 - a) / 0.95));
-    for (const l of w.life) if (l.camera && t >= l.on[0] && t <= l.on[1]) l.camera(e, r.seated, t);
+    // DEV: a camera put somewhere by hand
+    const by = import.meta.env.DEV ? (window as { __eye?: number[] }).__eye : undefined;
+    if (by) {
+      e.pos.set(by[0], by[2], -by[1]);
+      e.at.set(by[3], by[5], -by[4]);
+      e.fov = by[6] ?? e.fov;
+    }
+    for (const l of w.life) if (l.camera && about(l, t)) l.camera(e, r.seated, t);
     cam.fov = (2 * Math.atan(Math.tan((e.fov * Math.PI) / 360) * (a < 1.5 ? Math.pow(1.5 / a, 0.62) : 1)) * 180) / Math.PI;
     cam.aspect = a;
     cam.position.copy(e.pos);
@@ -197,7 +206,7 @@ function Director({ tier, onTier, onFirst, onLoad }: { tier: Tier; onTier: (t: T
     const beat: Beat = { t, time, dt, cam, eye: e, gl, mx: r.mx, my: r.my, has: m.has && !m.touch, clicks: m.down, moving: film.moving, ray: r.ray, rayIn: onBench ? r.rayIn : null, seated: r.seated, hour: h };
     w.spot.intensity = 0;
     for (const l of w.life) {
-      const on = t >= l.on[0] && t <= l.on[1];
+      const on = about(l, t);
       l.root.visible = on;
       if (on) l.update(beat);
     }
@@ -229,9 +238,9 @@ function Director({ tier, onTier, onFirst, onLoad }: { tier: Tier; onTier: (t: T
       // drawn once even at night: a shadow sampler with no map behind it stops every draw
       if (!s.map || (r.dirty > 0 && h.sunK > 0)) s.needsUpdate = true;
     };
-    const pass = (c: THREE.PerspectiveCamera, scale: number, live: number, gain: number, sets: SetName[], who: "out" | "here" | "in", dome: boolean, detail = 1) => {
+    const pass = (c: THREE.PerspectiveCamera, scale: number, live: number, gain: number, sets: SetName[], who: Pass, dome: boolean, detail = 1) => {
       for (const s of SETS) model.sets[s].root.visible = sets.includes(s);
-      for (const l of w.life) l.root.visible = t >= l.on[0] && t <= l.on[1] && (who === "here" || !!l.everywhere);
+      for (const l of w.life) l.root.visible = about(l, t) && (who === "here" || (who === "loose" ? !!l.loose : who === "low" || who === "lid" ? !l.loose : !!l.everywhere));
       w.him.pass(who);
       for (const l of w.life) l.detail?.(detail * [1, 1, 0.8, 0.55][tier]);
       w.dome.visible = dome;
@@ -262,7 +271,30 @@ function Director({ tier, onTier, onFirst, onLoad }: { tier: Tier; onTier: (t: T
       pass(cOut, K, 0, 1 + 0.5 * (1 - Math.log(1 / Math.max(air, 1 / K)) / Math.log(K)), t > SWITCH && t < 41.6 ? AROUND_NEAR : AROUND, "out", true, 0.5);
     }
     // here
-    pass(cam, 1, 1, 1, show, "here", false);
+    const fin = w.him.finale;
+    if (!fin.open) pass(cam, 1, 1, 1, show, "here", false);
+    else {
+      // cut through: the town, then the faces of the cut, filled in from the backs of what's behind them
+      const half = (c: THREE.PerspectiveCamera, who: Pass) => {
+        pass(c, 1, 1, 1, show, who, false);
+        c.layers.set(3);
+        scene.overrideMaterial = fin.section;
+        gl.render(scene, c);
+        scene.overrideMaterial = null;
+        c.layers.set(0);
+      };
+      half(cam, "low");
+      // the top slides away: which is to say, it's drawn from where the eye would be if the eye had slid
+      if (!fin.over) {
+        const c = r.lid;
+        c.matrixWorld.copy(fin.lid).invert().multiply(cam.matrixWorld);
+        c.matrixWorldInverse.copy(c.matrixWorld).invert();
+        c.projectionMatrix.copy(cam.projectionMatrix);
+        c.projectionMatrixInverse.copy(cam.projectionMatrixInverse);
+        half(c, "lid");
+      }
+      pass(cam, 1, 1, 1, [], "loose", false);
+    }
     // and on the bench
     if (onBench) {
       shadow(1, -3, 0, 0, 74);

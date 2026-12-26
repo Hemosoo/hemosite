@@ -16,6 +16,7 @@
 .c-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .c-site, .c-all, .c-canvas { position: fixed; inset: 0; }
 .c-site { overflow: hidden; }
+.is-held .c-words { user-select: none; -webkit-user-select: none; }
 .c-canvas canvas { display: block; touch-action: none; }
 
 .c-words::before { content: ""; position: absolute; z-index: -1; inset: 0; background: var(--shade, none); }

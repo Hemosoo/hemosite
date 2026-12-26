@@ -19,10 +19,10 @@ export const STOPS: Stop[] = [
   { id: "pennsori", slug: "pennsori", label: "PennSori", rests: [47] },
   { id: "dunking", slug: "dunking", label: "Dunking", rests: [54.5] },
   { id: "poker", slug: "poker", label: "Poker", rests: [62] },
-  { id: "contact", slug: "contact", label: "Contact", rests: [79] },
+  { id: "contact", slug: "contact", label: "Contact", rests: [85] },
 ];
 export const N = STOPS.length;
-export const LENGTH = 79;
+export const LENGTH = 85;
 /** The opening comes before the title, once. */
 export const OPENING = -7;
 export interface Checkpoint {
@@ -52,6 +52,10 @@ export const film = {
   seated: false,
   /** A shot has gone in, and down. */
   made: false,
+  /** The lines have been cut, and every desk knows it. */
+  rung: false,
+  /** A ball put down through the ring by hand: counts up. */
+  dunk: 0,
   mouse: { x: 0, y: 0, has: false, touch: false, down: 0 },
   words: [] as (HTMLElement | null)[],
   /** The dot on the section drawing. */
@@ -62,6 +66,8 @@ export const film = {
   over: -1,
   ready: (() => false) as (k: number) => boolean,
   /** Air thrown about by a strike: where, how hard, how far. Whatever blows about takes it from here. */
+  /** Strokes drawn across the picture, in screen units −1..1, waiting to be answered. */
+  cuts: [] as { x0: number; y0: number; x1: number; y1: number }[],
   gusts: [] as { p: Vector3; k: number; r: number }[],
   /** Until the first frame has been drawn. */
   first: true,

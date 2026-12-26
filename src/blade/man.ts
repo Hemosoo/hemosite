@@ -87,7 +87,7 @@ export function carve(m: THREE.MeshStandardMaterial, k: keyof Skin, uv = false) 
     const cloth = /* glsl */ `
  vec2 cu = ${uv ? "vCuv" : "vec2(atan(vO.x, vO.z) * .125, vO.y)"}; float ao = ${uv ? "1." : "vAoe.x"}, pipe = ${uv ? "0." : "vAoe.z"}; vec2 th = cu * 620.; float px = fwidth(th.x) + fwidth(th.y); float wv = mix(.5, sin(th.x * 3.14159) * sin(th.y * 3.14159 + 3.14159 * floor(th.x)) * .5 + .5, 1. - smoothstep(.4, 1.4, px));
  float slub = wn(vec3(cu * vec2(40., 420.), 1.)) * .5 + wn(vec3(cu * vec2(420., 40.), 4.)) * .5, fade = wn(vec3(cu * 9., 2.)); vec3 cw = uPaint * (.72 + .30 * slub + .34 * wv * .6); cw = mix(cw, uUnder, smoothstep(.55, .95, fade) * .30 ${uv ? "" : "+ smoothstep(.55, .9, vAoe.y) * .35"});
- ${d.kind === 1 ? "float st = stitch(cu, 58.) * (1. - pipe) * (1. - .6 * smoothstep(.25, .9, fwidth(cu.x * 58.) + fwidth(cu.y * 58.))); cw = mix(cw, vec3(.60, .60, .58), st * .46 * (1. - smoothstep(1.5, 2.3, length(fwidth(cu)) / max(1e-6, length(fwidth(vO))))));" : ""} cw = mix(cw, uInk2 * (.8 + .3 * slub), pipe); if (!gl_FrontFacing) cw = vec3(.44, .050, .024) * (.7 + .4 * slub); diffuseColor.rgb = cw * mix(.34, 1., ao); vec3 gTilt = vec3(0.);`;
+ ${d.kind === 1 ? "float st = stitch(cu, 58.) * (1. - pipe) * (1. - .6 * smoothstep(.25, .9, fwidth(cu.x * 58.) + fwidth(cu.y * 58.))); cw = mix(cw, vec3(.60, .60, .58), st * .3 * (1. - smoothstep(1.5, 2.3, length(fwidth(cu)) / max(1e-6, length(fwidth(vO))))));" : ""} cw = mix(cw, uInk2 * (.8 + .3 * slub), pipe); if (!gl_FrontFacing) cw = vec3(.44, .050, .024) * (.7 + .4 * slub); diffuseColor.rgb = cw * mix(.34, 1., ao); vec3 gTilt = vec3(0.);`;
     s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>\n${uv ? "varying vec2 vCuv;" : "varying vec3 vAoe;"} varying vec3 vO; uniform vec3 uPaint, uUnder, uInk2;\n${CARVE}`)
       .replace("vec4 diffuseColor = vec4( diffuse, opacity );", `vec4 diffuseColor = vec4( diffuse, opacity );\n${d.kind === 0 ? wood : cloth}`)
       .replace("#include <normal_fragment_begin>", `#include <normal_fragment_begin>
@@ -259,6 +259,15 @@ export function holding(pose: Pose, at: number, hand: "l" | "r", from: THREE.Vec
   return out.setPosition(GP);
 }
 
+/** A hand flat on something round: `out` points from its middle to the palm, `ahead` the way the fingers go. */
+export function palm(ball: THREE.Vector3, out: THREE.Vector3, ahead: THREE.Vector3, r: number, m: THREE.Matrix4) {
+  bz.copy(out).normalize().negate();
+  by.copy(ahead).addScaledVector(bz, -ahead.dot(bz)).normalize().negate();
+  bx.crossVectors(by, bz);
+  GP.copy(ball).addScaledVector(bz, -(r + 0.026)).addScaledVector(by, 0.085);
+  return m.makeBasis(bx, by, bz).setPosition(GP);
+}
+
 // ── choreography for the body ──────────────────────────────────────────────
 export interface BodyKey {
   t: number;
@@ -315,9 +324,13 @@ export class Body {
     this.ground = ground;
   }
   private hands: BodyKey["hands"] = "none";
-  /** Which way he faces, and how fast he's going. */
+  /** Which way he faces, the height of the floor under him, and how fast he's going. */
   yaw = 0;
+  feet = 0;
   speed = 0;
+  /** Turned aside from where the keys have him facing, and the foot he turns on lifted. */
+  spin = 0;
+  hop = 0;
   at(t: number, sword: Pose | null, time = 0) {
     this.stand(t, time);
     if (sword) this.hold(sword);
@@ -336,7 +349,7 @@ export class Body {
     const kp = walk ? (u < 0.12 ? (u * u) / 0.24 : u > 0.88 ? 1 - ((1 - u) * (1 - u)) / 0.24 : u - 0.06) / 0.88 : k;
     const x = lerp(a.p[0], b.p[0], kp), z = lerp(a.p[2], b.p[2], kp), y0 = lerp(a.p[1], b.p[1], kp), air = mix("air") + (walk ? 0 : 0);
     const head = walk ? Math.atan2(b.p[0] - a.p[0], b.p[2] - a.p[2]) : 0;
-    const yaw = walk ? head + (Math.atan2(Math.sin(a.yaw - head), Math.cos(a.yaw - head)) * (1 - ease3(Math.min(1, u * 5)))) + Math.atan2(Math.sin(b.yaw - head), Math.cos(b.yaw - head)) * ease3(Math.max(0, u * 5 - 4)) : a.yaw + dy * k;
+    const yaw = walk ? head + (Math.atan2(Math.sin(a.yaw - head), Math.cos(a.yaw - head)) * (1 - ease3(Math.min(1, u * 5)))) + Math.atan2(Math.sin(b.yaw - head), Math.cos(b.yaw - head)) * ease3(Math.max(0, u * 5 - 4)) : a.yaw + dy * k + this.spin;
     S.yaw = yaw;
     const fx = Math.sin(yaw), fz = Math.cos(yaw), lx = Math.cos(yaw), lz = -Math.sin(yaw);
     const stand = (f: Foot, sg: number, w: number) => {
@@ -380,6 +393,7 @@ export class Body {
       stand(S.r, -1, 1);
       // a shift of weight lifts whichever foot has furthest to go
       if (L > 0.12 && u > 0 && u < 1) (step >= 0 ? S.r : S.l).p.y += Math.sin(Math.PI * u) * 0.05;
+      S.r.p.y += this.hop;
       S.hips.set(x + fx * step * 0.04, y0 + 0.9 - low * 0.27 - Math.abs(step) * 0.07 + breath * 0.5 + air, z + fz * step * 0.04);
       if (air > 0) {
         S.l.p.y += air * 0.85;
@@ -397,6 +411,7 @@ export class Body {
     S.look = mix("look") + S.swing * 0.1;
     this.hands = (u < 0.5 ? a : b).hands ?? "none";
     this.yaw = yaw;
+    this.feet = y0;
     this.speed = speed;
     S.hl = S.hr = null;
     this.man.pose(S);
@@ -407,6 +422,24 @@ export class Body {
     this.S.look = THREE.MathUtils.clamp(this.S.look + look, -1.1, 1.1);
     this.S.nod += nod;
     this.man.pose(this.S);
+  }
+  grip(h: BodyKey["hands"]) {
+    this.hands = h;
+  }
+  /** Or on something else. */
+  reach(r: THREE.Matrix4 | null, l: THREE.Matrix4 | null = null) {
+    if (r) this.S.hr = r;
+    if (l) this.S.hl = l;
+    this.man.pose(this.S);
+  }
+  /** Shift his weight a little: for standing about. */
+  ease(o: { bend?: number; turn?: number; side?: number; low?: number }) {
+    this.S.bend += o.bend ?? 0;
+    this.S.turn += o.turn ?? 0;
+    this.S.side += o.side ?? 0;
+    this.S.hips.y -= o.low ?? 0;
+    this.man.pose(this.S);
+    atHip(this.man, this.saya);
   }
   /** Then put his hands on the sword. */
   hold(sword: Pose) {

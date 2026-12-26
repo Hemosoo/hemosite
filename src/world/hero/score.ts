@@ -22,7 +22,7 @@ export interface Hit {
   w: [number, number];
   print: number;
 }
-export const HIT = { block: -3.84, gate: 1.5, shutter: 11.42, shutter2: 11.62, card: 15.05, line: 19.75, web: 23.95, dive: 40.36, curtain: 48.2, deck: 61.0, rope: 68.32 };
+export const HIT = { block: -3.84, gate: 1.5, shutter: 11.42, shutter2: 11.62, card: 15.05, line: 19.75, web: 24.07, dive: 40.36, curtain: 48.2, dunk: 56.5, deck: 61.0, rope: 68.32, town: 77.7, plant: 79.5 };
 export const HITS: Hit[] = [
   { t: HIT.block, slow: 0.22, w: [0.12, 0.5], print: 1 },
   { t: HIT.gate, slow: 0.2, w: [0.16, 0.42], print: 1 },
@@ -33,8 +33,11 @@ export const HITS: Hit[] = [
   { t: HIT.web, slow: 0.24, w: [0.5, 0.3], print: 0.9 },
   { t: HIT.dive, slow: 0.22, w: [0.5, 0.34], print: 1 },
   { t: HIT.curtain, slow: 0.2, w: [0.3, 0.5], print: 1 },
+  { t: HIT.dunk, slow: 0.26, w: [0.3, 0.34], print: 0.85 },
   { t: HIT.deck, slow: 0.22, w: [0.2, 0.4], print: 1 },
   { t: HIT.rope, slow: 0.25, w: [0.12, 0.3], print: 0.9 },
+  { t: HIT.town, slow: 0.13, w: [0.4, 0.7], print: 1 },
+  { t: HIT.plant, slow: 0.55, w: [0.05, 0.24], print: 0 },
 ];
 const smooth = (x: number) => ((x = Math.max(0, Math.min(1, x))), x * x * (3 - 2 * x));
 /** How fast the route's clock runs here, walking forwards. */
@@ -46,7 +49,9 @@ export const slowAt = (t: number) => HITS.reduce((v, h) => {
 // ── where he is ──────────────────────────────────────────────────────────
 const E = face(1, 0), N = Math.PI, W = face(-1, 0), S0 = 0;
 /** Where the block stood, and the way it faced. */
-const B0: V3 = [-53.2, -26.35, 0.04], FRONT = face(-0.91, -0.42);
+const B0: V3 = [-53.2, -26.35, 0.04], T0: V3 = [-53.3, -27.1, 0.04], FRONT = face(-0.91, -0.42);
+/** At the edge of the roof, facing whoever is at the bench. */
+export const ROOF: V3 = [6.9, -11.3, 46], LOOK = face(1, 0.6);
 /** On the bench he leaves the ground at one size and lands at another; see `stature`. */
 export const LEAP: [number, number] = [39.25, 41.35];
 export const KEYS: BodyKey[] = [
@@ -59,27 +64,30 @@ export const KEYS: BodyKey[] = [
   k(-1.5, [...B0], FRONT, { hands: "right", low: 0.3, step: 0.6, bend: 0.04, turn: 0.1, nod: 0.02 }),
   k(-1.0, [...B0], FRONT, { hands: "draw", low: 0.12, step: 0.4, bend: 0.08, turn: 0.05, nod: 0.3 }),
   k(-0.62, [...B0], FRONT, { hands: "draw", low: 0.06, step: 0.2, bend: 0.06, nod: 0.34 }),
+  k(-0.36, [...B0], FRONT, { hands: "left", step: 0.15, bend: 0.02, nod: 0.1 }),
   // the gate
-  k(0, [...B0], face(1, 0.55), { hands: "left", step: 0.16, turn: -0.1, look: 0.35, nod: -0.1 }),
-  k(0.3, [...B0], face(1, 0.55), { hands: "left", step: 0.16, turn: -0.1, look: 0.35, nod: -0.1 }),
+  k(0, [...T0], face(1, 0.75), { hands: "left", step: 0.16, turn: -0.1, look: 0.35, nod: -0.1 }),
+  k(0.3, [...T0], face(1, 0.75), { hands: "left", step: 0.16, turn: -0.1, look: 0.35, nod: -0.1 }),
   k(0.95, [-53.1, -26.15, 0.04], face(1, 0.2), { hands: "draw", low: 0.62, step: -0.7, turn: 0.42, bend: 0.26, nod: -0.12, look: -0.2 }),
   k(1.34, [-53.1, -26.15, 0.04], face(1, 0.18), { hands: "draw", low: 0.74, step: -0.75, turn: 0.55, bend: 0.32, nod: -0.16, look: -0.3 }),
   k(1.56, [-52.8, -26.1, 0.04], face(1, 0.12), { hands: "right", low: 0.5, step: -0.95, turn: -0.35, bend: 0.02, nod: -0.08 }),
   k(2.15, [-52.75, -26.1, 0.04], face(1, 0.12), { hands: "right", low: 0.42, step: -0.95, turn: -0.62, bend: -0.04, nod: -0.05, walk: true }),
-  k(4.1, [-44.1, -22.75, 0.04], face(0.7, 0.75), { hands: "none", step: 0.1 }),
-  k(4.75, [-43.9, -22.6, 0.04], face(-0.35, -1), { hands: "left", step: 0.14, turn: -0.1, look: -0.35, nod: -0.04 }),
-  k(5.35, [-43.9, -22.6, 0.04], face(-0.35, -1), { hands: "left", step: 0.14, turn: -0.1, look: -0.35, nod: -0.04, walk: true }),
+  k(3.95, [-43.0, -21.9, 0.04], face(0.8, 0.6), { hands: "none", low: 0.6, step: 0.4, bend: 0.3 }),
+  k(4.4, [-39.9, -20.35, 0.9], face(1, 0.2), { hands: "none", low: 0.5, step: 0.3, bend: 0.2 }),
+  k(4.8, [-39.8, -20.3, 0.9], face(-0.75, -1), { hands: "left", step: 0.14, turn: -0.1, look: -0.35, nod: -0.04 }),
+  k(5.3, [-39.8, -20.3, 0.9], face(-0.75, -1), { hands: "left", step: 0.14, turn: -0.1, look: -0.35, nod: -0.04 }),
+  k(5.75, [-38.6, -22.2, 0.04], face(1, -0.25), { hands: "none", low: 0.6, step: 0.4, bend: 0.3, walk: true }),
   // down the grate and along the steam tunnel
   k(7.9, [-25.5, -23.7, 0.04], face(1, 0.1), { hands: "none", low: 0.5, step: 0.4, bend: 0.3 }),
   k(8.45, [-24.0, -22.3, -5.4], N, { hands: "left", low: 0.95, step: 0.5, bend: 0.45, nod: -0.3, air: 0 }),
   k(8.8, [-24.0, -22.2, -5.4], N, { hands: "none", low: 0.4, step: 0.3, bend: 0.3, walk: true }),
-  k(10.95, [-24.0, -0.9, -5.4], N, { hands: "draw", low: 0.5, step: -0.7, turn: 0.35, bend: 0.25 }),
-  k(11.3, [-24.0, -0.3, -5.4], N, { hands: "both", low: 0.45, step: -0.7, turn: -0.35, bend: 0.0 }),
-  k(11.44, [-24.0, 0.05, -5.4], N, { hands: "both", low: 0.7, step: -0.9, turn: 0.2, bend: 0.25 }),
-  k(11.54, [-24.0, 0.15, -5.4], N, { hands: "both", low: 0.7, step: -0.9, turn: 0.35, bend: 0.1 }),
-  k(11.66, [-24.0, 0.3, -5.4], N, { hands: "both", low: 0.65, step: -1, turn: -0.35, bend: 0.12 }),
-  k(12.0, [-24.0, 0.4, -5.4], N, { hands: "right", low: 0.55, step: -0.9, turn: -0.5, bend: 0.1, walk: true }),
-  k(13.0, [-24.0, 9.9, -5.4], N, { hands: "none", low: 0.85, step: 0.3, bend: 0.4 }),
+  k(10.95, [-24.0, -2.4, -5.4], N, { hands: "draw", low: 0.5, step: -0.7, turn: 0.35, bend: 0.25 }),
+  k(11.3, [-24.0, -1.8, -5.4], N, { hands: "both", low: 0.45, step: -0.7, turn: -0.35, bend: 0.0 }),
+  k(11.44, [-24.0, -1.45, -5.4], N, { hands: "both", low: 0.7, step: -0.9, turn: 0.2, bend: 0.25 }),
+  k(11.54, [-24.0, -1.35, -5.4], N, { hands: "both", low: 0.7, step: -0.9, turn: 0.35, bend: 0.1 }),
+  k(11.66, [-24.0, -1.2, -5.4], N, { hands: "both", low: 0.65, step: -1, turn: -0.35, bend: 0.12 }),
+  k(11.86, [-24.0, -1.1, -5.4], N, { hands: "right", low: 0.55, step: -0.9, turn: -0.5, bend: 0.1, walk: true }),
+  k(12.8, [-24.0, 9.9, -5.4], N, { hands: "none", low: 0.85, step: 0.3, bend: 0.4 }),
   k(13.75, [-24.6, 12.6, 0.6], face(-1, 0.4), { hands: "none", low: 0.8, step: 0.6, bend: 0.4 }),
   // 2026: what doesn't fit
   k(14.35, [-24.8, 12.7, 0.6], W, { hands: "both", low: 0.25, step: 0.55, bend: 0, turn: 0 }),
@@ -90,15 +98,15 @@ export const KEYS: BodyKey[] = [
   k(16.95, [-25.3, 11.4, 0.6], face(-1, -0.4), { hands: "none", low: 0.1, step: 0.2, walk: true }),
   k(17.7, [-27.4, 8.5, 0.6], face(-0.7, -1), { hands: "none", low: 0.7, step: 0.4, bend: 0.4 }),
   // up the front of the building
-  k(18.35, [-29.2, 7.1, 4.2], face(-0.6, 0.6), { hands: "none", low: 0.2, step: 0.6, bend: 0.1, air: 0.4 }),
-  k(18.95, [-30.4, 10.4, 5.9], face(-0.5, 1), { hands: "left", low: 0.85, step: 0.6, bend: 0.4 }),
+  k(18.3, [-31.0, 7.0, 4.2], face(-0.8, 0.6), { hands: "none", low: 0.2, step: 0.6, bend: 0.1, air: 0.4 }),
+  k(18.85, [-32.3, 8.9, 5.9], face(-0.5, 1), { hands: "left", low: 0.85, step: 0.6, bend: 0.4 }),
   // 2025: the line
-  k(19.35, [-30.9, 11.35, 5.9], face(-0.35, 1), { hands: "draw", low: 0.6, step: -0.6, turn: 0.6, bend: 0.2 }),
-  k(19.55, [-30.9, 11.35, 5.9], face(-0.35, 1), { hands: "draw", low: 0.7, step: -0.7, turn: 0.7, bend: 0.24 }),
-  k(19.82, [-30.95, 11.5, 5.9], face(-0.35, 1), { hands: "right", low: 0.6, step: -1, turn: -0.4, bend: 0.1 }),
-  k(20.3, [-30.95, 11.5, 5.9], face(-0.35, 1), { hands: "right", low: 0.5, step: -0.95, turn: -0.75, bend: 0.06, look: 0.4 }),
-  k(20.9, [-30.95, 11.5, 5.9], face(-0.35, 1), { hands: "right", low: 0.5, step: -0.95, turn: -0.75, bend: 0.06, look: 0.4 }),
-  k(21.4, [-30.6, 10.6, 5.9], face(0.4, -1), { hands: "none", low: 0.2, step: 0.3, walk: true }),
+  k(19.32, [-33.1, 9.85, 6.68], face(-0.25, 1), { hands: "draw", low: 0.6, step: -0.6, turn: 0.6, bend: 0.2 }),
+  k(19.55, [-33.1, 9.85, 6.68], face(-0.25, 1), { hands: "draw", low: 0.7, step: -0.7, turn: 0.7, bend: 0.24 }),
+  k(19.82, [-33.1, 9.98, 6.68], face(-0.25, 1), { hands: "right", low: 0.6, step: -1, turn: -0.4, bend: 0.1 }),
+  k(20.3, [-33.1, 9.98, 6.68], face(-0.25, 1), { hands: "right", low: 0.5, step: -0.95, turn: -0.75, bend: 0.06, look: 0.4 }),
+  k(20.9, [-33.1, 9.98, 6.68], face(-0.25, 1), { hands: "right", low: 0.5, step: -0.95, turn: -0.75, bend: 0.06, look: 0.4 }),
+  k(21.35, [-32.2, 8.7, 5.9], face(1, -0.4), { hands: "none", low: 0.2, step: 0.3, walk: true }),
   k(21.95, [-29.9, 8.5, 5.9], face(0.6, -1), { hands: "none", low: 0.8, step: 0.4, bend: 0.4 }),
   k(22.55, [-27.6, 7.0, 9.4], face(1, 0.7), { hands: "none", low: 0.2, step: 0.6, bend: 0.1, air: 0.4 }),
   k(23.1, [-25.2, 10.2, 11.2], face(0.4, 1), { hands: "none", low: 0.85, step: 0.6, bend: 0.4 }),
@@ -147,9 +155,10 @@ export const KEYS: BodyKey[] = [
   k(52.6, [31.4, -13.2, 1.12], S0, { hands: "none", step: 0.1 }),
   k(53.4, [30.6, -15.6, 1.12], face(0.6, 1), { hands: "none", low: 0.12, step: 0.2, look: 0.1 }),
   k(55.1, [30.6, -15.6, 1.12], face(0.6, 1), { hands: "none", low: 0.12, step: 0.2, look: 0.1, walk: true }),
-  k(56.0, [31, -18.6, 1.12], S0, { hands: "none", low: 0.9, step: 0.5, bend: 0.4 }),
-  k(56.45, [31, -19.6, 1.12], S0, { hands: "none", low: 0, step: 0.5, bend: -0.1, air: 1.25 }),
-  k(56.75, [31, -19.95, 1.12], S0, { hands: "none", low: 0.1, step: 0.3, bend: 0.2, air: 1.2 }),
+  k(55.95, [31.05, -18.1, 1.12], S0, { hands: "none", low: 0.95, step: 0.6, bend: 0.4, nod: -0.4 }),
+  k(56.36, [31.12, -19.75, 1.12], S0, { hands: "none", low: 0, step: 0.7, bend: -0.22, nod: -0.3, turn: 0.5, air: 1.62 }),
+  k(56.52, [31.14, -19.98, 1.12], S0, { hands: "none", low: 0, step: 0.5, bend: 0.16, nod: 0.1, turn: -0.2, air: 1.5 }),
+  k(56.95, [31.1, -20.02, 1.12], S0, { hands: "none", low: 0.05, step: 0.3, bend: 0.1, nod: 0.3, turn: -0.1, air: 1.28 }),
   k(57.3, [31, -20.42, 1.12], S0, { hands: "none", low: 0.2, step: 0.1, air: 0 }),
   k(58.3, [31, -20.42, -4.82], S0, { hands: "none", low: 1, step: 0.4, bend: 0.5, nod: -0.2 }),
   // Poker
@@ -164,16 +173,27 @@ export const KEYS: BodyKey[] = [
   k(63.6, [26.6, -17.3, -5.6], face(-1, 0), { hands: "none", walk: true }),
   k(66.4, [10.4, -16.0, -5.55], face(-0.2, 1), { hands: "none" }),
   k(67.2, [10.45, -13.95, -5.55], face(-0.4, -1), { hands: "left", step: 0.1, look: 0.2 }),
-  k(68.0, [10.45, -13.95, -5.55], face(-0.4, -1), { hands: "draw", low: 0.2, step: 0.2, nod: -0.5 }),
-  k(68.4, [10.45, -13.95, -5.55], face(-0.4, -1), { hands: "right", low: 0.3, step: 0.3, nod: -0.6 }),
-  k(68.55, [10.45, -13.95, -5.55], face(-0.4, -1), { hands: "right", low: 0.6, step: 0.3, nod: -0.3 }),
+  k(68.0, [10.45, -13.95, -5.55], face(0.35, -1), { hands: "draw", low: 0.3, step: 0.25, turn: 0.4, nod: -0.05 }),
+  k(68.4, [10.45, -13.95, -5.55], face(0.35, -1), { hands: "right", low: 0.35, step: 0.3, turn: -0.4, nod: 0.05 }),
+  k(68.62, [10.45, -13.95, -5.55], face(0.1, -1), { hands: "right", low: 0.75, step: 0.35, turn: -0.4, nod: -0.5 }),
   k(69.4, [10.45, -13.95, -5.55], face(-0.5, -1), { hands: "left", low: 0.05, step: 0.1, nod: -0.2, look: 0.2 }),
   k(73.3, [10.45, -13.95, -5.55], face(-1, -0.2), { hands: "left", low: 0.05, step: 0.1, nod: -0.1 }),
   k(73.79, [10.45, -13.95, -5.55], face(-1, -0.2), { hands: "left", low: 0.1, step: 0.1 }),
   k(73.8, [10.45, -13.95, 46], face(-1, -0.2), { hands: "left", low: 0.1, step: 0.1, walk: true }),
   // the roof
-  k(75.4, [3.6, -14.2, 46], face(-1, -0.6), { hands: "left", step: 0.15, nod: -0.2 }),
-  k(79, [3.6, -14.2, 46], face(-1, -0.6), { hands: "left", step: 0.15, nod: -0.2 }),
+  k(75.0, [5.4, -13.6, 46], face(0.4, 1), { hands: "none", walk: true }),
+  k(75.8, [...ROOF], LOOK, { hands: "none", step: 0.14 }),
+  k(76.2, [...ROOF], LOOK, { hands: "left", step: 0.14, turn: -0.08, nod: -0.02 }),
+  k(77.0, [...ROOF], LOOK, { hands: "left", step: 0.14, turn: -0.08, nod: -0.02 }),
+  k(77.42, [...ROOF], LOOK, { hands: "draw", low: 0.5, step: -0.24, turn: 0.6, bend: 0.2, nod: -0.05, look: -0.4 }),
+  k(77.6, [...ROOF], LOOK, { hands: "draw", low: 0.6, step: -0.26, turn: 0.66, bend: 0.24, nod: -0.08, look: -0.4 }),
+  k(77.78, [...ROOF], LOOK, { hands: "right", low: 0.55, step: -0.28, turn: -0.4, bend: 0.12 }),
+  k(78.5, [...ROOF], LOOK, { hands: "right", low: 0.42, step: -0.28, turn: -0.75, bend: 0.04, look: 0.4 }),
+  k(79.1, [...ROOF], LOOK, { hands: "both", low: 0.02, step: 0.12, bend: -0.06, nod: 0.05 }),
+  k(79.34, [...ROOF], LOOK, { hands: "both", low: 0.0, step: 0.12, bend: -0.08, nod: 0.05 }),
+  k(79.52, [...ROOF], LOOK, { hands: "both", low: 0.3, step: 0.14, bend: 0.24, nod: 0.3 }),
+  k(80.6, [...ROOF], LOOK, { hands: "both", low: 0.04, step: 0.1, bend: 0.1, nod: 0.16 }),
+  k(99, [...ROOF], LOOK, { hands: "both", low: 0.04, step: 0.1, bend: 0.1, nod: 0.16 }),
 ];
 /** The aisle climbs in steps; everywhere else the keys say how high the floor is. */
 export const ground = (x: number, z: number, y: number) => {
@@ -196,6 +216,16 @@ export function from(p: V3, yaw: number, o: SwingDef): Item & { impact: number; 
 }
 /** In or out of the scabbard at his hip, wherever he's got to. */
 export const sheath = (b: Body, t: [number, number], a: number, z: number, e = (x: number) => x * x * (3 - 2 * x)): Item => free(t, (u, out) => void drawnFrom(b.saya, a + (z - a) * e(u), out));
+/** Held, or carried from one place to another: said from where he stands. */
+const carry = (p: V3, yaw: number, t: [number, number], a: { p: V3; d: V3; e: V3 }, b = a, e = (x: number) => x): Item => {
+  const O = new THREE.Vector3(...P3(...p)), q = new THREE.Quaternion().setFromAxisAngle(Y, yaw), A = new THREE.Vector3(...a.p).applyQuaternion(q).add(O), B = new THREE.Vector3(...b.p).applyQuaternion(q).add(O);
+  const qa = aim(new THREE.Vector3(...a.d), new THREE.Vector3(...a.e), new THREE.Quaternion()).premultiply(q), qb = aim(new THREE.Vector3(...b.d), new THREE.Vector3(...b.e), new THREE.Quaternion()).premultiply(q);
+  return free(t, (u, out) => {
+    out.p.lerpVectors(A, B, e(u));
+    out.q.slerpQuaternions(qa, qb, e(u));
+    out.draw = 1;
+  });
+};
 const quick = (x: number) => x * x, settle = (x: number) => 1 - (1 - x) ** 3;
 export interface Move {
   on: [number, number];
@@ -203,16 +233,17 @@ export interface Move {
 }
 export const CUT = {
   gate: from([-52.85, -26.12, 0.04], face(1, 0.12), { t: [1.4, 1.95], c: [-0.08, 1.12, 0.08], from: [0.72, -0.62, 0.2], through: [0.02, 0.16, 1], r: 0.52, hit: 0.18, past: 0.62, lag: 0.5 }),
-  shutter: from([-24, 0.05, -5.4], N, { t: [11.3, 11.52], c: [0, 1.15, 0.05], from: [-0.45, 0.85, -0.3], through: [0.12, -0.02, 1], r: 0.46, hit: 0.55, past: 0.5, lag: 0.7 }),
-  shutter2: from([-24, 0.22, -5.4], N, { t: [11.53, 11.86], c: [0, 1.15, 0.05], from: [0.45, 0.88, -0.25], through: [-0.12, -0.02, 1], r: 0.46, hit: 0.28, past: 0.55, lag: 0.6 }),
+  shutter: from([-24, -1.45, -5.4], N, { t: [11.3, 11.52], c: [0, 1.15, 0.05], from: [-0.45, 0.85, -0.3], through: [0.12, -0.02, 1], r: 0.46, hit: 0.55, past: 0.5, lag: 0.7 }),
+  shutter2: from([-24, -1.28, -5.4], N, { t: [11.53, 11.86], c: [0, 1.15, 0.05], from: [0.45, 0.88, -0.25], through: [-0.12, -0.02, 1], r: 0.46, hit: 0.28, past: 0.55, lag: 0.6 }),
   card: from([-25.05, 12.7, 0.6], W, { t: [14.86, 15.4], c: [0, 1.16, 0.06], from: [-0.05, 0.92, -0.5], through: [0, -0.05, 1], r: 0.48, hit: 0.36, past: 0.42, lag: 0.95 }),
-  line: from([-30.95, 11.5, 5.9], face(-0.35, 1), { t: [19.66, 20.1], c: [-0.04, 1.3, 0.06], from: [0.94, -0.12, -0.3], through: [0.05, 0.14, 1], r: 0.52, hit: 0.22, past: 0.75, lag: 0.7 }),
+  line: from([-33.1, 9.95, 6.68], face(-0.25, 1), { t: [19.66, 20.1], c: [-0.04, 1.3, 0.06], from: [0.94, -0.12, -0.3], through: [0.05, 0.14, 1], r: 0.52, hit: 0.22, past: 0.75, lag: 0.7 }),
   web1: from([-25.0, 11.75, 11.2], N, { t: [23.52, 23.74], c: [0, 1.2, 0.05], from: [-0.7, 0.65, -0.2], through: [0.1, 0.1, 1], r: 0.46, hit: 0.5, past: 0.6, lag: 0.7 }),
   web2: from([-25.0, 11.8, 11.2], N, { t: [23.76, 23.96], c: [0, 1.1, 0.05], from: [0.92, -0.2, -0.1], through: [-0.05, 0.02, 1], r: 0.46, hit: 0.5, past: 0.6, lag: 0.6 }),
   web3: from([-25.0, 11.88, 11.2], N, { t: [23.98, 24.28], c: [0, 1.15, 0.05], from: [-0.55, -0.72, 0.2], through: [0.05, 0.2, 1], r: 0.48, hit: 0.32, past: 0.7, lag: 0.6 }),
   curtain: from([30.78, 8.35, 1.12], S0, { t: [48.06, 48.62], c: [-0.05, 1.25, 0.05], from: [0.9, -0.2, -0.35], through: [0.02, 0.28, 1], r: 0.54, hit: 0.24, past: 0.95, lag: 0.7 }),
   deck: from([28.93, -21.72, -5.58], face(1, 0.45), { t: [60.9, 61.32], c: [-0.05, 1.22, 0.05], from: [0.9, 0.1, -0.35], through: [0.02, 0.06, 1], r: 0.5, hit: 0.24, past: 0.7, lag: 0.7 }),
-  rope: from([10.45, -13.95, -5.55], face(-0.4, -1), { t: [68.22, 68.5], c: [-0.05, 1.42, 0.02], from: [0.5, 0.2, 0.8], through: [-0.1, 1, 0.3], r: 0.42, hit: 0.35, past: 0.5, lag: 0.4 }),
+  town: from(ROOF, LOOK, { t: [77.56, 78.16], c: [-0.04, 1.02, 0.05], from: [0.94, 0.1, -0.3], through: [0.02, -0.04, 1], r: 0.54, hit: 0.235, past: 0.85, lag: 0.7 }),
+  rope: from([10.45, -13.95, -5.55], face(0.35, -1), { t: [68.22, 68.56], c: [-0.05, 1.2, 0.04], from: [0.9, -0.3, -0.2], through: [0.02, 0.2, 1], r: 0.42, hit: 0.3, past: 0.6, lag: 0.6 }),
 };
 /** The opening: nobody holds the sword until there's somebody to hold it. */
 const ghost: V3 = [B0[0] - 0.91 * 1.12, B0[1] - 0.42 * 1.12, 0.04], TO = face(0.91, 0.42);
@@ -249,6 +280,12 @@ export const moves = (b: Body): Move[] => [
   { on: [47.6, 50.6], items: [sheath(b, [47.6, 47.75], 0, 0.05, settle), sheath(b, [47.95, 48.06], 0.05, 1.02, quick), CUT.curtain, sheath(b, [49.7, 50.2], 1.02, 0.1), sheath(b, [50.45, 50.6], 0.1, 0)] },
   { on: [60.5, 62.0], items: [sheath(b, [60.5, 60.65], 0, 0.05, settle), sheath(b, [60.8, 60.9], 0.05, 1.02, quick), CUT.deck, sheath(b, [61.45, 61.75], 1.02, 0.1), sheath(b, [61.88, 62.0], 0.1, 0)] },
   { on: [67.95, 69.6], items: [sheath(b, [67.95, 68.2], 0, 1.02, quick), CUT.rope, sheath(b, [68.9, 69.3], 1.02, 0.1), sheath(b, [69.5, 69.6], 0.1, 0)] },
+  // the last one, and then he's done with it
+  { on: [77.04, 999], items: [
+    sheath(b, [77.04, 77.4], 0, 0.13), sheath(b, [77.42, 77.55], 0.13, 1.02, quick), CUT.town,
+    carry(ROOF, LOOK, [79.02, 79.33], { p: [0, 1.3, 0.34], d: [0, -1, 0.05], e: [0, 0, 1] }, { p: [0, 1.42, 0.34], d: [0, -1, 0.03], e: [0, 0, 1] }, settle),
+    carry(ROOF, LOOK, [79.38, HIT.plant], { p: [0, 1.4, 0.34], d: [0, -1, 0.03], e: [0, 0, 1] }, { p: [0, 0.685, 0.36], d: [0, -1, 0.02], e: [0, 0, 1] }, quick),
+  ] },
 ];
 export type { Pose };
 /** The lift's floor. */

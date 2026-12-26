@@ -76,7 +76,7 @@ export function sorting(k: Kit): Life {
   const say = new THREE.Color(), hit = new THREE.Vector3(), front = new THREE.Plane(new THREE.Vector3(0, 0, 1), 19.57), a = new THREE.Vector3(), e = new THREE.Euler();
   const bad = (n: number) => (n * 7 + 3) % 4 === 1;
   return {
-    root, on: [13, 23.4],
+    root, on: [13, 23.4], also: [77, 99],
     update(b: Beat) {
       const on = b.has && b.ray.ray.intersectPlane(front, hit);
       if (on) u.uHand.value.copy(hit);
@@ -187,7 +187,7 @@ void main(){
   });
   let clicks = -1, ring = -99, hub = 0;
   return {
-    root, on: [15, 28],
+    root, on: [15, 28], also: [77, 99],
     update(b: Beat) {
       u.uT.value = b.time;
       if (clicks < 0) clicks = b.clicks;
@@ -280,7 +280,7 @@ export function press(k: Kit): Life {
   const sheets = many(root, sg, sheetM, N, true), M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), p2 = new THREE.Vector3(), s = new THREE.Vector3(1, 1, 1);
   let V = V0, dist = 0, clicks = -1;
   return {
-    root, on: [20.4, 34],
+    root, on: [20.4, 34], also: [77, 99],
     update(b: Beat) {
       if (clicks < 0) clicks = b.clicks;
       // a press runs it faster for a moment
