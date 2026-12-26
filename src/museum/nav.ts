@@ -4,9 +4,10 @@
  * take to the next resting point. During a step a fresh gesture hurries it
  * along and queues one more. A jump further than one step dips to black and
  * picks the take up shortly before where it's going. Every resting point has
- * its own address.
+ * its own address. Where a blow lands the clock all but stops, so the drawing
+ * of it can be read; a take that is being hurried doesn't wait for that.
  */
-import { CHECKPOINTS as CPS, film, OPENING, STOPS, type Checkpoint } from "./script";
+import { CHECKPOINTS as CPS, film, OPENING, STOPS, where, type Checkpoint } from "./script";
 
 export interface Nav {
   /** Play what comes before the title. */
@@ -19,6 +20,11 @@ export interface Nav {
 const smooth = (x: number) => x * x * (3 - 2 * x);
 const ease = (t: number) => t + (smooth(t) - t) * 0.35;
 const LEAD = 2.6, SKIP = -2.05;
+/** How fast the take runs at film time t. */
+const pace = (t: number) => {
+  const { k, u } = where(t), h = film.holds(k).find((h) => u >= h.a && u < h.b);
+  return h ? Math.min(1, (h.b - h.a) / h.s) : 1;
+};
 
 export function createNav(h: { onArrive(c: Checkpoint, i: number): void; onLeave(from: number, to: number): void }): Nav {
   const fromHash = () => {
@@ -30,7 +36,7 @@ export function createNav(h: { onArrive(c: Checkpoint, i: number): void; onLeave
     return k >= 0 ? CPS.findIndex((c) => c.k === k) : 0;
   };
   let at = fromHash();
-  let tw: null | { from: number; to: number; t0: number; dur: number; target: number; hist: boolean; dip: number; jumped: boolean } = null;
+  let tw: null | { from: number; to: number; t0: number; /** Played so far, ms. */ el: number; dur: number; target: number; hist: boolean; dip: number; jumped: boolean; fast?: boolean } = null;
   let queued = 0;
   let raf = 0;
   // ?shot holds the film still for pictures of it; ?shot=open keeps the opening too
@@ -44,7 +50,7 @@ export function createNav(h: { onArrive(c: Checkpoint, i: number): void; onLeave
   const tick = (now: number) => {
     raf = 0;
     if (!tw) return;
-    const dt = Math.min(100, now - (last || now));
+    const dt = Math.min(100, now - (last || now)), gone = Math.max(0, now - (last || tw.t0));
     last = now;
     if (tw.dip > 0 && !tw.jumped) {
       film.dip = Math.min(1, film.dip + dt / 320);
@@ -58,11 +64,14 @@ export function createNav(h: { onArrive(c: Checkpoint, i: number): void; onLeave
       return;
     }
     film.dip = Math.max(0, film.dip - dt / 420);
-    // wait at a cut for a place that hasn't arrived yet
     // the first frames are the dearest: the opening counts only the time it was seen
-    if (tw.from < 0) tw.t0 = Math.max(tw.t0, now - (film.t - tw.from) * 1000 - 60);
-    const f = Math.min(1, (now - tw.t0) / (tw.dur * 1000));
-    film.t = tw.from + (tw.to - tw.from) * (tw.from < 0 ? f : ease(f));
+    const { from, to, fast } = tw, D = tw.dur * 1000, el0 = tw.el, real = from < 0 ? Math.min(60, gone) : gone;
+    const at_ = (el: number) => from + (to - from) * (from < 0 ? el / D : ease(Math.min(1, el / D)));
+    // in small steps, so a slow machine doesn't stride over a blow
+    for (let left = real; left > 0 && tw.el < D; left -= 4) tw.el += Math.min(left, 4) * (fast ? 1 : pace(at_(tw.el)));
+    film.rate = real > 0 ? Math.min(1, (tw.el - el0) / real) : 1;
+    const f = Math.min(1, tw.el / D);
+    film.t = at_(f * D);
     if (f < 1 || film.dip > 0) {
       raf = requestAnimationFrame(tick);
       return;
@@ -70,6 +79,7 @@ export function createNav(h: { onArrive(c: Checkpoint, i: number): void; onLeave
     const d = tw;
     tw = null;
     last = 0;
+    film.rate = 1;
     at = d.target;
     film.t = CPS[at].t;
     film.moving = false;
@@ -94,8 +104,9 @@ export function createNav(h: { onArrive(c: Checkpoint, i: number): void; onLeave
     if (o.fast) dur = Math.min(dur, 0.5);
     film.want(Math.max(0, CPS[i].k));
     h.onLeave(base, i);
-    tw = { from, to, t0: performance.now(), dur: Math.max(jump && i === 0 ? 0.01 : 0.5, dur), target: i, hist: !!o.fromHistory, dip: jump ? 1 : 0, jumped: false };
+    tw = { from, to, fast: o.fast, el: 0, t0: performance.now(), dur: Math.max(jump && i === 0 ? 0.01 : 0.5, dur), target: i, hist: !!o.fromHistory, dip: jump ? 1 : 0, jumped: false };
     film.moving = true;
+    film.rate = 1;
     last = 0;
     if (!raf) raf = requestAnimationFrame(tick);
   }
@@ -104,7 +115,7 @@ export function createNav(h: { onArrive(c: Checkpoint, i: number): void; onLeave
   }
   const play = (from: number) => {
     film.t = from;
-    tw = { from, to: 0, t0: performance.now(), dur: -from, target: 0, hist: true, dip: 0, jumped: false };
+    tw = { from, to: 0, el: 0, t0: performance.now(), dur: -from, target: 0, hist: true, dip: 0, jumped: false };
     film.moving = true;
     last = 0;
     raf ||= requestAnimationFrame(tick);

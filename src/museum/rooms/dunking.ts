@@ -21,7 +21,7 @@ import type { Ctx, LoadPlace } from "../../stage/types";
 import { STOPS } from "../script";
 import { Cuts } from "../cuts";
 import { leafGold } from "../gold";
-import { impact, jolt, openers, raised, ready, yours } from "../moves";
+import { holdAt, impact, jolt, openers, raised, ready, yours } from "../moves";
 import type { Act } from "../rig";
 import { motor, Spring, STAND, sun } from "./parts";
 import { IN, page } from "../wall";
@@ -148,6 +148,8 @@ export const load: LoadPlace = async (gl) => {
     loose: yours([[-1, 0.8], [GO - 0.7, GO + FLY + 0.1], [end - 0.4, end + 1]]),
     home: [0.62, -0.3],
     aura: () => 0.7,
+    // the first is close enough to see; the last is a long way off
+    holds: [holdAt(when[0], 0.045), holdAt(when[N - 1], 0.09, 0.14)],
     ink(u, s) {
       // one drawing for the first rod and one for the last; the rest go by
       impact(s, u - when[0], { len: 0.045, first: 0.0 });

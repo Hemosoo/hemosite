@@ -18,7 +18,7 @@ import type { Ctx, LoadPlace } from "../../stage/types";
 import { at } from "../../stage/screens";
 import { STOPS } from "../script";
 import { Cuts } from "../cuts";
-import { impact, jolt, openers, raised, ready, strike, yours } from "../moves";
+import { holdAt, impact, jolt, openers, raised, ready, strike, yours } from "../moves";
 import type { Act } from "../rig";
 import { motor, passed, Spring, STAND, sun } from "./parts";
 import { IN, page } from "../wall";
@@ -88,6 +88,7 @@ void main(){ bool back = dot(v, w) < 0.; vec2 p = back ? vec2(1. - q.x, q.y) : q
     loose: yours([[-1, 0.9], [HIT - 0.75, HIT + 0.4], [end - 0.4, end + 1]]),
     home: [0.7, -0.3],
     aura: () => 0.6,
+    holds: [holdAt(HIT, 0.09)],
     ink(u, s) {
       impact(s, u - HIT, { len: 0.09, first: 0.035 });
       jolt(s, u - HIT, 0.01);

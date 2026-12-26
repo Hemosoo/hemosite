@@ -25,7 +25,7 @@ import type { Ctx, LoadPlace } from "../../stage/types";
 import { STOPS } from "../script";
 import { Cuts } from "../cuts";
 import { leafGold } from "../gold";
-import { impact, jolt, openers, raised, ready, strike, yours } from "../moves";
+import { holdAt, impact, jolt, openers, raised, ready, strike, yours } from "../moves";
 import type { Act } from "../rig";
 import { firstMesh, motor, passed, Spring, STAND, sun } from "./parts";
 import { IN, page } from "../wall";
@@ -374,6 +374,7 @@ float gilt(vec2 c){ vec2 q = vec2((c.x / ${cols}. - .5) * ${w.toFixed(2)}, (c.y 
     home: (u) => (Math.abs(u - R[1]) < 1 ? [0.55, -0.35] : u < 6 ? [-0.62, -0.1] : [0.68, -0.2]),
     wake: () => 0.8,
     aura: () => 0.6,
+    holds: H.map((h) => holdAt(h, 0.075)),
     ink(u, s) {
       for (const h of H) {
         impact(s, u - h, { len: 0.075, first: 0.03 });

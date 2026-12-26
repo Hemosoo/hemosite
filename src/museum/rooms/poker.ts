@@ -21,7 +21,7 @@ import { at } from "../../stage/screens";
 import type { Ctx, LoadPlace } from "../../stage/types";
 import { STOPS } from "../script";
 import { Cuts } from "../cuts";
-import { impact, jolt, openers, raised, ready, strike, yours } from "../moves";
+import { holdAt, impact, jolt, openers, raised, ready, strike, yours } from "../moves";
 import type { Act } from "../rig";
 import type { Strip } from "../strip";
 import { firstMesh, motor, passed, Spring, STAND, sun } from "./parts";
@@ -141,6 +141,7 @@ export const load: LoadPlace = async (gl) => {
     hide: () => sit > 0.5,
     home: [0.57, -0.1],
     aura: () => 0.65,
+    holds: [holdAt(HIT, 0.035), { a: HIT + 0.035, b: HIT + 0.55, s: 0.72 }],
     ink(u, s) {
       impact(s, u - HIT, { len: 0.045, first: 0.03 });
       jolt(s, u - HIT, 0.012);

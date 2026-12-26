@@ -23,7 +23,7 @@ import { PERSON } from "../../content/profile";
 import { film, STOPS } from "../script";
 import { Cuts } from "../cuts";
 import { also } from "../gold";
-import { impact, jolt, openers, raised, strike, yours } from "../moves";
+import { holdAt, impact, jolt, openers, raised, strike, yours } from "../moves";
 import { drawn, IAI, type Act } from "../rig";
 import type { Strip } from "../strip";
 import { motor, STAND, sun } from "./parts";
@@ -143,6 +143,8 @@ export const load: LoadPlace = async (gl) => {
     aura: (u) => (u > 5 ? 0 : 0.75),
     wake: (u) => (u > 4.6 ? 0 : 0.8),
     glint: (u) => (u > CLICK - 0.5 && u < CLICK + 0.4 ? (u - CLICK + 0.12) * 3 : -9),
+    // two quick ones, the last with its three drawings, and the guard coming home
+    holds: [holdAt(T[0], 0.07, 0.15), holdAt(T[1], 0.07, 0.15), holdAt(T[2], 0.04), { a: T[2] + 0.04, b: T[2] + 0.55, s: 0.7 }, holdAt(CLICK, 0.07, 0.15)],
     ink(u, s) {
       T.forEach((t, i) => {
         impact(s, u - t, { len: i === 2 ? 0.05 : 0.07, first: 0.03 });

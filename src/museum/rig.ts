@@ -14,7 +14,7 @@ import { Aura, SOOT, SUMI, Trail } from "../blade/trail";
 import type { InkState } from "../blade/ink";
 import { damp } from "../stage/shot";
 import type { Ctx, PlaceScene } from "../stage/types";
-import { film } from "./script";
+import { film, type Hold } from "./script";
 import { Spring } from "./rooms/parts";
 
 export interface Stroke {
@@ -44,6 +44,8 @@ export interface Act {
   wake?(u: number): number;
   glint?(u: number): number;
   ink?(u: number, s: InkState): void;
+  /** Where the clock all but stops for a blow. */
+  holds?: Hold[];
   update?(u: number, c: Ctx, rig: Rig): void;
   hide?(u: number): boolean;
   solid?: THREE.Object3D[];

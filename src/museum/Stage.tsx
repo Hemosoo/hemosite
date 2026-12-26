@@ -25,6 +25,9 @@ const PASS = new URLSearchParams(location.search).get("pass");
 if (PASS) only.pass = Number(PASS);
 const PLAIN = look({ exposure: 1.1, contrast: 1, saturation: 1, bloom: 0, vignette: 0 });
 
+/** How long the drawing of the visitor's own stroke is, on the slowed clock. */
+const YOURS = 0.05;
+
 const resetInk = (i: InkState) => {
   i.page = i.invert = i.lines = i.straight = i.smear = i.bars = i.gutter = 0;
   i.shake.set(0, 0);
@@ -105,6 +108,7 @@ function Director({ tier, onTier, onFirst }: { tier: Tier; onTier: (t: Tier) => 
     };
     let chain = Promise.resolve();
     film.ready = (k) => !!s.got[k];
+    film.holds = (k) => s.got[k]?.act?.holds ?? [];
     film.want = (k) => {
       void load(k);
     };
@@ -129,7 +133,9 @@ function Director({ tier, onTier, onFirst }: { tier: Tier; onTier: (t: Tier) => 
 
   useFrame((_, dtRaw) => {
     if (film.paused) return;
-    const s = S.current, dt = film.step || Math.min(0.06, dtRaw), time = PASS ? 3 : (s.clock += dt);
+    const s = S.current, mine = s.clock - (s.rig?.lands ?? -9);
+    // a blow is held: the sword, its trail and what it cut all wait with the take
+    const dt = (film.step || Math.min(0.06, dtRaw)) * (film.moving ? film.rate : mine > -0.02 && mine < YOURS ? (YOURS + 0.02) / 0.16 : 1), time = PASS ? 3 : (s.clock += dt);
     film.frames++;
     const { k, u } = where(film.t);
     const p = s.got[k];
@@ -196,12 +202,12 @@ function Director({ tier, onTier, onFirst }: { tier: Tier; onTier: (t: Tier) => 
     if (s.rig && p.act && !film.eye && !PASS) {
       s.rig.frame(c, p.act, p, film.t, STARTS[k]);
       p.act.ink?.(u, ink);
-      // the visitor's own stroke: one frame of black and white, and a jolt
+      // the visitor's own stroke: a drawing in black and white, held a moment, and a jolt
       const d = time - s.rig.lands;
       if (d > -0.02 && d < 0.4) {
         const f = Math.floor(d / 0.034), q = Math.exp(-d * 9) * 0.006;
         ink.shake.set(Math.sin(f * 12.9898) * q, Math.sin(f * 78.233 + 1) * q);
-        if (d < 0.05) {
+        if (d < YOURS) {
           ink.page = 1;
           ink.invert = d < 0.02 ? 1 : 0;
         }

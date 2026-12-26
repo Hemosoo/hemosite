@@ -61,11 +61,22 @@ export function where(t: number) {
   return { k, u: t - STARTS[k] };
 }
 
+/** A stretch of a take, on its place's own clock, that is held on the screen for longer than it lasts: `s` seconds. */
+export interface Hold {
+  a: number;
+  b: number;
+  s: number;
+}
+
 /** What the page and the stage share, outside React. */
 export const film = {
   t: 0,
   moving: false,
   arrivedAt: 0,
+  /** How fast things go: 1, or next to nothing while a blow is held. */
+  rate: 1,
+  /** Where place k holds its blows; set by the stage. */
+  holds: (() => []) as (k: number) => Hold[],
   /** The loader or something over the stage: no stepping. */
   locked: true,
   /** Quick view covers everything: nothing is drawn. */

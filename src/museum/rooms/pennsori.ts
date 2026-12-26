@@ -18,7 +18,7 @@ import { damp, path } from "../../stage/shot";
 import type { Ctx, LoadPlace } from "../../stage/types";
 import { STOPS } from "../script";
 import { leafGold } from "../gold";
-import { impact, jolt, openers, raised, ready, strike, yours } from "../moves";
+import { holdAt, impact, jolt, openers, raised, ready, strike, yours } from "../moves";
 import type { Act } from "../rig";
 import { motor, passed, Spring, STAND, sun } from "./parts";
 import { IN, page } from "../wall";
@@ -120,6 +120,7 @@ void main(){ vec2 p = v.xz; float H = heap(p); vec2 c = floor(p * 210.); float g
     loose: yours([[-1, 1.0], [HIT - 0.8, HIT + 0.4], [end - 0.4, end + 1]]),
     home: [0.66, -0.2],
     aura: () => 0.6,
+    holds: [holdAt(HIT, 0.1)],
     ink(u, s) {
       impact(s, u - HIT, { len: 0.1, first: 0.035 });
       jolt(s, u - HIT, 0.01);

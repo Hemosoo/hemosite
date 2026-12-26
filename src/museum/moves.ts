@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { aim, free, newPose, swing, type Pose, type SwingDef, type V3 } from "../blade/kata";
 import type { InkState } from "../blade/ink";
 import { ease, newShot, span, type Shot } from "../stage/shot";
+import type { Hold } from "./script";
 import type { Page } from "./wall";
 
 type ShotAt = (u: number, out: Shot) => Shot;
@@ -68,6 +69,8 @@ export function impact(s: InkState, d: number, o: { len?: number; first?: number
   s.lines = o.lines ?? 1;
   s.seed = Math.floor(d / 0.04) + 20;
 }
+/** The same blow, held long enough to be read: `s` seconds for the drawings of `impact` with this `len`. */
+export const holdAt = (at: number, len: number, s = 0.22): Hold => ({ a: at - 0.02, b: at + len, s });
 /** Shaken by a blow: a new place each drawing, not a wobble. */
 export function jolt(s: InkState, d: number, size = 0.01) {
   if (d < 0 || d > 0.5) return;

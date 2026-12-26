@@ -18,7 +18,7 @@ import { at } from "../../stage/screens";
 import type { Ctx, LoadPlace } from "../../stage/types";
 import { STOPS } from "../script";
 import { Cuts } from "../cuts";
-import { impact, jolt, lineCut, ready, yours } from "../moves";
+import { holdAt, impact, jolt, lineCut, ready, yours } from "../moves";
 import type { Act } from "../rig";
 import type { Strip } from "../strip";
 import { page } from "../wall";
@@ -116,6 +116,8 @@ export const load: LoadPlace = async (gl) => {
     glint: (u) => (u > 1.35 && u < 2.4 ? (u - 1.4) * 1.5 : shut > 0.98 ? (performance.now() / 1000 - snap - 0.5) * 2 : Math.abs(u) < 0.05 ? ((performance.now() / 1000) % 6.5) * 0.55 - 0.4 : -9),
     aura: (u) => (u < -2 ? 0.35 : u < 1.2 ? 0 : u < 3.4 ? 0.35 * ease(span(u, 1.2, 2.2)) : 0.8),
     wake: (u) => (u < -1.2 || u > 1.5 ? 0.8 : 0),
+    // the name cut, the gate cut, and the three drawings of that
+    holds: [holdAt(T0 + 0.83, 0.05, 0.16), holdAt(HIT, 0.04), { a: HIT + 0.04, b: HIT + 0.6, s: 0.78 }],
     ink(u, s) {
       impact(s, u - (T0 + 0.83), { len: 0.05, first: 0.02 });
       jolt(s, u - (T0 + 0.83), 0.008);
