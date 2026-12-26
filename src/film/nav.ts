@@ -171,9 +171,19 @@ export function createNav(h: { onArrive(c: Checkpoint, i: number): void; onLeave
     film.mouse.has = true;
     film.mouse.touch = e.pointerType === "touch";
   };
+  // a press is a cut at once; it's a click only if it's let go where it started
+  let from: { x: number; y: number; t: number } | null = null;
+  const up = (e: PointerEvent) => {
+    if (from && Math.hypot(e.clientX - from.x, e.clientY - from.y) < 8 && e.timeStamp - from.t < 500) film.mouse.taps++;
+    from = null;
+  };
   const down = (e: PointerEvent) => {
     point(e);
-    if (!(e.target as Element | null)?.closest?.("a, button, input, .f-poker, .qv") && !film.locked && !skip()) film.mouse.down++;
+    from = null;
+    if (!(e.target as Element | null)?.closest?.("a, button, input, .f-poker, .qv") && !film.locked && !skip()) {
+      film.mouse.down++;
+      from = { x: e.clientX, y: e.clientY, t: e.timeStamp };
+    }
   };
   addEventListener("wheel", wheel, { passive: true });
   addEventListener("touchstart", ts, { passive: true });
@@ -182,6 +192,7 @@ export function createNav(h: { onArrive(c: Checkpoint, i: number): void; onLeave
   addEventListener("popstate", pop);
   addEventListener("pointermove", point, { passive: true });
   addEventListener("pointerdown", down, { passive: true });
+  addEventListener("pointerup", up, { passive: true });
   return {
     open,
     goTo,
@@ -196,6 +207,7 @@ export function createNav(h: { onArrive(c: Checkpoint, i: number): void; onLeave
       removeEventListener("popstate", pop);
       removeEventListener("pointermove", point);
       removeEventListener("pointerdown", down);
+      removeEventListener("pointerup", up);
     },
   };
 }

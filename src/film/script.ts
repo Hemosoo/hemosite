@@ -63,7 +63,7 @@ export const film = {
   dip: 0,
   /** The poker game is open: the camera sits down at the table. */
   seated: false,
-  mouse: { x: 0, y: 0, has: false, touch: false, down: 0 },
+  mouse: { x: 0, y: 0, has: false, touch: false, down: 0, taps: 0 },
   /** Set by the stage: is place k ready to draw? */
   ready: (() => false) as (k: number) => boolean,
   want: (() => {}) as (k: number) => void,

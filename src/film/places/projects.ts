@@ -127,7 +127,7 @@ void main(){ if (off()) discard; float s = stage(); vec3 n = normalize(vN) * (gl
       { t: STOPS[2].end, pos: [0, -1.28, 1.05], at: [0, 0.6, 1.38], mm: 24, ap: 0.12, focus: 1.4, rest: true },
     ])],
   );
-  let dir = 1, from = -2.12, clock = 0, lo = 1, hi = 0, seen = -1, held = 0;
+  let dir = 1, from = -2.12, clock = 0, lo = 1, hi = 0, seen = -1, tapped = -1, held = 0;
   const tab = new THREE.Plane(new THREE.Vector3(0, 1, 0), -1.0), hit = new THREE.Vector3();
   const RUN = 7.5, WAIT = 1.6, next = () => {
     // turn round: what was revealed is now what's there
@@ -169,8 +169,11 @@ void main(){ if (off()) discard; float s = stage(); vec3 n = normalize(vN) * (gl
       if (seen < 0) seen = c.clicks;
       if (c.clicks !== seen) {
         seen = c.clicks;
-        if (h && !c.moving) window.dispatchEvent(new CustomEvent("film:go", { detail: h.userData.k }));
-        else next();
+        if (!h) next();
+      }
+      if (c.taps !== tapped) {
+        if (tapped >= 0 && h && !c.moving) window.dispatchEvent(new CustomEvent("film:go", { detail: h.userData.k }));
+        tapped = c.taps;
       }
     },
     dispose: () => mats.forEach((m) => m.dispose()),

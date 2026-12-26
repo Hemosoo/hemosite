@@ -184,7 +184,7 @@ function Director({ tier, onTier, onFirst }: { tier: Tier; onTier: (t: Tier) => 
     const cam = s.cam, sh = eye(cam, p, u, s.shot);
     s.ray.setFromCamera(new THREE.Vector2(film.mouse.x, film.mouse.y), cam);
 
-    const c: Ctx = { u, time, dt, cam, gl, mx: s.mx, my: s.my, px: film.mouse.x, py: film.mouse.y, has: film.mouse.has && !film.mouse.touch, clicks: film.mouse.down, moving: film.moving, ray: s.ray, seated: s.seated };
+    const c: Ctx = { u, time, dt, cam, gl, mx: s.mx, my: s.my, px: film.mouse.x, py: film.mouse.y, has: film.mouse.has && !film.mouse.touch, clicks: film.mouse.down, taps: film.mouse.taps, moving: film.moving, ray: s.ray, seated: s.seated };
     p.place.u.uTime.value = time;
     p.update(c);
     const ink = resetInk(s.ink);

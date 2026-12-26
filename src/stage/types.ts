@@ -21,6 +21,8 @@ export interface Ctx {
   py: number;
   /** Rises by one with each click or tap on the picture. */
   clicks: number;
+  /** Presses let go where they started: clicks, not strokes. */
+  taps: number;
   moving: boolean;
   /** A ray from the eye through the pointer. */
   ray: THREE.Raycaster;
