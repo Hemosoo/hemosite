@@ -111,7 +111,7 @@ export function gate(k: Kit): Barrier {
 /** The block he was cut from, with the print pasted on it. */
 export async function block(k: Kit): Promise<Barrier> {
   const root = new THREE.Group(), W = 0.98, D = 0.86, H = 1.98, { spot, yaw } = OPEN;
-  const load = (u: string) => new Promise<HTMLImageElement>((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = u; });
+  const load = (u: string) => new Promise<HTMLImageElement>((ok, no) => { const i = new Image(); i.crossOrigin = "anonymous"; i.onload = () => ok(i); i.onerror = no; i.src = u; });
   const [print, oak] = await Promise.all([load(`${import.meta.env.BASE_URL}blade/print.webp`), k.model.tex("oak_veneer_01")]);
   const c = document.createElement("canvas"), g2 = c.getContext("2d")!;
   c.width = c.height = 2048;
