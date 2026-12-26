@@ -23,7 +23,7 @@ export interface Stop {
 export const STOPS: Stop[] = [
   // rests[0] is Penn's own; the opening title rests at 0 of the same take.
   { id: "about", slug: "penn", label: "Penn", rests: [5.6], aside: [-0.16], end: 10.4 },
-  { id: "work", slug: "amazon", label: "Amazon", rests: [4.4, 8.6, 13], pages: ["2026", "2025", "2024"], aside: [0.27, 0, -0.3], end: 15.6 },
+  { id: "work", slug: "amazon", label: "Amazon", rests: [4.4, 8.6, 13], pages: ["2026", "2025", "2024"], aside: [0.2, 0, -0.3], slide: [0.03, 0, 0], end: 15.6 },
   { id: "projects", slug: "projects", label: "Projects", rests: [5.6], end: 9.6 },
   { id: "pennsori", slug: "pennsori", label: "PennSori", rests: [6], slide: [0.15], end: 9.4 },
   { id: "dunking", slug: "dunking", label: "Dunking", rests: [5.6], slide: [-0.07], end: 9 },

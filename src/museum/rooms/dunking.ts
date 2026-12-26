@@ -3,7 +3,7 @@
  * stand on telescoping rods along the path the next ball will take. Point
  * higher or lower and the arc changes: the rods run up and down, each ring
  * leans to face the ball, and when they've settled the plinth throws one
- * clean through all seven. The flight, the ring and the net are simulated.
+ * clean through all seven; they hold still until it is past. The flight, the ring and the net are simulated.
  *
  * The rods start out twice the height they need. The sword flies the shot
  * before the ball does and takes the tops off along its arc; they stay where
@@ -11,7 +11,7 @@
  * on in two gilded halves, through the rings and the net, and closes again.
  */
 import * as THREE from "three";
-import { aim, contact, flight, Hoop } from "../../stage/ball";
+import { aim, contact, flight, Hoop, type Ball } from "../../stage/ball";
 import { letter, onWall } from "../../stage/lettering";
 import { loadPlace } from "../../stage/place";
 import { look } from "../../stage/post";
@@ -168,6 +168,9 @@ export const load: LoadPlace = async (gl) => {
       } else ask = true;
     },
   };
+  /** The ball on its way through: the rings are set for it, and hold until it's past the last. */
+  let flying: Ball | null = null;
+  const PAST = rings[N - 1].g.position.z - 0.3;
   let load = 0, wait = 1.2, auto = 0, want = 56, ask = false;
   const ARCS = [56, 63, 51, 68, 58];
   return {
@@ -178,7 +181,8 @@ export const load: LoadPlace = async (gl) => {
       // pointing chooses the arc; left alone it works through a few
       if (still && c.has) want = 59 + c.my * 10;
       else want = ARCS[auto % ARCS.length];
-      if (load < 0.95) loft = damp(loft, want, 5, c.dt);
+      if (flying && (!flying.live || flying.p.z < PAST || flying.age > 4)) flying = null;
+      if (!flying && load < 0.95) loft = damp(loft, want, 5, c.dt);
       trace();
       let calm = 0;
       rings.forEach((r, i) => {
@@ -194,16 +198,16 @@ export const load: LoadPlace = async (gl) => {
         r.stub.visible = since > 0;
         r.a.to(targets[i].a, k, 9, c.dt);
         r.hit.to(0, 260, 5, c.dt);
-        calm = Math.max(calm, Math.abs(r.h.v) + Math.abs(r.h.x - targets[i].y) * 6);
+        calm = Math.max(calm, Math.abs(r.h.v) + Math.abs(r.h.x - targets[i].y) * 6, Math.abs(r.a.x - targets[i].a));
         r.ring.position.y = r.h.x;
         r.ring.rotation.x = r.a.x + r.hit.x;
         r.rod.position.y = r.k.position.y = r.stub.position.y = r.h.x - INNER - 0.014;
       });
-      load = Math.min(1, load + c.dt / 1.1);
+      if (!flying) load = Math.min(1, load + c.dt / 1.1);
       next.position.set(0, 0.9 + 0.27 * motor(load), 7.9);
       wait -= c.dt;
       if (up >= 1 && load >= 1 && calm < 0.12 && u < 7 && (ask || wait < 0)) {
-        const b = hoop.shoot(from, loft, 0, rim);
+        const b = (flying = hoop.shoot(from, loft, 0, rim));
         b.mesh.quaternion.copy(next.quaternion);
         load = 0;
         ask = false;

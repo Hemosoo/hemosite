@@ -67,6 +67,8 @@ export class Cuts {
   private gold: THREE.Material;
   private place: Place;
   private spare: { m: THREE.Material; u: SeamU }[] = [];
+  /** Frames the room's own halves have been shown, so they're on the card before they're needed. */
+  private shown = 0;
   private o: Required<CutOpts>;
   constructor(place: Place, meshes: THREE.Mesh[], o: CutOpts = {}) {
     this.place = place;
@@ -208,8 +210,12 @@ export class Cuts {
   }
   private set() {
     let host: THREE.Mesh | null = null;
+    // before the room's own cut lands the thing is in one piece: two halves pushed together let the gold through in hairlines
+    const uncut = this.cuts.every((c) => c.fixed && !c.open && c.seam <= 0.01) && ++this.shown > 8;
     for (const p of this.pieces) {
+      if (p.gone === 2) p.mesh.visible = uncut;
       if (p.gone) continue;
+      if (p.base && p.mesh !== p.src.mesh) p.mesh.visible = !uncut;
       v.set(0, 0, 0);
       for (const [c, s] of p.side) if (c.open) v.addScaledVector(c.D, c.open * (s > 0 ? 1 : -c.under));
       if (v.lengthSq() > 0) {

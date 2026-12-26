@@ -38,6 +38,7 @@ export function Summer({ w, first }: { w: Work; first: boolean }) {
         </ul>
         <p className="f-tools">{w.tools.join(", ")}</p>
       </div>
+      {first && <Print name="amazon" focus="50% 87%" />}
     </>
   );
 }
