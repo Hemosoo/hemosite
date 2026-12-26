@@ -36,7 +36,7 @@ Drag anywhere to cut along your stroke.
 | Projects | Six sheets of glass and the picture on them | The stack still pulls open |
 | PennSori | Every hanging rod at once; the lower halves fall, stand, and rise again | A press still sounds the chord |
 | Dunking | The rods, topped along the path of the shot | The rings still open for it |
-| Poker | The table and the deck, level, chips and cards riding on the top half | Sit down and play |
+| Poker | The table and the deck, level, chips and cards riding on the top half | Sit down and play. The table holds perfectly still while you do |
 | Contact | Fourteen painted blocks in three strokes. They come back together on the click of the sword going home | The address reads from one spot |
 
 Between rooms there is a wall, and the blade opens it.

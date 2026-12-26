@@ -162,6 +162,7 @@ export const load: LoadPlace = async (gl) => {
   const top = new THREE.Plane(new THREE.Vector3(0, 1, 0), -H), hit = new THREE.Vector3(), mineA = ((MY + 0.5) / N) * Math.PI * 2, mineP = new THREE.Vector3(Math.cos(mineA) * 0.63, H, -Math.sin(mineA) * 0.63), v = new THREE.Vector3(), tilt = new THREE.Quaternion(), ax = new THREE.Vector3();
   return {
     scene, place, look: L, sway: 0.1, act, strip,
+    busy: () => cuts.busy,
     shot(u, out) {
       base(u, out);
       if (sit > 0.001) {
@@ -195,7 +196,7 @@ export const load: LoadPlace = async (gl) => {
       // between hands a wave goes round
       const w = clock - (LOOP - 1.7);
       petals.forEach((p, i) => {
-        const open = motor((u - 2.3 - i * 0.075) / 1.35), wave = w > 0 ? Math.sin(Math.PI * clamp01((w - i * 0.09) / 0.6)) * 0.16 : 0;
+        const open = motor((u - 2.3 - i * 0.075) / 1.35), wave = w > 0 && !clear ? Math.sin(Math.PI * clamp01((w - i * 0.09) / 0.6)) * 0.16 : 0;
         const a = p.s.to((1 - open) * (Math.PI / 2 - 0.02) + wave, 160, 17, c.dt);
         p.hinge.rotation.set(0, 0, 0);
         p.hinge.quaternion.setFromAxisAngle(ax.set(0, 1, 0), p.a + spin).multiply(tilt.setFromAxisAngle(v.set(0, 0, 1), a));

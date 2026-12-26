@@ -34,6 +34,8 @@ const resetInk = (i: InkState) => {
   return i;
 };
 const FADE = { in: 0.75, out: 0.6 };
+/** The far side of the table, and how long it is still drawn once the view has settled over it. */
+const FAR = new THREE.Vector3(0, 0, -1), STILL = 0.5;
 
 function Director({ tier, onTier, onFirst }: { tier: Tier; onTier: (t: Tier) => void; onFirst: () => void }) {
   const gl = useThree((s) => s.gl);
@@ -54,6 +56,10 @@ function Director({ tier, onTier, onFirst }: { tier: Tier; onTier: (t: Tier) => 
     mx: 0,
     my: 0,
     seated: 0,
+    /** Seconds the table has been still under a game, and the window it was drawn for. */
+    rest: 0,
+    wide: 0,
+    tall: 0,
     ap: 0,
     focus: 5,
     k: -1,
@@ -135,7 +141,16 @@ function Director({ tier, onTier, onFirst }: { tier: Tier; onTier: (t: Tier) => 
     }
     s.mx = damp(s.mx, film.mouse.has && !film.mouse.touch ? film.mouse.x : 0, 2.6, dt);
     s.my = damp(s.my, film.mouse.has && !film.mouse.touch ? film.mouse.y : 0, 2.6, dt);
-    s.seated = damp(s.seated, film.seated ? 1 : 0, 2.4, dt);
+    s.seated = damp(s.seated, film.seated ? 1 : 0, 2.4, film.step || Math.min(0.25, dtRaw));
+    // at the table nothing moves but the game: once it has settled the picture is kept, not redrawn
+    if (film.seated && s.seated > 0.998 && !film.moving) {
+      s.seated = 1;
+      if (dtRaw > 1 || s.wide !== size.width || s.tall !== size.height) s.rest = Math.min(s.rest, STILL - 0.2);
+      s.wide = size.width;
+      s.tall = size.height;
+      s.rest = p.busy?.() ? 0 : s.rest + dt;
+      if (s.rest > STILL) return void s.gov(performance.now(), false, tier);
+    } else s.rest = 0;
 
     // ── camera ──
     const cam = s.cam, sh = p.shot(u, s.shot), a = size.width / size.height;
@@ -153,12 +168,15 @@ function Director({ tier, onTier, onFirst }: { tier: Tier; onTier: (t: Tier) => 
     cam.aspect = a;
     cam.position.copy(sh.pos);
     cam.up.set(Math.sin(sh.roll), Math.cos(sh.roll), 0);
+    // from right above the table "up" is its far side, or the least movement would turn the whole view
+    const sat = s.seated * s.seated * (3 - 2 * s.seated), free = 1 - sat;
+    if (sat > 0) cam.up.lerp(FAR, sat).normalize();
     cam.lookAt(sh.at);
-    const amt = p.sway ?? 0.12;
+    const amt = (p.sway ?? 0.12) * free;
     // a held camera breathes; the pointer leans it
     if (!film.eye) {
-      cam.translateX(s.mx * amt + Math.sin(time * 0.31) * 0.012 + Math.sin(time * 0.83 + 1) * 0.004);
-      cam.translateY(s.my * amt * 0.45 + Math.sin(time * 0.41 + 2) * 0.008);
+      cam.translateX(s.mx * amt + (Math.sin(time * 0.31) * 0.012 + Math.sin(time * 0.83 + 1) * 0.004) * free);
+      cam.translateY(s.my * amt * 0.45 + Math.sin(time * 0.41 + 2) * 0.008 * free);
     }
     cam.lookAt(sh.at);
     cam.near = 0.03;

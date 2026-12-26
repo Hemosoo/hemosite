@@ -47,6 +47,8 @@ export interface PlaceScene {
   /** What the sword does here. */
   act?: Act;
   /** The frame divided into drawings, for as long as a strike lasts. */
+/** Something in the room still has to finish moving. */
+  busy?(): boolean;
   strip?(u: number): Strip | null;
   shot(u: number, out: Shot): Shot;
   update(c: Ctx): void;
