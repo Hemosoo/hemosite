@@ -7,7 +7,7 @@
 import * as THREE from "three";
 import { loadPlace } from "../../stage/place";
 import { look } from "../../stage/post";
-import { damp, ease, newShot, path, span } from "../../stage/shot";
+import { damp, ease, newShot, path, setups, span } from "../../stage/shot";
 import { at } from "../../stage/screens";
 import type { Ctx, LoadPlace } from "../../stage/types";
 import { STOPS } from "../script";
@@ -162,13 +162,18 @@ export const load: LoadPlace = async (gl) => {
   const q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0);
 
   const rest = STOPS[5].rests[0];
-  const base = path([
-    { t: 0, pos: [0, -0.012, 1.565], at: [0, 0, 0.76], mm: 17, ap: 0.1 },
-    { t: 1.1, pos: [0.0, -0.06, 1.5], at: [0, 0.02, 0.76], mm: 20, ap: 0.15 },
-    { t: 3.1, pos: [0.36, -0.74, 1.02], at: [-0.05, 0.1, 0.78], mm: 34, ap: 0.75, focus: 0.72 },
-    { t: rest, pos: [-0.42, -1.86, 1.5], at: [0.04, 0.3, 0.86], mm: 25, ap: 0.16, focus: 1.9, rest: true },
-    { t: STOPS[5].end, pos: [0.1, -0.7, 1.4], at: [0.05, 0.75, 1.74], mm: 40, ap: 0.4, focus: 1.1 },
-  ]);
+  const base = setups(
+    [0, path([
+      { t: 0, pos: [0, -0.012, 1.565], at: [0, 0, 0.76], mm: 17, ap: 0.1 },
+      { t: 1.1, pos: [0.0, -0.06, 1.5], at: [0, 0.02, 0.76], mm: 20, ap: 0.15 },
+      { t: 3.1, pos: [0.36, -0.74, 1.02], at: [-0.05, 0.1, 0.78], mm: 34, ap: 0.75, focus: 0.72 },
+      { t: rest, pos: [-0.42, -1.86, 1.5], at: [0.04, 0.3, 0.86], mm: 25, ap: 0.16, focus: 1.9, rest: true },
+      { t: 6.3, pos: [-0.36, -1.95, 1.3], at: [0.04, 0.3, 1.14], mm: 25, ap: 0.16, focus: 1.6 },
+      { t: 6.92, pos: [-0.2, -2.0, 1.2], at: [0.04, 0.3, 1.3], mm: 25, ap: 0.14, focus: 1.4 },
+      { t: 7.25, pos: [-0.16, -1.9, 1.22], at: [0.04, 0.3, 1.32], mm: 25, ap: 0.16, focus: 1.2 },
+      { t: STOPS[5].end, pos: [0.02, -1.036, 1.36], at: [0.02, -0.98, 1.36], mm: 34, ap: 0.12, focus: 0.056, rest: true },
+    ])],
+  );
   const seatShot = { ...newShot(), pos: at([0, -0.03, 1.575]), at: at([0, 0, 0.76]), fov: 62, roll: 0, focus: 0.8, ap: 0.03 };
   const L = look({ exposure: 1.95, contrast: 1.14, saturation: 1.0, shadows: [0.002, 0.0, 0.0], highlights: [0.004, 0.002, -0.004], bloom: 0.07, vignette: 0.34 });
   let peek = 0, seen = -1, sit = 0, clock = 0, idle = 5;
@@ -178,6 +183,8 @@ export const load: LoadPlace = async (gl) => {
     place,
     look: L,
     sway: 0.06,
+    rim: [1.6, 1.0, 0.5, 0, 0.8, -0.5],
+    bits: { card, felt: FELT },
     shot(u, out) {
       base(u, out);
       if (sit > 0.001) {

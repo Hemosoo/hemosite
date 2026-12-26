@@ -7,7 +7,7 @@
 import * as THREE from "three";
 import { loadPlace, loadTexture } from "../../stage/place";
 import { look } from "../../stage/post";
-import { ease, path } from "../../stage/shot";
+import { ease, path, setups } from "../../stage/shot";
 import { at } from "../../stage/screens";
 import { skyDome } from "../../stage/outdoors";
 import type { Ctx, LoadPlace } from "../../stage/types";
@@ -17,30 +17,40 @@ const CITY = /* glsl */ `
 float h2(vec2 p){ p = fract(p * vec2(.1031, .1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
 float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }`;
 
+/** Behind the night there is already a morning. Each cut is a lens-shaped opening along a great circle. */
+const DAWN = /* glsl */ `
+  for (int i = 0; i < 4; i++) { if (uW[i].x <= 0.) continue; float a = dot(n, uN[i]), al = dot(n, cross(uN[i], uC[i])), fr = dot(n, uC[i]); if (fr < 0.) continue; float len = uW[i].y, tp = pow(max(0., 1. - pow(al / len, 2.)), .8); float w = uW[i].x * tp * (1. + .02 * sin(al * 9. + float(i))), e = abs(a) - w;
+    if (e < 0. && tp > 0.) { vec2 q = vec2(atan(n.x, -n.z), n.y); float cl = dot(textureLod(t, vec2(u.x + .37, u.y), 0.).rgb, vec3(.33)) * k; float st = smoothstep(.05, .75, cl) ;
+      vec3 m = mix(vec3(2.3, 1.05, .36), vec3(1.35, .52, .34), smoothstep(.02, .26, n.y)); m = mix(m, vec3(.42, .36, .55), smoothstep(.2, .75, n.y)); m *= .42 + 1.0 * st; m = mix(m, m * vec3(1.15, .8, .72), smoothstep(.45, .1, st)); m += vec3(1.6, .8, .25) * exp(-pow(length(q - vec2(-.05, .02)) * 3.2, 2.)); float sh = smoothstep(0., .035 + w * .35, -e); c = m * mix(.35, 1., sh); }
+    // the lip of it: thin, brightest where it is widest
+    float px = fwidth(a) + 1e-5; c += vec3(3.2, 2.3, 1.5) * smoothstep(px * 1.3 + .0005, 0., abs(e)) * step(.001, tp) * (.3 + .7 * tp); c += vec3(.9, .42, .16) * exp(-max(e, 0.) * 15.) * step(0., e) * tp * min(1., uW[i].x * 9.) * .3; }`;
+
 export const load: LoadPlace = async (gl) => {
   const place = await loadPlace({ name: "contact", macro: { decking: 0.5, parap: 0.4, gravel: 0.4, cop: 0.3 }, wet: { decking: 0.55 }, keys: [[0.1, 0.7, 0.9, 1.6], [5.6, -4.4, 2.35, 0.8], [0, 60, 30, 0.5]] }, gl);
   const scene = new THREE.Scene();
   scene.add(place.group);
   const sky = await loadTexture("contact_sky.webp", true, { max: 4096 });
+  const slit = { n: { value: [0, 1, 2, 3].map(() => new THREE.Vector3(0, 1, 0)) }, c: { value: [0, 1, 2, 3].map(() => new THREE.Vector3(0, 0, -1)) }, w: { value: [0, 1, 2, 3].map(() => new THREE.Vector2(0, 1)) } }, dawn = { value: 0 };
   const dome = skyDome(sky, ((place.info.skyRange as number) ?? 1) * 0.55);
   // long after sunset: the day's clouds, almost gone, over the city's own glow
   dome.material = new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, uniforms: { t: { value: sky }, k: { value: (place.info.skyRange as number) ?? 1 } },
+    side: THREE.BackSide, depthWrite: false, uniforms: { t: { value: sky }, k: { value: (place.info.skyRange as number) ?? 1 }, uTime: place.u.uTime, uN: slit.n, uC: slit.c, uW: slit.w },
     vertexShader: "varying vec3 d; void main(){ d = position; gl_Position = (projectionMatrix * viewMatrix * vec4(position + cameraPosition, 1.)).xyww; }",
-    fragmentShader: `varying vec3 d; uniform sampler2D t; uniform float k; float h(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+    fragmentShader: `varying vec3 d; uniform sampler2D t; uniform float k, uTime; uniform vec3 uN[4], uC[4]; uniform vec2 uW[4]; float h(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
 void main(){ vec3 n = normalize(d); vec2 u = vec2(atan(n.z, n.x) / 6.28318 + .5, .5 + asin(clamp(n.y, -1., 1.)) / 3.14159); vec3 s = textureLod(t, u, 0.).rgb * k; float l = dot(s, vec3(.3, .5, .2)), up = max(0., n.y), mid = exp(-pow(n.x * 1.1 + .1, 2.) * 2.);
   vec3 c = mix(vec3(.0125, .0185, .04), vec3(.0032, .0052, .0145), smoothstep(.0, .6, up)); c *= .72 + .5 * smoothstep(.05, .9, l); c += vec3(.105, .058, .036) * exp(-up * 7.5) * (.45 + .75 * mid) * (.7 + .5 * l);
-  vec3 g = n * 170., i = floor(g); float r = h(i); c += vec3(.8, .88, 1.) * step(.9972, r) * smoothstep(.5, .05, length(fract(g) - .5)) * .11 * smoothstep(.12, .5, up) * (.4 + r * 220. - floor(r * 220.)); gl_FragColor = vec4(c, 1.); }`,
+  vec3 g = n * 170., i = floor(g); float r = h(i); c += vec3(.8, .88, 1.) * step(.9972, r) * smoothstep(.5, .05, length(fract(g) - .5)) * .11 * smoothstep(.12, .5, up) * (.4 + r * 220. - floor(r * 220.));
+  ${DAWN} gl_FragColor = vec4(c, 1.); }`,
   });
   scene.add(dome);
 
   // ── the city ──
   const time = place.u.uTime, tw = { value: 0 };
   const city = new THREE.ShaderMaterial({
-    uniforms: { uTime: time, uUp: tw },
+    uniforms: { uTime: time, uUp: tw, uDawn: dawn },
     vertexShader: "varying vec3 vW, vN; varying vec2 vU; void main(){ vU = uv; vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }",
-    fragmentShader: `varying vec3 vW, vN; varying vec2 vU; uniform float uTime, uUp; ${CITY}
-void main(){ float d = distance(cameraPosition, vW); vec3 haze = mix(vec3(.052, .034, .028), vec3(.007, .0095, .019), smoothstep(-14., 105., vW.y));
+    fragmentShader: `varying vec3 vW, vN; varying vec2 vU; uniform float uTime, uUp, uDawn; ${CITY}
+void main(){ float d = distance(cameraPosition, vW); vec3 haze = mix(vec3(.052, .034, .028) + vec3(.095, .040, .018) * uDawn, vec3(.007, .0095, .019) + vec3(.020, .010, .010) * uDawn, smoothstep(-14., 105., vW.y));
   vec2 cell = floor(vW.xz / 31.); float b = h2(cell + 3.7), sty = h2(cell + 5.3), tone = h2(cell + 12.9);
   vec3 stone = mix(vec3(.0052, .0044, .0042), vec3(.0032, .0042, .0064), step(.45, tone)) * (.7 + .9 * tone), c = stone;
   if (abs(vN.y) < .5) {
@@ -151,18 +161,25 @@ void main(){ vec2 p = vW.xz; float a = n2(p * vec2(.12, .5) + uTime * vec2(.12, 
     return o.set(home.x - 0.2 * s + Math.sin(s * 0.55) * 5.2 * Math.min(1, s * 0.25), home.y + 0.25 * Math.min(1, t * 2) - 0.35 * Math.sin(Math.min(Math.PI, t * 1.6)) + 0.42 * s + Math.sin(s * 1.1) * 0.35, home.z - 1.7 * s - 0.32 * s * s);
   };
 
-  const shot = path([
-    { t: 0, pos: [1.3, 0.05, 0.98], at: [0.08, 0.72, 0.83], mm: 50, ap: 0.9, focus: 1.35 },
-    { t: 1.7, pos: [1.0, -1.3, 1.12], at: [0.0, 2.4, 1.2], mm: 36, ap: 0.6, focus: 2.2 },
-    { t: 3.8, pos: [0.45, -3.6, 1.5], at: [-0.5, 14, 4.2], mm: 29, ap: 0.2, focus: 5 },
-    { t: STOPS[6].rests[0], pos: [0.55, -5.5, 1.78], at: [-0.7, 34, 6.6], mm: 27, ap: 0.1, focus: 8, rest: true },
-  ]);
+  const R = STOPS[6].rests[0], shot = setups(
+    [0, path([
+      { t: 0, pos: [0.75, -1.5, 1.12], at: [-0.35, 8, 2.5], mm: 30, ap: 0.12, focus: 6 },
+      { t: 1.9, pos: [0.62, -2.7, 1.2], at: [-0.45, 8, 2.7], mm: 29, ap: 0.12, focus: 6 },
+    ])],
+    // low behind him, with room over his head
+    [1.8, path([
+      { t: 1.8, pos: [0.32, -2.05, 0.42], at: [-0.42, 6, 3.6], mm: 23, ap: 0.06, focus: 4 },
+      { t: 3.6, pos: [0.26, -2.35, 0.45], at: [-0.46, 6, 3.8], mm: 23, ap: 0.06, focus: 4 },
+      { t: R, pos: [0.55, -5.5, 1.78], at: [-0.7, 34, 6.6], mm: 27, ap: 0.1, focus: 8, rest: true },
+    ])],
+  );
   return {
     scene,
     place,
     look: look({ exposure: 2.0, contrast: 1.16, saturation: 1.0, shadows: [0.0, 0.001, 0.005], highlights: [0.004, 0.002, -0.002], bloom: 0.07, vignette: 0.3 }),
     sway: 0.16,
     mirror: { y: -14.8, hide: [water, dome] },
+    bits: { slit, dawn },
     shot,
     update(c: Ctx) {
       ghost.intensity = 2.2;
@@ -185,7 +202,8 @@ void main(){ vec2 p = vW.xz; float a = n2(p * vec2(.12, .5) + uTime * vec2(.12, 
           plane.rotation.set(0, 2.3, 0);
         }
       }
-      place.u.uLight.value = 0.62 + 0.03 * ease(0.5 + 0.5 * Math.sin(c.time * 0.8));
+      place.u.uLight.value = 0.62 + 0.03 * ease(0.5 + 0.5 * Math.sin(c.time * 0.8)) + 0.75 * dawn.value;
+      ghost.intensity = 2.2 + 1.5 * dawn.value;
     },
   };
 };

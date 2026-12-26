@@ -7,7 +7,7 @@
 import * as THREE from "three";
 import { loadPlace, loadTexture } from "../../stage/place";
 import { look } from "../../stage/post";
-import { clamp01, path } from "../../stage/shot";
+import { clamp01, path, setups } from "../../stage/shot";
 import type { Ctx, LoadPlace } from "../../stage/types";
 import { small } from "../../stage/tier";
 import { dayFoliage, grassField, skyDome } from "../../stage/outdoors";
@@ -74,19 +74,31 @@ void main(){
   panes.frustumCulled = false;
   scene.add(panes);
 
-  const cam = path([
-    { t: 0, pos: [-1.7, -28.5, 1.25], at: [0.9, 0, 6.6], mm: 25, rest: true },
-    { t: 3.2, pos: [-0.6, -19, 1.35], at: [0.4, 0, 6.2], mm: 26 },
-    { t: 5.6, pos: [2.35, -12.6, 1.15], at: [-1.35, 0, 6.4], mm: 24, rest: true },
-    { t: 7.7, pos: [0.35, -5.4, 1.6], at: [0, 6, 2.6], mm: 28 },
-    { t: 9.6, pos: [0, 5.6, 1.7], at: [0, 14, 1.9], mm: 32 },
-  ]);
+  const cam = setups(
+    [-9, path([
+      { t: 0, pos: [-1.7, -28.5, 1.25], at: [0.9, 0, 6.6], mm: 25, rest: true },
+      { t: 3.2, pos: [-0.6, -19, 1.35], at: [0.4, 0, 6.2], mm: 26 },
+      { t: 5.6, pos: [2.35, -12.6, 1.15], at: [-1.35, 0, 6.4], mm: 24, rest: true },
+      { t: 6.4, pos: [2.0, -13.4, 1.0], at: [-0.8, 0, 5.6], mm: 25 },
+    ])],
+    // at his hip, a hand's breadth off the wet brick
+    [6.3, path([
+      { t: 6.3, pos: [0.75, -17.3, 0.42], at: [0.12, -14.0, 0.0], mm: 25, ap: 0.12, focus: 3.3 },
+      { t: 8.15, pos: [0.55, -17.0, 0.40], at: [0.12, -14.0, 0.04], mm: 27, ap: 0.12, focus: 3 },
+    ])],
+    // and from the far end of the walk
+    [8.15, path([
+      { t: 8.15, pos: [0.14, -18.9, 0.5], at: [0.1, 0, 2.6], mm: 20 },
+      { t: 9.3, pos: [0.16, -19.7, 0.5], at: [0.1, 0, 2.8], mm: 20, rest: true },
+    ])],
+  );
   const P = new THREE.Vector3(), Q = new THREE.Vector3();
   return {
     scene,
     place,
     look: look({ exposure: 1.7, contrast: 1.2, saturation: 1.12, shadows: [-0.004, 0, 0.012], highlights: [0.012, 0.004, -0.006], bloom: 0.09, vignette: 0.3 }),
     sway: 0.35,
+    rim: [1.5, 1.0, 0.55, -0.1, 0.55, -0.8],
     mirror: { y: 0, hide: [grass.mesh] },
     shot: cam,
     update(c: Ctx) {

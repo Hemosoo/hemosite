@@ -11,10 +11,19 @@
 import * as THREE from "three";
 import { loadPlace } from "../../stage/place";
 import { look } from "../../stage/post";
-import { damp, ease, path, span } from "../../stage/shot";
+import { damp, ease, path, setups, span } from "../../stage/shot";
 import { at, NOISE, quad, shader } from "../../stage/screens";
 import type { Ctx, LoadPlace } from "../../stage/types";
 import { STOPS } from "../script";
+
+/** Severed ends: what hangs from the trough swings, what stands on a port folds down over it. */
+const SEVER = /* glsl */ `
+ vec4 wq = modelMatrix * vec4(transformed, 1.); vRest = wq.xyz; vSince = uSev < 0. ? -1. : uSev - (7.3 - wq.z) / 9.;
+ if (vSince > 0. && wq.y > .2) { float s = vSince, up = step(uSevH, wq.y), len = abs(wq.y - uSevH), r = fract(color.r * 91.7 + color.g * 13.); float w = up > .5 ? smoothstep(.9, 0., len) : smoothstep(.55, 0., len); w *= w;
+  float fall = 1. - exp(-s * 6.) * cos(s * (9. + 5. * r)); float sway = exp(-s * 1.9) * sin(s * (7. + 4. * r) + r * 6.);
+  if (up > .5) { wq.x += w * (.05 * fall + .16 * sway) ; wq.z += w * (.09 * exp(-s * 2.2) * sin(s * 6.) - .05 * (r - .5)); wq.y += w * .012; }
+  else { wq.x += w * (.10 + .10 * r) * fall; wq.y -= w * (.16 + .16 * r) * fall; wq.z += w * (r - .5) * .16 * fall; } }
+ vec4 mvPosition = viewMatrix * wq; gl_Position = projectionMatrix * mvPosition;`;
 
 export const load: LoadPlace = async (gl) => {
   const place = await loadPlace({ name: "amazon", bins: ["leds"], mirrored: { tile: 0.9 }, macro: { tile: 0.25, rack1: 0, rack2: 0, rack3: 0, steel: 0, blacksteel: 0 }, box: [[-1, -13.5, 0], [1, 12, 3.5]], keys: [[0, -10, 3.4, 1], [0, -5, 3.4, 1], [0, -1, 3.4, 1], [4.3, 3, 1.9, 0.6]] }, gl);
@@ -52,6 +61,8 @@ void main(){ float r = length(vUv - .5) * 2.; float load = .35 + .5 * n1(uTime *
   // ── the cords: jacketed fibre, with a call travelling in some of them ──
   const cords = place.parts.cords as THREE.Mesh;
   const kick = { value: -9 };
+  // the run of the blade along them: when it started, and where it crosses
+  const sever = { t: { value: -1 }, h: { value: 1.5 } };
   cords.traverse((o) => {
     const m = o as THREE.Mesh;
     if (!m.isMesh) return;
@@ -61,15 +72,17 @@ void main(){ float r = length(vUv - .5) * 2.; float load = .35 + .5 * n1(uTime *
       before(s, r);
       s.uniforms.uTime = time;
       s.uniforms.uKick = kick;
-      s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec4 color; varying vec3 vCord; varying float vAlong;").replace("#include <fog_vertex>", "#include <fog_vertex>\n vCord = color.rgb; vAlong = uv.x;");
-      s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vCord; varying float vAlong; uniform float uTime, uKick;").replace(
+      s.uniforms.uSev = sever.t;
+      s.uniforms.uSevH = sever.h;
+      s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec4 color; varying vec3 vCord, vRest; varying float vAlong, vSince; uniform float uSev, uSevH;").replace("#include <project_vertex>", SEVER).replace("#include <fog_vertex>", "#include <fog_vertex>\n vCord = color.rgb; vAlong = uv.x;");
+      s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vCord, vRest; varying float vAlong, vSince; uniform float uTime, uKick, uSevH;").replace("#include <clipping_planes_fragment>", "#include <clipping_planes_fragment>\n float gap = vRest.y - uSevH - .02 * sin(vRest.z * 40.); if (vSince > 0. && abs(gap) < .006) discard;").replace(
         "#include <emissivemap_fragment>",
         `float per = 3.5 + 6. * vCord.g, on = step(.45, fract(vCord.r * 37.3)); float head = fract(uTime / per + vCord.g) * 5.; float d = head - vAlong;
- float p = on * step(0., d) * exp(-d * 9.); float k = (uTime - uKick - vCord.r * .5) * 3.2 - vAlong; p += step(0., k) * exp(-k * 6.) * step(uTime - uKick, 3.) * 1.4;
+ float p = on * step(0., d) * exp(-d * 9.); float k = (uTime - uKick - vCord.r * .5) * 3.2 - vAlong; p += step(0., k) * exp(-k * 6.) * step(uTime - uKick, 3.) * 1.4; if (vSince > 0.) { p *= step(0., gap); totalEmissiveRadiance += vec3(1.3, 2.2, 4.6) * exp(-abs(gap) * 150.) * exp(-vSince * 2.6); }
  totalEmissiveRadiance += vec3(1., .62, .2) * p * 1.6;`
       );
     };
-    old.customProgramCacheKey = () => "cord";
+    old.customProgramCacheKey = () => "cord-cut";
     old.needsUpdate = true;
   });
 
@@ -162,16 +175,29 @@ void main(){ vec2 p = vUv; vec3 c = vec3(.007, .009, .012); float T = uTime / 6.
 
   const bc = place.info.benchcam as number[][], V = (p: number[]) => p as THREE.Vector3Tuple;
   const R = STOPS[1].rests;
-  const shot = path([
-    { t: 0, pos: [0.1, -13, 1.1], at: [0, -4, 1.5], mm: 30, ap: 0.2, focus: 5 },
-    { t: 2.4, pos: [0.4, -10.9, 1.35], at: [-0.5, -6.2, 1.5], mm: 30, ap: 0.4, focus: 4.6 },
-    { t: R[0], pos: [0.66, -9.15, 1.5], at: [-0.9, -5.95, 1.36], mm: 29, ap: 0.4, focus: 4.1, rest: true },
-    { t: 6.3, pos: [0.1, -3.2, 1.55], at: [0.1, 4, 1.62], mm: 28, ap: 0.2, focus: 6 },
-    { t: R[1], pos: [-0.15, 1.9, 2.3], at: [0.6, 12, 0.62], mm: 23, ap: 0.12, focus: 9, rest: true },
-    { t: 11, pos: [1.4, 1.1, 2.0], at: [4.1, 5.2, 1.3], mm: 27, ap: 0.3, focus: 3.4 },
-    { t: R[2], pos: V(bc[0]), at: [4.79, 2.66, 1.1], mm: 29, ap: 0.7, focus: 1.35, rest: true },
-    { t: STOPS[1].end, pos: [bc[1][0] - 0.35, bc[1][1] - 0.32, 1.32], at: [bc[1][0] + 0.12, bc[1][1] + 0.1, 0.98], mm: 40, ap: 0.9, focus: 0.5 },
-  ]);
+  const shot = setups(
+    [0, path([
+      { t: 0, pos: [0.1, -13, 1.1], at: [0, -4, 1.3], mm: 27, ap: 0.2, focus: 5 },
+      { t: 2.6, pos: [0.4, -10.9, 1.3], at: [-0.5, -6.2, 1.45], mm: 29, ap: 0.4, focus: 4.6 },
+      { t: R[0], pos: [0.66, -9.15, 1.5], at: [-0.9, -5.95, 1.36], mm: 29, ap: 0.4, focus: 4.1, rest: true },
+      { t: 5.3, pos: [0.72, -9.4, 1.2], at: [-0.7, -6.2, 1.3], mm: 27, ap: 0.3, focus: 3 },
+    ])],
+    // ahead of him, looking back down the field as the blade comes along it
+    [5.2, path([
+      { t: 5.2, pos: [0.42, -2.9, 1.18], at: [-0.72, -6.6, 1.36], mm: 27, ap: 0.12, focus: 3.6 },
+      { t: 6.35, pos: [0.3, -1.9, 1.2], at: [-0.66, -5.6, 1.38], mm: 24, ap: 0.12, focus: 2.6 },
+    ])],
+    [6.3, path([
+      { t: 6.3, pos: [0.15, -4.4, 1.35], at: [0.1, 4, 1.5], mm: 25, ap: 0.2, focus: 6 },
+      { t: R[1], pos: [-0.15, 1.9, 2.3], at: [0.6, 12, 0.62], mm: 23, ap: 0.12, focus: 9, rest: true },
+      { t: 9.25, pos: [-0.3, 0.9, 1.7], at: [0.4, 12, 1.5], mm: 24, ap: 0.1, focus: 9, rest: true },
+      { t: 10.4, pos: [-0.15, 1.5, 1.75], at: [0.6, 12, 1.4], mm: 25, ap: 0.1, focus: 9 },
+      { t: 11.7, pos: [1.4, 1.1, 2.0], at: [4.1, 5.2, 1.3], mm: 27, ap: 0.3, focus: 3.4 },
+      { t: R[2], pos: V(bc[0]), at: [4.79, 2.66, 1.1], mm: 29, ap: 0.7, focus: 1.35, rest: true },
+      { t: 14.5, pos: [3.3, 2.05, 1.2], at: [4.79, 2.95, 1.16], mm: 26, ap: 0.35, focus: 1.6, rest: true },
+      { t: STOPS[1].end, pos: [3.36, 2.1, 1.2], at: [4.79, 2.95, 1.16], mm: 27, ap: 0.35, focus: 1.6, rest: true },
+    ])],
+  );
   let seen = 0, b0 = 0;
   const hit = new THREE.Vector3(), pl = new THREE.Plane(new THREE.Vector3(1, 0, 0), 0.95);
   const L = look({ exposure: 1.75, contrast: 1.16, saturation: 1.02, shadows: [-0.004, 0.001, 0.007], highlights: [0.004, 0.002, -0.002], bloom: 0.06, vignette: 0.3 });
@@ -181,6 +207,8 @@ void main(){ vec2 p = vUv; vec3 c = vec3(.007, .009, .012); float T = uTime / 6.
     look: L,
     sway: 0.1,
     mirror: { y: 0, hide: [leds] },
+    rim: [0.9, 1.05, 1.25, 0.2, 0.9, 0.3],
+    bits: { sever: sever.t, sevH: sever.h, wall },
     shot,
     update(c: Ctx) {
       // the rows wake as you walk in; the hall dims behind you once you're in the room

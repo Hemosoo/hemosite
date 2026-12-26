@@ -35,6 +35,12 @@
 .f-print { overflow: hidden; pointer-events: none; }
 .f-print img { display: block; width: 100%; height: 100%; object-fit: cover; }
 
+/* titles are cut once, on the slant every cut in the film has, and close up as they arrive */
+.f-cut { position: relative; display: inline-block; --gone: calc(1 - var(--in, 1)); }
+.f-cut > span { display: block; }
+.f-cut > :first-child { clip-path: polygon(-20% -30%, 120% -30%, 120% 36%, -20% 66%); transform: translate(calc(var(--gone) * 0.85em), calc(var(--gone) * -0.2em)); }
+.f-cut > :last-child { position: absolute; inset: 0; clip-path: polygon(-20% 65.4%, 120% 35.4%, 120% 140%, -20% 140%); transform: translate(calc(var(--gone) * -0.85em), calc(var(--gone) * 0.2em)); }
+
 /* ── the title ── */
 .w-title { --burn: linear-gradient(0deg, rgba(4, 5, 9, 0.62), transparent 42%); }
 .w-title .f-name { position: absolute; left: var(--edge); bottom: clamp(92px, 15vh, 170px); font-size: clamp(56px, 11.4vw, 214px); line-height: 0.86; margin-left: -0.04em; white-space: nowrap; }
@@ -116,7 +122,7 @@
 .f-wait.is-on { opacity: 1; transition-delay: 0.5s; }
 
 /* before the first frame: a black leader with the name on it */
-.f-leader { position: fixed; inset: 0; z-index: 60; background: #000; display: grid; place-content: center; justify-items: center; gap: 22px; transition: opacity 1.5s cubic-bezier(0.4, 0, 0.2, 1); }
+.f-leader { position: fixed; inset: 0; z-index: 60; background: #000; display: grid; place-content: center; justify-items: center; gap: 22px; transition: opacity 0.5s cubic-bezier(0.4, 0, 0.2, 1); }
 .f-leader span { font: 400 clamp(30px, 4vw, 60px)/1 var(--display); color: var(--ink); }
 .f-leader i { width: 120px; height: 1px; background: rgba(243, 241, 236, 0.22); position: relative; overflow: hidden; }
 .f-leader i::after { content: ""; position: absolute; inset: 0; background: var(--ink); transform: translateX(-100%); animation: f-run 1.6s cubic-bezier(0.6, 0, 0.3, 1) infinite; }

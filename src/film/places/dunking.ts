@@ -7,7 +7,7 @@ import * as THREE from "three";
 import { contact, Hoop } from "../../stage/ball";
 import { loadPlace } from "../../stage/place";
 import { look } from "../../stage/post";
-import { path } from "../../stage/shot";
+import { path, setups } from "../../stage/shot";
 import type { Ctx, LoadPlace } from "../../stage/types";
 import { STOPS } from "../script";
 
@@ -39,13 +39,22 @@ export const load: LoadPlace = async (gl) => {
   scene.add(lamp, lamp.target, sun);
 
   const end = STOPS[4].end, rest = STOPS[4].rests[0];
-  const shot = path([
-    { t: 0, pos: [-1.6, -11.5, 0.3], at: [0.3, -0.5, 1.5], mm: 26, ap: 0.25, focus: 8 },
-    { t: 2.6, pos: [-2.5, -8.6, 0.42], at: [-0.7, 0, 2.2], mm: 26, ap: 0.18 },
-    { t: rest, pos: [-2.7, -5.9, 0.62], at: [-1.45, 0.3, 2.06], mm: 25, ap: 0.1, rest: true },
-    { t: 6.7, pos: [-0.7, -1.7, 4.5], at: [-0.05, 0, 3.0], mm: 30, ap: 0.2 },
-    { t: end, pos: [0, -0.012, 3.62], at: [0, 0, 0], mm: 35, ap: 0.5, focus: 0.55 },
-  ]);
+  const shot = setups(
+    [0, path([
+      { t: 0, pos: [-1.6, -11.5, 0.3], at: [0.3, -0.5, 1.5], mm: 26, ap: 0.25, focus: 8 },
+      { t: 2.6, pos: [-2.5, -8.6, 0.42], at: [-0.7, 0, 2.2], mm: 26, ap: 0.18 },
+      { t: rest, pos: [-2.7, -5.9, 0.62], at: [-1.45, 0.3, 2.06], mm: 25, ap: 0.1, rest: true },
+      { t: 6.0, pos: [-2.6, -6.3, 0.5], at: [-0.9, 0.3, 2.2], mm: 24, ap: 0.1 },
+      { t: 6.6, pos: [-2.0, -6.2, 0.45], at: [0.0, 0.3, 2.5], mm: 24, ap: 0.1 },
+      { t: 6.98, pos: [-1.8, -5.9, 0.5], at: [0.05, 0.2, 2.6], mm: 24, ap: 0.1 },
+      { t: 7.14, pos: [-1.75, -5.7, 0.55], at: [0.05, 0.2, 2.7], mm: 24, ap: 0.1 },
+    ])],
+    // up at the rim, and into the ball
+    [7.14, path([
+      { t: 7.14, pos: [-0.62, -1.75, 3.2], at: [0.02, -0.62, 3.49], mm: 34, ap: 0.35, focus: 1.3 },
+      { t: end, pos: [0.0, -0.806, 3.53], at: [0.02, -0.62, 3.5], mm: 26, ap: 0.1, focus: 0.12, rest: true },
+    ])],
+  );
   const from = new THREE.Vector3(), dir = new THREE.Vector3();
   let prev = 0, seen = -1, next = 3, turn = 0;
   const SPOTS = [[-3.6, 2.15, 5.6], [2.9, 2.2, 6.2], [0.6, 2.15, 6.9], [-5.4, 2.2, 3.4], [4.6, 2.2, 3.9]];
@@ -56,11 +65,11 @@ export const load: LoadPlace = async (gl) => {
     look: look({ exposure: 1.5, contrast: 1.12, saturation: 1.04, shadows: [-0.003, 0.0, 0.006], highlights: [0.006, 0.002, -0.004], bloom: 0.05, vignette: 0.24 }),
     sway: 0.14,
     mirror: { y: 0, hide: [under.mesh] },
+    rim: [1.6, 1.15, 0.7, -0.5, 0.7, -0.6],
     shot,
     update(c: Ctx) {
       const cross = (t: number) => prev < t && c.u >= t && c.u - prev < 0.6;
       if (cross(1.5) || cross(0.9)) auto(0);
-      if (cross(6.45)) hoop.shoot(from.set(0.5, 2.2, 5.4), 56, 0);
       if (!c.moving && Math.abs(c.u - rest) < 0.4) {
         next -= c.dt;
         if (next < 0) {

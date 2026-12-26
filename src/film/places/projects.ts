@@ -9,7 +9,7 @@
 import * as THREE from "three";
 import { loadModel, loadPlace, loadTexture } from "../../stage/place";
 import { look } from "../../stage/post";
-import { damp, ease, path, span } from "../../stage/shot";
+import { damp, ease, path, setups, span } from "../../stage/shot";
 import { at } from "../../stage/screens";
 import type { Ctx, LoadPlace } from "../../stage/types";
 import { STOPS } from "../script";
@@ -58,6 +58,7 @@ void main(){ if (off()) discard; float s = stage(); vec3 n = normalize(vN) * (gl
   gl_FragColor = vec4(c, 1.); }`,
     });
     mats.push(m);
+    if (/brick|lime|stone|slate|roof/.test(p.mat)) m.userData.cap = /brick/.test(p.mat) ? "#7a4636" : "#a89c86";
     const s = new THREE.Mesh(p.mesh.geometry, m);
     s.applyMatrix4(p.mesh.matrixWorld);
     rig.add(s);
@@ -107,13 +108,25 @@ void main(){ if (off()) discard; float s = stage(); vec3 n = normalize(vN) * (gl
   });
 
   const rest = STOPS[2].rests[0];
-  const shot = path([
-    { t: 0, pos: [0, -7.4, 1.5], at: [0, 1, 1.45], mm: 30, ap: 0.2, focus: 7 },
-    { t: 1.6, pos: [0.5, -5.2, 1.42], at: [0.1, 0.6, 1.3], mm: 30, ap: 0.25, focus: 5 },
-    { t: 3.7, pos: [1.7, -1.55, 1.22], at: [0.0, 0.3, 1.02], mm: 32, ap: 0.7, focus: 1.9 },
-    { t: rest, pos: [-1.0, -3.05, 1.92], at: [-0.8, 0.6, 1.0], mm: 25, ap: 0.18, focus: 3.3, rest: true },
-    { t: STOPS[2].end, pos: [-0.02, -0.85, 1.02], at: [0, 0.6, 1.08], mm: 30, ap: 0.6, focus: 0.9 },
-  ]);
+  const shot = setups(
+    [0, path([
+      { t: 0, pos: [0, -7.4, 1.5], at: [0, 1, 1.45], mm: 30, ap: 0.2, focus: 7 },
+      { t: 1.6, pos: [0.5, -5.2, 1.42], at: [0.1, 0.6, 1.3], mm: 30, ap: 0.25, focus: 5 },
+      { t: 3.7, pos: [1.7, -1.55, 1.22], at: [0.0, 0.3, 1.02], mm: 32, ap: 0.7, focus: 1.9 },
+      { t: rest, pos: [-1.0, -3.05, 1.92], at: [-0.8, 0.6, 1.0], mm: 25, ap: 0.18, focus: 3.3, rest: true },
+      { t: 6.5, pos: [-0.9, -3.3, 1.7], at: [-0.5, 0.6, 1.1], mm: 25, ap: 0.18, focus: 3.3 },
+    ])],
+    // from the side and low, so that the floor has him in it
+    [6.35, path([
+      { t: 6.35, pos: [2.7, -2.75, 0.62], at: [-0.5, -0.95, 1.5], mm: 20, ap: 0.06, focus: 3.4 },
+      { t: 7.75, pos: [2.5, -2.65, 0.58], at: [-0.5, -0.95, 1.45], mm: 20.5, ap: 0.06, focus: 3.4 },
+    ])],
+    // square on to the gate, at the height of somebody walking up to it
+    [7.75, path([
+      { t: 7.75, pos: [0, -1.5, 1.06], at: [0, 0.6, 1.36], mm: 24, ap: 0.12, focus: 1.6 },
+      { t: STOPS[2].end, pos: [0, -1.28, 1.05], at: [0, 0.6, 1.38], mm: 24, ap: 0.12, focus: 1.4, rest: true },
+    ])],
+  );
   let dir = 1, from = -2.12, clock = 0, lo = 1, hi = 0, seen = -1, held = 0;
   const tab = new THREE.Plane(new THREE.Vector3(0, 1, 0), -1.0), hit = new THREE.Vector3();
   const RUN = 7.5, WAIT = 1.6, next = () => {
@@ -131,11 +144,13 @@ void main(){ if (off()) discard; float s = stage(); vec3 n = normalize(vN) * (gl
     look: look({ exposure: 1.55, contrast: 1.12, saturation: 1.0, shadows: [0.0, 0.0, 0.003], highlights: [0.003, 0.001, -0.002], bloom: 0.045, vignette: 0.26 }),
     sway: 0.14,
     mirror: { y: 0, hide: [] },
+    rim: [1.0, 0.94, 0.85, 0.5, 0.8, -0.3],
     shot,
     update(c: Ctx) {
       clock += c.dt;
       const over = c.has && !c.moving && c.ray.ray.intersectPlane(tab, hit) && Math.abs(hit.x) < 2.6 && Math.abs(hit.z + 0.2) < 1.25;
       held = damp(held, over ? 1 : 0, 4, c.dt);
+      if (c.u > rest + 0.7) (lo = hi = 3), (clock = RUN);
       let g = from + (-from * 2) * ease(span(clock, 0, RUN));
       if (over && hit) g += (THREE.MathUtils.clamp(hit.x, -2.1, 2.1) - g) * ease(held);
       U.uG.value = damp(U.uG.value, g, 7, c.dt);

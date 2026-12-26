@@ -7,7 +7,7 @@ import { Fragment, type ReactNode } from "react";
 import { AMAZON, CONTACT, PROJECTS } from "../content/copy";
 import { EDUCATION, PERSON } from "../content/profile";
 import { LINKS } from "../data";
-import { Out, Print, Summer } from "./bits";
+import { Cut, Out, Print, Summer } from "./bits";
 import { PERSONAL } from "./personal";
 import { F_PROJECTS } from "./projects";
 
@@ -30,7 +30,7 @@ export function words(o: { onPoker(): void; copy(): void; copied: boolean }): Wo
       body: (
         <>
           <p className="f-name" aria-hidden>
-            {PERSON.name}
+            <Cut>{PERSON.name}</Cut>
           </p>
           <p className="f-lead">
             Computer science at Penn.
@@ -45,7 +45,7 @@ export function words(o: { onPoker(): void; copy(): void; copied: boolean }): Wo
       body: (
         <>
           <h2 id="h-about" tabIndex={-1}>
-            Penn
+            <Cut>Penn</Cut>
           </h2>
           <div className="f-body">
             <p className="f-lead">I'm studying computer science at Penn, where I'm also working toward my master's in CIS.</p>
@@ -69,7 +69,7 @@ export function words(o: { onPoker(): void; copy(): void; copied: boolean }): Wo
         <>
           <div className="f-head">
             <h2 id="h-projects" tabIndex={-1}>
-              {site.name}
+              <Cut>{site.name}</Cut>
             </h2>
             <p className="f-lead">{site.lead}</p>
             <p className="f-links">
@@ -92,7 +92,7 @@ export function words(o: { onPoker(): void; copy(): void; copied: boolean }): Wo
       body: (
         <>
           <h2 id="h-pennsori" tabIndex={-1}>
-            PennSori
+            <Cut>PennSori</Cut>
           </h2>
           <p className="f-lead">{PERSONAL.pennsori}</p>
           <Print name="acapella" focus="50% 40%" />
@@ -104,7 +104,7 @@ export function words(o: { onPoker(): void; copy(): void; copied: boolean }): Wo
       body: (
         <>
           <h2 id="h-dunking" tabIndex={-1}>
-            {PERSONAL.dunking}
+            <Cut>{PERSONAL.dunking}</Cut>
           </h2>
           <Print name="dunking" focus="50% 30%" />
           <p className="f-links">
@@ -119,7 +119,7 @@ export function words(o: { onPoker(): void; copy(): void; copied: boolean }): Wo
         <>
           <div className="f-head">
             <h2 id="h-poker" tabIndex={-1}>
-              Poker
+              <Cut>Poker</Cut>
             </h2>
             <p className="f-lead">{table}</p>
             <button type="button" className="f-act" onClick={o.onPoker}>

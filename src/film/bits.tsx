@@ -3,6 +3,13 @@ import type { ReactNode } from "react";
 import { AMAZON, PHOTO_ALT, type Work } from "../content/copy";
 import { photo } from "../content/profile";
 
+/** A line of type in two pieces that were cut from one: they slide together as the words arrive. */
+export const Cut = ({ children }: { children: ReactNode }) => (
+  <span className="f-cut">
+    <span>{children}</span>
+    <span aria-hidden>{children}</span>
+  </span>
+);
 export const Out = ({ href, children }: { href: string; children: ReactNode }) => (
   <a href={href} target="_blank" rel="noreferrer">
     {children}
@@ -20,7 +27,7 @@ export function Summer({ w, first }: { w: Work; first: boolean }) {
     <>
       <div className="f-head">
         <h2 id={`h-amazon-${w.year}`} tabIndex={-1}>
-          {w.name}
+          <Cut>{w.name}</Cut>
         </h2>
         <p className="f-meta">
           {AMAZON.employer}, {w.team}. {w.period}

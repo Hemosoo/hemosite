@@ -7,6 +7,7 @@
  */
 import * as THREE from "three";
 import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
+import { InkPass, inkOn, type InkState } from "../blade/ink";
 
 export interface Look {
   exposure: number;
@@ -29,9 +30,9 @@ const sh = (frag: string, uniforms: Record<string, THREE.IUniform>, defines: Rec
   new FullScreenQuad(new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: frag, uniforms, defines, depthTest: false, depthWrite: false, toneMapped: false }));
 
 const DOF = /* glsl */ `
-varying vec2 vUv; uniform sampler2D tC, tD; uniform vec2 px; uniform float near, far, focus, ap, maxR;
+varying vec2 vUv; uniform sampler2D tC, tD; uniform vec2 px; uniform float near, far, focus, ap, maxR, keep;
 float z(vec2 u){ float d = texture2D(tD, u).x; return near * far / (far - d * (far - near)); }
-float coc(float d){ return clamp(abs(ap * (d - focus) / max(d, .05)), 0., 1.) * maxR; }
+float coc(float d){ return clamp(abs(ap * (d - focus) / max(d, .05)), 0., 1.) * maxR * smoothstep(keep * .92, keep, d + 1e-4); }
 void main(){
   float d0 = z(vUv), c0 = coc(d0); vec4 col = texture2D(tC, vUv); float w = 1.; vec3 s = min(col.rgb, vec3(24.));
   float a = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) * 6.2831;
@@ -92,8 +93,22 @@ void main(){ vec4 c = texture2D(tC, vUv); float d = texture2D(tD, vUv).x; float 
   float o = mix(1., s / w, k); vec3 lum = clamp(c.rgb, 0., 1.); // pale things keep more of their light: bounce fills their corners
   gl_FragColor = vec4(c.rgb * mix(vec3(o), vec3(1.), lum * .3 * (1. - o)), 1.); }`;
 
+/** Halves of another place, laid over this one at their own exposure. */
+const MIX = /* glsl */ `
+varying vec2 vUv; uniform sampler2D tC, tO; uniform float k; uniform vec3 g;
+void main(){ vec4 c = texture2D(tC, vUv), o = texture2D(tO, vUv); float a = clamp(o.a, 0., 1.);
+  // what's beyond the cut sits in the shade of what's in front of it
+  float sh = clamp(textureLod(tO, vUv, 5.).a * 1.1, 0., 1.); gl_FragColor = vec4(mix(c.rgb * (1. - .55 * sh), min(o.rgb, vec3(60.)) * k * g, a), 1.); }`;
+
 export class Film {
   scene: THREE.WebGLRenderTarget;
+  /** The second stage, for a place that is coming apart; made when first needed. */
+  over: THREE.WebGLRenderTarget | null = null;
+  private msaa: number;
+  private mixT: THREE.WebGLRenderTarget | null = null;
+  private mix = sh(MIX, { tC: { value: null }, tO: { value: null }, k: { value: 1 }, g: { value: new THREE.Vector3(1, 1, 1) } });
+  private page: THREE.WebGLRenderTarget | null = null;
+  private ink = new InkPass();
   private dofT: THREE.WebGLRenderTarget;
   private mips: THREE.WebGLRenderTarget[] = [];
   private ups: THREE.WebGLRenderTarget[] = [];
@@ -113,12 +128,13 @@ export class Film {
   taps: number;
   constructor(msaa: number, taps: number) {
     this.taps = taps;
+    this.msaa = msaa;
     const o = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter };
     this.scene = new THREE.WebGLRenderTarget(4, 4, { ...o, samples: msaa, depthBuffer: true });
     this.scene.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
     this.dofT = new THREE.WebGLRenderTarget(4, 4, { ...o, depthBuffer: false });
     this.layT = new THREE.WebGLRenderTarget(4, 4, { ...o, depthBuffer: false });
-    this.dof = sh(DOF, { tC: { value: null }, tD: { value: null }, px: { value: new THREE.Vector2() }, near: { value: 0.1 }, far: { value: 100 }, focus: { value: 5 }, ap: { value: 0 }, maxR: { value: 14 } }, { TAPS: Math.max(1, taps) });
+    this.dof = sh(DOF, { tC: { value: null }, tD: { value: null }, px: { value: new THREE.Vector2() }, near: { value: 0.1 }, far: { value: 100 }, focus: { value: 5 }, ap: { value: 0 }, maxR: { value: 14 }, keep: { value: 0 } }, { TAPS: Math.max(1, taps) });
     for (let i = 0; i < 5; i++) {
       this.mips.push(new THREE.WebGLRenderTarget(4, 4, { ...o, depthBuffer: false }));
       this.ups.push(new THREE.WebGLRenderTarget(4, 4, { ...o, depthBuffer: false }));
@@ -131,6 +147,9 @@ export class Film {
     this.scene.setSize(w, h);
     this.dofT.setSize(w, h);
     this.layT.setSize(w, h);
+    this.over?.setSize(w, h);
+    this.mixT?.setSize(w, h);
+    this.page?.setSize(w, h);
     this.aoT.setSize(Math.ceil(w / 2), Math.ceil(h / 2));
     this.mips.forEach((m, i) => {
       const k = 2 ** (i + 1);
@@ -138,8 +157,17 @@ export class Film {
       this.ups[i].setSize(m.width, m.height);
     });
   }
+  /** Somewhere to draw the halves. */
+  overTarget() {
+    if (!this.over) {
+      const o = { type: THREE.HalfFloatType, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter };
+      this.over = new THREE.WebGLRenderTarget(this.w, this.h, { ...o, samples: this.msaa, depthBuffer: true, generateMipmaps: true });
+      this.mixT = new THREE.WebGLRenderTarget(this.w, this.h, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false });
+    }
+    return this.over;
+  }
   /** Prints the scene target to the screen. ap: aperture (0 is all in focus). */
-  finish(gl: THREE.WebGLRenderer, cam: THREE.PerspectiveCamera, L: Look, o: { focus: number; ap: number; fade: number; fadeTo?: THREE.Vector3Tuple; time: number }) {
+  finish(gl: THREE.WebGLRenderer, cam: THREE.PerspectiveCamera, L: Look, o: { focus: number; ap: number; keep?: number; fade: number; fadeTo?: THREE.Vector3Tuple; time: number; over?: { exposure: number }; ink?: InkState }) {
     let src = this.scene.texture;
     const { w, h } = this;
     if (L.ao) {
@@ -169,10 +197,20 @@ export class Film {
       u.far.value = cam.far;
       u.focus.value = o.focus;
       u.ap.value = o.ap;
+      u.keep.value = o.keep ?? 0;
       u.maxR.value = h * 0.017;
       gl.setRenderTarget(this.dofT);
       this.dof.render(gl);
       src = this.dofT.texture;
+    }
+    if (o.over && this.over && this.mixT) {
+      const u = (this.mix.material as THREE.ShaderMaterial).uniforms;
+      u.tC.value = src;
+      u.tO.value = this.over.texture;
+      u.k.value = o.over.exposure / L.exposure;
+      gl.setRenderTarget(this.mixT);
+      this.mix.render(gl);
+      src = this.mixT.texture;
     }
     const du = (this.down.material as THREE.ShaderMaterial).uniforms;
     let t = src, tw = w, th = h;
@@ -208,11 +246,18 @@ export class Film {
     p.fadeTo.value.set(...(o.fadeTo ?? [0, 0, 0]));
     p.time.value = (o.time * 24) % 1000 | 0;
     p.aspect.value = w / h;
-    gl.setRenderTarget(null);
+    const drawn = o.ink && inkOn(o.ink);
+    if (drawn) this.page ??= new THREE.WebGLRenderTarget(w, h, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false });
+    gl.setRenderTarget(drawn ? this.page : null);
     this.print.render(gl);
+    if (drawn) {
+      gl.setRenderTarget(null);
+      this.ink.render(gl, this.page!.texture, this.scene.depthTexture, cam, w, h, o.ink!);
+    }
   }
   dispose() {
-    [this.scene, this.dofT, this.layT, this.aoT, ...this.mips, ...this.ups].forEach((t) => t.dispose());
-    [this.ao, this.lay, this.dof, this.down, this.up, this.print].forEach((q) => (q.dispose(), (q.material as THREE.Material).dispose()));
+    [this.scene, this.dofT, this.layT, this.aoT, this.over, this.mixT, this.page, ...this.mips, ...this.ups].forEach((t) => t?.dispose());
+    this.ink.dispose();
+    [this.mix, this.ao, this.lay, this.dof, this.down, this.up, this.print].forEach((q) => (q.dispose(), (q.material as THREE.Material).dispose()));
   }
 }

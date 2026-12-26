@@ -6,9 +6,11 @@
  * picks the take up shortly before where it's going. Every resting point has
  * its own address.
  */
-import { CHECKPOINTS as CPS, film, STOPS, type Checkpoint } from "./script";
+import { CHECKPOINTS as CPS, film, OPENING, STOPS, type Checkpoint } from "./script";
 
 export interface Nav {
+  /** Play what comes before the title. */
+  open(): void;
   goTo(i: number, o?: { fromHistory?: boolean }): void;
   step(d: number): void;
   stopIndex(k: number): number;
@@ -31,8 +33,10 @@ export function createNav(h: { onArrive(c: Checkpoint, i: number): void; onLeave
   let tw: null | { from: number; to: number; t0: number; dur: number; target: number; hist: boolean; dip: number; jumped: boolean } = null;
   let queued = 0;
   let raf = 0;
+  // ?shot holds the film still for pictures of it; ?shot=open keeps the opening too
+  const q = new URLSearchParams(location.search), still = q.has("shot") ? q.get("shot") || "1" : "";
   let last = 0;
-  film.t = CPS[at].t;
+  film.t = at || matchMedia("(prefers-reduced-motion: reduce)").matches || (still && still !== "open") ? CPS[at].t : OPENING;
   film.arrivedAt = performance.now();
   film.want(Math.max(0, CPS[at].k));
   h.onArrive(CPS[at], at);
@@ -56,7 +60,7 @@ export function createNav(h: { onArrive(c: Checkpoint, i: number): void; onLeave
     film.dip = Math.max(0, film.dip - dt / 420);
     // wait at a cut for a place that hasn't arrived yet
     const f = Math.min(1, (now - tw.t0) / (tw.dur * 1000));
-    film.t = tw.from + (tw.to - tw.from) * ease(f);
+    film.t = tw.from + (tw.to - tw.from) * (tw.from < 0 ? f : ease(f));
     if (f < 1 || film.dip > 0) {
       raf = requestAnimationFrame(tick);
       return;
@@ -82,7 +86,7 @@ export function createNav(h: { onArrive(c: Checkpoint, i: number): void; onLeave
     const base = tw ? tw.target : at;
     const to = CPS[i].t;
     const jump = Math.abs(i - base) > 1;
-    const from = jump ? Math.max(0, to - (i === 0 ? 0 : LEAD)) : film.t;
+    const from = jump ? Math.max(0, to - (i === 0 ? 0 : CPS[i].lead ?? LEAD)) : film.t;
     let dur = Math.abs(to - from) * (to < from ? 0.55 : 1);
     if (o.fast) dur = Math.min(dur, 0.5);
     film.want(Math.max(0, CPS[i].k));
@@ -159,7 +163,15 @@ export function createNav(h: { onArrive(c: Checkpoint, i: number): void; onLeave
   addEventListener("popstate", pop);
   addEventListener("pointermove", point, { passive: true });
   addEventListener("pointerdown", down, { passive: true });
+  const open = () => {
+    if (film.t >= 0 || tw || still) return;
+    tw = { from: film.t, to: 0, t0: performance.now(), dur: -film.t, target: 0, hist: true, dip: 0, jumped: false };
+    film.moving = true;
+    last = 0;
+    raf ||= requestAnimationFrame(tick);
+  };
   return {
+    open,
     goTo,
     step: intent,
     stopIndex: (k) => CPS.findIndex((c) => c.k === k),

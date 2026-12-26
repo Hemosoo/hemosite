@@ -125,6 +125,7 @@ export default function App() {
 
   const first = useCallback(() => {
     setHere(true);
+    nav.current?.open();
     setTimeout(() => setGone(true), 1600);
   }, []);
   const table = poker && (
