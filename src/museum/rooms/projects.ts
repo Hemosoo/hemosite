@@ -4,16 +4,23 @@
  * site (its wires, its colours, its baked light, the sun, the picture). They
  * swing in edge-on, turn to face you and run together until six layers are
  * one image, then draw apart again. The pointer pulls the stack open like an
- * accordion; a press turns every sheet over to another room's frame.
+ * accordion. The sword is what separates them: one stroke across the finished
+ * frame and it falls into its layers, each with a gilded edge. Cut them and
+ * they mend, and turn over to another room's frame.
  */
 import * as THREE from "three";
 import { loadPlace, loadTexture } from "../../stage/place";
 import { look } from "../../stage/post";
-import { damp, path } from "../../stage/shot";
+import { kata } from "../../blade/kata";
+import { damp, newShot, path } from "../../stage/shot";
 import { letter } from "../../stage/lettering";
 import type { Ctx, LoadPlace } from "../../stage/types";
+import { at } from "../../stage/screens";
 import { STOPS } from "../script";
-import { motor, Spring, STAND, sun } from "./parts";
+import { Cuts } from "../cuts";
+import { impact, jolt, openers, raised, ready, strike, yours } from "../moves";
+import type { Act } from "../rig";
+import { motor, passed, Spring, STAND, sun } from "./parts";
 import { IN, page } from "../wall";
 
 const NAMES = ["Geometry", "Colour", "Bounced light", "Sun", "Contact", "Frame"];
@@ -67,7 +74,29 @@ void main(){ bool back = dot(v, w) < 0.; vec2 p = back ? vec2(1. - q.x, q.y) : q
     { t: 8.6, pos: [4.4, 3.4, 1.5], at: [4.4, 9, 1.5], mm: 24, ap: 0 },
     { t: end, pos: [4.4, 7.4 - STAND, 1.5], at: [4.4, 12, 1.5], mm: 24, ap: 0 },
   ]);
-  let subject = 0, face = 0, seen = -1, next = 9, open = 1, sel = -1;
+  const HIT = 4.1, a = at([-1.75, -1.25, 0.62]), b = at([1.75, -1.25, 1.78]);
+  place.group.updateMatrixWorld(true);
+  const solid: THREE.Mesh[] = [];
+  sheet.forEach((s) => s.o.traverse((x) => void ((x as THREE.Mesh).isMesh && solid.push(x as THREE.Mesh))));
+  const cuts = new Cuts(place, solid, { gap: 0.05, slip: 0.09, line: 0.006, hold: 2.9, shut: 0.9 });
+  cuts.warm(scene);
+  const move = kata([...openers(enter, shot, IN), raised(shot, [HIT - 0.8, HIT - 0.45], true), strike(shot, HIT, a, b, { s: 2.1, near: 0.78 }), ready(shot, [end - 0.45, end + 1])]);
+  const way = b.clone().sub(a).normalize(), across = new THREE.Plane().setFromCoplanarPoints(a, b, shot(HIT, newShot()).pos.clone());
+  let was = 0;
+  const act: Act = {
+    pose: (u, o) => void move.at(u, o),
+    loose: yours([[-1, 0.9], [HIT - 0.75, HIT + 0.4], [end - 0.4, end + 1]]),
+    home: [0.7, -0.3],
+    aura: () => 0.6,
+    ink(u, s) {
+      impact(s, u - HIT, { len: 0.09, first: 0.035 });
+      jolt(s, u - HIT, 0.01);
+    },
+    cut({ plane, along }) {
+      if (cuts.cut(plane, along)) next = Math.min(next, 4.4);
+    },
+  };
+  let subject = 0, face = 0, next = 9, open = 1, sel = -1;
   const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -1.2), hit = new THREE.Vector3();
   const flip = () => {
     subject = (subject + 1) % SUBJECTS.length;
@@ -82,19 +111,19 @@ void main(){ bool back = dot(v, w) < 0.; vec2 p = back ? vec2(1. - q.x, q.y) : q
     });
   };
   return {
-    scene, place, look: L, sway: 0.2, shot,
+    scene, place, look: L, sway: 0.2, shot, act,
     update(c: Ctx) {
       const u = c.u, still = !c.moving && Math.abs(u - rest) < 0.5;
       enter.at(u - IN);
-      if (seen < 0) seen = c.clicks;
+      if (passed(was, u, HIT)) cuts.cut(across, way);
+      was = u;
       if (still) next -= c.dt;
-      if ((c.clicks !== seen && still) || next < 0) {
+      if (next < 0 && !cuts.busy) {
         next = 12;
         flip();
       }
-      seen = c.clicks;
       // apart → together (3.2 to 4.2) → apart again
-      const shut = motor((u - 2.2) / 1.1) * (1 - motor((u - 4.1) / 1.2));
+      const shut = motor((u - 2.2) / 1.1) * (1 - (u < HIT ? 0 : 0.12 * (1 - Math.exp((HIT - u) / 0.03)) + 0.88 * motor((u - HIT - 0.16) / 0.95)));
       sel = -1;
       if (still && c.has && c.ray.ray.intersectPlane(plane, hit)) sel = hit.z;
       open = damp(open, still ? 0.86 + 0.14 * Math.sin(c.time * 0.5) : 1, 2, c.dt);
@@ -115,6 +144,8 @@ void main(){ bool back = dot(v, w) < 0.; vec2 p = back ? vec2(1. - q.x, q.y) : q
         // nearest last
         s.m.renderOrder = 20 + Math.round(s.o.position.z * 10);
       });
+      place.group.updateMatrixWorld();
+      cuts.update(c.dt);
     },
   };
 };

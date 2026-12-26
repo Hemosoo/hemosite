@@ -63,7 +63,7 @@ export const load: LoadPlace = async (gl) => {
   place.group.updateMatrixWorld(true);
   const meshes: THREE.Mesh[] = [];
   stones.forEach((s) => s.o.traverse((x) => void ((x as THREE.Mesh).isMesh && meshes.push(x as THREE.Mesh))));
-  const cuts = new Cuts(place, meshes, { gap: 0.11, slip: 0.13, line: 0.012 }), way = B.clone().sub(A).normalize(), n = new THREE.Vector3(-way.y, way.x, 0).normalize();
+  const cuts = new Cuts(place, meshes, { gap: 0.15, slip: 0.2, line: 0.012 }), way = B.clone().sub(A).normalize(), n = new THREE.Vector3(-way.y, way.x, 0).normalize();
   const great = cuts.cut(new THREE.Plane().setFromNormalAndCoplanarPoint(n, A), way, { fixed: true, D: way.clone().multiplyScalar(-0.42).addScaledVector(n, 0.17), under: 0 })!;
   cuts.warm(scene);
 

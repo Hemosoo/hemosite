@@ -140,7 +140,7 @@ export function words(o: { onPoker(): void; copy(): void; copied: boolean }): Wo
       body: (
         <>
           <h2 id="h-contact" tabIndex={-1}>
-            <a className="m-painted" href={`mailto:${PERSON.email}`} aria-label={`Email ${PERSON.email}`} ref={(el) => void (film.painted = el)} />
+            <a className="m-painted" draggable={false} href={`mailto:${PERSON.email}`} aria-label={`Email ${PERSON.email}`} ref={(el) => void (film.painted = el)} />
           </h2>
           <p className="f-lead">{CONTACT.lead}</p>
           <p className="f-links">

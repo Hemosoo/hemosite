@@ -151,14 +151,20 @@ export function createNav(h: { onArrive(c: Checkpoint, i: number): void; onLeave
     film.mouse.down++;
   };
   const onPage = (t: EventTarget | null) => !!(t as Element | null)?.closest?.("a, button, input, .m-plan, .f-poker, .qv");
+  // the painted address is a link when pressed, and a thing to cut when dragged across
+  const paint = (t: EventTarget | null) => !!(t as Element | null)?.closest?.(".m-painted");
+  let slashed = -1;
+  const spare = (e: MouseEvent) => {
+    if (performance.now() - slashed < 500 && paint(e.target)) e.preventDefault();
+  };
   let tx = 0, ty = 0, tl = false;
-  const ts = (e: TouchEvent) => ((tx = e.touches[0].clientX), (ty = e.touches[0].clientY), (tl = onPage(e.target)));
+  const ts = (e: TouchEvent) => ((tx = e.touches[0].clientX), (ty = e.touches[0].clientY), (tl = onPage(e.target) && !paint(e.target)));
   const te = (e: TouchEvent) => {
     const { clientX: x, clientY: y } = e.changedTouches[0], dy = ty - y, dx = tx - x;
     // up and down turns the page; across, or a tap, cuts
     if (Math.abs(dy) > 40 && Math.abs(dy) > Math.abs(dx)) intent(dy > 0 ? 1 : -1);
     else if (!tl && Math.hypot(dx, dy) > 34) cut((x + tx) / 2, (y + ty) / 2, Math.atan2(dy, -dx));
-    else if (!tl && Math.hypot(dx, dy) < 12) cut(x, y, null);
+    else if (!tl && !paint(e.target) && Math.hypot(dx, dy) < 12) cut(x, y, null);
   };
   const key = (e: KeyboardEvent) => {
     if (film.locked || film.paused || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -187,7 +193,7 @@ export function createNav(h: { onArrive(c: Checkpoint, i: number): void; onLeave
   let held: null | { x: number; y: number; t: number; cut: boolean } = null;
   const down = (e: PointerEvent) => {
     point(e);
-    held = e.pointerType !== "touch" && e.button === 0 && !onPage(e.target) ? { x: e.clientX, y: e.clientY, t: 0, cut: false } : null;
+    held = e.pointerType !== "touch" && e.button === 0 && (!onPage(e.target) || paint(e.target)) ? { x: e.clientX, y: e.clientY, t: 0, cut: false } : null;
   };
   const drag = (e: PointerEvent) => {
     point(e);
@@ -196,9 +202,11 @@ export function createNav(h: { onArrive(c: Checkpoint, i: number): void; onLeave
     if (Math.hypot(dx, dy) < Math.min(90, innerHeight * 0.1) || now - held.t < 430) return;
     cut(e.clientX, e.clientY, Math.atan2(dy, dx));
     held = { x: e.clientX, y: e.clientY, t: now, cut: true };
+    slashed = now;
   };
   const up = (e: PointerEvent) => {
-    if (held && !held.cut) cut(e.clientX, e.clientY, null);
+    if (held?.cut) slashed = performance.now();
+    else if (held && !paint(e.target)) cut(e.clientX, e.clientY, null);
     held = null;
   };
   addEventListener("wheel", wheel, { passive: true });
@@ -208,6 +216,7 @@ export function createNav(h: { onArrive(c: Checkpoint, i: number): void; onLeave
   addEventListener("popstate", pop);
   addEventListener("pointermove", drag, { passive: true });
   addEventListener("pointerup", up, { passive: true });
+  addEventListener("click", spare, true);
   addEventListener("pointerdown", down, { passive: true });
   return {
     open,
@@ -223,6 +232,7 @@ export function createNav(h: { onArrive(c: Checkpoint, i: number): void; onLeave
       removeEventListener("popstate", pop);
       removeEventListener("pointermove", drag);
       removeEventListener("pointerup", up);
+      removeEventListener("click", spare, true);
       removeEventListener("pointerdown", down);
     },
   };

@@ -47,7 +47,11 @@ export interface Act {
   update?(u: number, c: Ctx, rig: Rig): void;
   hide?(u: number): boolean;
   solid?: THREE.Object3D[];
+  /** It's worn in its scabbard, at the hip: a press draws, cuts and puts it away. Returns where the scabbard is, in the eye's space. */
+  iai?(out: Pose): void;
 }
+/** The quick draw: out, across, back to the mouth of the scabbard, in, and home with a click. */
+export const IAI = { out: 0.11, back: 1.12, slide: 1.62, click: 1.84 };
 /** The parts in the order they go on, how far off each waits (along the sword, and out from it), and how it turns on. */
 export const PARTS: { names: string[]; x: number; y?: number; z?: number; turn: number }[] = [
   { names: ["blade", "tang"], x: 0.2, turn: 0 },
@@ -62,7 +66,7 @@ export const PARTS: { names: string[]; x: number; y?: number; z?: number; turn: 
   { names: ["mekugi"], x: -0.31, y: -0.075, z: 0.03, turn: 0 },
   { names: ["kashira"], x: -0.66, turn: 2.4 },
 ];
-const A = newPose(), B = newPose(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), q1 = new THREE.Quaternion();
+const A = newPose(), B = newPose(), S0 = newPose(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), q1 = new THREE.Quaternion();
 const HOLD = 0.46, HAND = 1.25, STROKE = 0.58, MEET = 0.46, TILT = 0.5;
 
 export class Rig {
@@ -89,6 +93,8 @@ export class Rig {
   private due: (() => void) | null = null;
   private hand = { p: new THREE.Vector3(), v: new THREE.Vector3(), roll: 0 };
   private clicks = -1;
+  /** The scabbard, while the sword is worn. */
+  private worn = newPose();
   private vel = new THREE.Vector3();
   private at: PlaceScene | null = null;
   private nudge = PARTS.map(() => new Spring());
@@ -132,6 +138,10 @@ export class Rig {
   get held() {
     return this.hold > 0.6;
   }
+  /** Seconds since the visitor's last stroke began. */
+  since(time: number) {
+    return time - this.strike;
+  }
   private byPointer(c: Ctx, act: Act, out: Pose) {
     const { hand } = this, cam = c.cam, D = HAND, h = Math.tan((cam.fov * Math.PI) / 360) * D, w = h * cam.aspect;
     const has = c.has || c.time - this.strike < 1.3, home = typeof act.home === "function" ? act.home(c.u) : act.home, mx = has ? c.px : home[0] + Math.sin(c.time * 0.37) * 0.02, my = has ? c.py : home[1] + Math.sin(c.time * 0.53) * 0.03;
@@ -144,11 +154,31 @@ export class Rig {
     const lean = Math.atan2(dir.y, dir.x) + hand.roll * 0.6 + Math.sin(c.time * 0.9) * 0.035;
     out.q.setFromEuler(new THREE.Euler(0.25 * Math.sin(c.time * 0.6) + hand.roll * 0.8, -0.22, lean, "ZYX"));
     out.s = HOLD;
+    out.draw = 1;
     // tip on the pointer
     v1.set(1, 0.1, 0).applyQuaternion(out.q).multiplyScalar(0.712 * out.s);
     out.p.set(hand.p.x - v1.x, hand.p.y - v1.y, -D);
     const ts = c.time - this.strike;
-    if (ts < STROKE + 0.2) {
+    if (act.iai) {
+      act.iai(S0);
+      // it hangs from the hip: it lags a little behind where you look
+      S0.p.x += hand.p.x * 0.05;
+      S0.p.y += hand.p.y * 0.04 + Math.sin(c.time * 0.8) * 0.004;
+      S0.q.multiply(q1.setFromAxisAngle(v2.set(0, 0, 1), hand.roll * 0.12 + Math.sin(c.time * 0.7) * 0.008));
+      const e = THREE.MathUtils.smoothstep, k = ts < IAI.out ? e(ts, 0, IAI.out) : ts < IAI.back ? 1 : ts < IAI.slide ? 1 - 0.93 * e(ts, IAI.back, IAI.slide) : ts < IAI.click - 0.05 ? 0.07 : 0.07 * (1 - e(ts, IAI.click - 0.05, IAI.click));
+      drawn(S0, k, out);
+      const a = ts - IAI.out * 0.6;
+      if (a > 0 && ts < IAI.back) {
+        this.stroke().at(Math.min(a, STROKE), A);
+        const w = e(a, 0, 0.09) * (1 - e(ts, STROKE + 0.08, IAI.back));
+        out.p.lerp(A.p, w);
+        out.q.slerp(A.q, w);
+        out.s += (A.s - out.s) * w;
+      }
+      copyPose(this.worn, S0);
+      this.worn.p.applyMatrix4(cam.matrixWorld);
+      this.worn.q.premultiply(q1.setFromRotationMatrix(cam.matrixWorld));
+    } else if (ts < STROKE + 0.2) {
       this.stroke().at(Math.min(ts, STROKE), A);
       const k = 1 - THREE.MathUtils.smoothstep(ts, STROKE - 0.06, STROKE + 0.2) - (1 - THREE.MathUtils.smoothstep(ts, 0, 0.1));
       out.p.lerp(A.p, k);
@@ -178,6 +208,7 @@ export class Rig {
       this.byPointer(c, act, B);
       this.cur.p.lerp(B.p, h);
       this.cur.q.slerp(B.q, h);
+      this.cur.draw += (B.draw - this.cur.draw) * h;
       this.cur.s *= Math.pow(B.s / this.cur.s, h);
     } else this.hand.v.set(0, 0, 0);
     this.keep = this.cur.p.distanceTo(c.cam.position) < 1.5 ? 1.8 : 0;
@@ -187,13 +218,13 @@ export class Rig {
       this.clicks = c.clicks;
       this.wish = c.time;
     }
-    if (c.time - this.wish < 0.9 && !c.moving && h > 0.5 && c.time - this.strike > 0.42) {
+    if (c.time - this.wish < 0.9 && !c.moving && h > 0.5 && c.time - this.strike > (act.iai ? IAI.click + 0.1 : 0.42)) {
       this.wish = -9;
       this.strike = c.time;
       this.flip = -this.flip;
       const drawn = film.mouse.cut;
       this.angle = drawn ?? (this.flip > 0 ? Math.PI + 0.42 : -0.52) + Math.sin(c.time * 7.3) * 0.16;
-      this.lands = c.time + STROKE * MEET;
+      this.lands = c.time + STROKE * MEET + (act.iai ? IAI.out * 0.6 : 0);
       const ray = c.ray.ray.clone(), along = new THREE.Vector3(Math.cos(this.angle), Math.sin(this.angle), 0).applyQuaternion(q1.setFromRotationMatrix(c.cam.matrixWorld)), n = new THREE.Vector3().crossVectors(ray.direction, along).normalize();
       const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(n, ray.origin), hit = act.solid === undefined || act.solid.length ? c.ray.intersectObjects(act.solid ?? p.place.baked, false)[0] : undefined;
       this.due = () => {
@@ -236,6 +267,11 @@ export class Rig {
     this.wires.visible = hang > 0.002;
     this.wires.instanceMatrix.needsUpdate = true;
     K.saya.visible = !!act.saya && act.saya(u, A);
+    if (K.saya.visible && act.iai && h > 0) {
+      A.p.lerp(this.worn.p, h);
+      A.q.slerp(this.worn.q, h);
+      A.s *= Math.pow(this.worn.s / A.s, h);
+    }
     if (K.saya.visible) {
       K.saya.position.copy(A.p);
       K.saya.quaternion.copy(A.q);
@@ -262,9 +298,9 @@ export class Rig {
       return t >= H[H.length - 1].t || H.length === 1;
     };
     this.arc.update(was, c.cam);
-    this.wake.k = damp(this.wake.k, Math.max(h * 0.9, act.wake?.(u) ?? 0.8), 8, c.dt);
+    this.wake.k = damp(this.wake.k, Math.max(h * 0.9, act.wake?.(u) ?? 0.8) * THREE.MathUtils.smoothstep(cur.draw, 0.2, 0.9), 8, c.dt);
     this.wake.update(was, c.cam, 1);
-    const heat = Math.max(h * (0.3 + 0.5 * Math.min(1, this.vel.length() * 0.35)), act.aura?.(u) ?? 0.2);
+    const heat = Math.max(h * (0.3 + 0.5 * Math.min(1, this.vel.length() * 0.35)), act.aura?.(u) ?? 0.2) * THREE.MathUtils.smoothstep(cur.draw, 0.2, 0.9);
     this.aura.update(cur, this.vel, heat, c.time, c.cam, cur.s);
     K.u.uHeat.value = heat * 0.4;
     K.u.uGlint.value = act.glint?.(u) ?? (Math.floor(c.time / 4.6) % 2 ? ((c.time % 4.6) / 4.6) * 6 - 0.4 : -9);
@@ -290,6 +326,7 @@ export function drawn(S: Pose, k: number, out: Pose) {
   out.p.set(-Math.sin(a) * CURVE, CURVE - Math.cos(a) * CURVE, 0).multiplyScalar(S.s).applyQuaternion(S.q).add(S.p);
   out.q.copy(S.q).multiply(q1.setFromAxisAngle(v1.set(0, 0, 1), -a));
   out.s = S.s;
+  out.draw = k;
   return out;
 }
 export { aim };

@@ -47,6 +47,13 @@ export function openers(p: Page, shot: ShotAt, t0: number) {
     return lineCut(k.a, k.b, eye, [c - len * 0.5, c + len * 0.5], { s: 0.92, near: 0.78, hit: 0.5 });
   });
 }
+/** A strike at `at`, seen from wherever the camera is by then. */
+export function strike(shot: ShotAt, at: number, a: THREE.Vector3, b: THREE.Vector3, o: { s?: number; tilt?: number; near?: number; past?: number; len?: number } = {}) {
+  const len = o.len ?? 0.62;
+  return lineCut(a, b, shot(at, newShot()).pos.clone(), [at - len * 0.48, at + len * 0.52], { near: 0.72, ...o });
+}
+/** Drawn back over the shoulder, in the frame: the moment before. */
+export const raised = (shot: ShotAt, t: [number, number], left = false, s = 0.8) => lens(shot, t, [left ? -0.42 : 0.42, 0.02, -1.25], [left ? 0.34 : -0.34, 0.9, 0.3], [left ? -0.9 : 0.9, 0.3, -0.3], s);
 /** 1, except inside the windows, where the sword is about its own business. */
 export const yours = (w: [number, number][], soft = 0.35) => (u: number) => 1 - Math.max(0, ...w.map(([a, b]) => Math.min(ease(span(u, a - soft, a)), 1 - ease(span(u, b, b + soft)))));
 /** A bump: up over `up`, down over `down`. */

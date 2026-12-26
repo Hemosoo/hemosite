@@ -5,15 +5,26 @@
  * was in the middle all along. Every hand, the cards are gathered, a wave
  * runs round the petals, and it deals again. Sit down and the real game is
  * dealt on this same felt.
+ *
+ * Before the first hand the sword cuts the deck, and the table under it:
+ * felt, walnut and rail slide apart on gilded faces, the chips riding on
+ * their own half, and close on a gold line. Your strokes do the same.
  */
 import * as THREE from "three";
 import { loadPlace } from "../../stage/place";
 import { look } from "../../stage/post";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { kata } from "../../blade/kata";
+import { plain } from "../../blade/slice";
 import { clamp01, damp, ease, newShot, path, span } from "../../stage/shot";
 import { at } from "../../stage/screens";
 import type { Ctx, LoadPlace } from "../../stage/types";
 import { STOPS } from "../script";
-import { firstMesh, motor, Spring, STAND, sun } from "./parts";
+import { Cuts } from "../cuts";
+import { impact, jolt, openers, raised, ready, strike, yours } from "../moves";
+import type { Act } from "../rig";
+import type { Strip } from "../strip";
+import { firstMesh, motor, passed, Spring, STAND, sun } from "./parts";
 import { IN, page } from "../wall";
 
 const CARDS = ["Ah", "Kd", "10s", "9c", "7d", "6h", "2c", "back"];
@@ -66,6 +77,7 @@ export const load: LoadPlace = async (gl) => {
       const n = 3 + Math.floor(seed(s) * 13), g = chipG[Math.floor(seed(s + 3) * 4)], d = a + (s - 2) * 0.054, m = new THREE.InstancedMesh(g.geometry, g.material, n), M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
       for (let k = 0; k < n; k++) m.setMatrixAt(k, M.compose(new THREE.Vector3(Math.cos(d) * 0.803 + (seed(k + s * 7) - 0.5) * 0.0014, k * 0.00334, -Math.sin(d) * 0.803 + (seed(k + s * 5) - 0.5) * 0.0014), q.setFromEuler(e.set(0, seed(k * 3 + s) * 6.28, 0)), new THREE.Vector3(cs, cs, cs)));
       m.castShadow = m.receiveShadow = true;
+      m.userData.at = new THREE.Vector3(Math.cos(d) * 0.803, H, -Math.sin(d) * 0.803);
       stacks.add(m);
     }
     scene.add(stacks);
@@ -86,8 +98,7 @@ export const load: LoadPlace = async (gl) => {
     scene.add(g);
     return g;
   };
-  const deck = new THREE.InstancedMesh(backM.geometry, backM.material, 24), dm = new THREE.Matrix4();
-  for (let i = 0; i < 24; i++) deck.setMatrixAt(i, dm.compose(new THREE.Vector3(Math.sin(i * 5.1) * 0.0004, i * 0.00042, Math.cos(i * 3.7) * 0.0004), new THREE.Quaternion(), ks));
+  const dm = new THREE.Matrix4(), one = plain(backM.geometry), deck = new THREE.Mesh(mergeGeometries(Array.from({ length: 24 }, (_, i) => one.clone().applyMatrix4(dm.compose(new THREE.Vector3(Math.sin(i * 5.1) * 0.0004, i * 0.00042, Math.cos(i * 3.7) * 0.0004), new THREE.Quaternion(), ks)))), backM.material);
   deck.castShadow = deck.receiveShadow = true;
   scene.add(deck);
   interface Dealt { k: THREE.Group; to: THREE.Vector3; ry: number; at: number; flip: number; mine: number }
@@ -115,10 +126,42 @@ export const load: LoadPlace = async (gl) => {
     { t: end, pos: [0, 6.4 - STAND, 1.5], at: [0, 11, 1.5], mm: 24, ap: 0 },
   ]);
   const seat = { ...newShot(), pos: at([0, -0.03, 1.72]), at: at([0, 0, H]), fov: 58, focus: 0.95, ap: 0.02 };
-  let sit = 0, clock = 0, seen = -1, peek = 0;
+  // ── the cut ──
+  const HIT = 5.5, a = at([-1.12, 0.16, H]), b = at([1.12, -0.2, H]), way = b.clone().sub(a).normalize();
+  scene.updateMatrixWorld(true);
+  const wood: THREE.Mesh[] = [];
+  [...petals.map((p) => p.o), ...rails.map((r) => r.o), hub, column, deck].forEach((o) => o.traverse((x) => void ((x as THREE.Mesh).isMesh && wood.push(x as THREE.Mesh))));
+  const cuts = new Cuts(place, wood, { gap: 0.05, slip: 0.055, line: 0.0028, hold: 2.6, shut: 0.9 }), across = new THREE.Plane().setFromCoplanarPoints(a, b, new THREE.Vector3(a.x + 0.02, 0, a.z + 0.06));
+  cuts.warm(scene);
+  const move = kata([...openers(enter, base, IN), raised(base, [HIT - 0.85, HIT - 0.45]), strike(base, HIT, a, b, { s: 1.35, near: 0.86, tilt: 0.62 }), ready(base, [end - 0.45, end + 1])]);
+  let was = 0;
+  const act: Act = {
+    pose: (u, o) => void move.at(u, o),
+    loose: (u) => ours(u) * (1 - Math.min(1, sit * 2.5)),
+    hide: () => sit > 0.5,
+    home: [0.7, 0.05],
+    aura: () => 0.65,
+    ink(u, s) {
+      impact(s, u - HIT, { len: 0.045, first: 0.03 });
+      jolt(s, u - HIT, 0.012);
+    },
+    cut: ({ plane, along }) => void (sit < 0.1 && cuts.cut(plane, along, { level: true })),
+  };
+  const ours = yours([[-1, 0.9], [HIT - 0.8, HIT + 0.45], [end - 0.4, end + 1]]);
+  // the deck, the length of the cut, and the whole table
+  const s0 = newShot(), s1 = newShot(), s2 = newShot();
+  const strip = (u: number): Strip | null => {
+    const d = u - HIT;
+    if (d < 0.035 || d > 0.62) return null;
+    Object.assign(s0, { pos: at([-0.3 + d * 0.12, -0.36, H + 0.17]), at: at([0.01, 0, H + 0.005]), fov: 34 });
+    Object.assign(s1, { pos: at([-1.5, 0.05 + d * 0.1, H + 0.34]), at: at([0, -0.02, H - 0.03]), fov: 40 });
+    Object.assign(s2, { pos: at([0.5, -3.1, 2.5]), at: at([0, 0, 0.62]), fov: 34, roll: 0.05 });
+    return { k: Math.min(ease(span(d, 0.035, 0.09)), 1 - ease(span(d, 0.52, 0.62))), cuts: [[0, 0.36, 1, 0.62], [0.4, 0, 0.54, 1]], shots: [s0, s1, s2], inked: [0, d < 0.26 ? 1 : 0, 1] };
+  };
+  let sit = 0, clock = 0, peek = 0;
   const top = new THREE.Plane(new THREE.Vector3(0, 1, 0), -H), hit = new THREE.Vector3(), mineA = ((MY + 0.5) / N) * Math.PI * 2, mineP = new THREE.Vector3(Math.cos(mineA) * 0.63, H, -Math.sin(mineA) * 0.63), v = new THREE.Vector3(), tilt = new THREE.Quaternion(), ax = new THREE.Vector3();
   return {
-    scene, place, look: L, sway: 0.1,
+    scene, place, look: L, sway: 0.1, act, strip,
     shot(u, out) {
       base(u, out);
       if (sit > 0.001) {
@@ -143,10 +186,11 @@ export const load: LoadPlace = async (gl) => {
       hub.position.y = H - low;
       deck.position.set(0, H + 0.0006 - low, 0);
       deck.rotation.y = spin;
-      clock = u < 5 ? 0 : clock + c.dt;
-      if (seen < 0) seen = c.clicks;
-      if (c.clicks !== seen && still && !clear && clock > 6 && clock < LOOP - 3) clock = LOOP - 3;
-      seen = c.clicks;
+      if (passed(was, u, HIT)) cuts.cut(across, way, { level: true });
+      was = u;
+      // nobody deals onto an open table
+      if (u < HIT + 0.05) clock = 0;
+      else if (!cuts.busy) clock += c.dt;
       if (clock > LOOP) clock = 0;
       // between hands a wave goes round
       const w = clock - (LOOP - 1.7);
@@ -166,17 +210,21 @@ export const load: LoadPlace = async (gl) => {
           m.scale.y = Math.max(0.01, H - 0.11 - down);
         });
         r.stacks.visible = !clear;
+        for (const m of r.stacks.children) m.position.copy(cuts.shift(m.userData.at, v));
       });
+      scene.updateMatrixWorld();
+      cuts.update(c.dt);
       // ── it deals ──
       const near = still && c.has && c.ray.ray.intersectPlane(top, hit) ? Math.max(0, 1 - hit.distanceTo(mineP) / 0.4) : 0;
       peek = damp(peek, Math.min(1, near * 1.7 + Math.max(0, Math.sin(c.time * 0.5) - 0.86) * 5) * +(clock > 2.4 && clock < LOOP - 3.2), 5, c.dt);
       const back = span(clock, LOOP - 2.7, LOOP - 1.9);
       hands.forEach((d, i) => {
         const t = clock - d.at, go = 1 - Math.pow(1 - clamp01(t / 0.5), 3), f = d.flip ? ease(span(t, 0.5, 0.9)) : 0, home = ease(clamp01(back * 1.5 - (i / hands.length) * 0.5)), k = go * (1 - home);
-        d.k.visible = u > 4.8 && clock > 0 && t > 0 && home < 1 && !clear;
+        d.k.visible = clock > 0 && t > 0 && home < 1 && !clear;
         d.k.position.copy(d.to).multiplyScalar(k);
         d.k.position.y = H + 0.0009 + (d.mine === 2 ? 0.0007 : 0) + (1 - k) * 0.011 + Math.sin(f * Math.PI) * 0.036 + Math.sin(home * Math.PI) * 0.02;
         d.k.rotation.set(0, d.ry + (1 - k) * 2.2, f * (1 - home) * Math.PI);
+        if (cuts.busy) d.k.position.add(cuts.shift(d.k.position, v));
         if (d.mine && peek > 0.001) {
           // lifted by the near edge, for you alone
           const a = peek * (1.05 + d.mine * 0.05);

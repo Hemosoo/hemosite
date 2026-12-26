@@ -4,16 +4,23 @@
  * ring swings as a standing wave, and the four waves are in the whole-number
  * ratios of the chord being held, so the shapes only close up when the
  * voices agree. Under them a black plate of sand finds the same chord as a
- * figure. Lean the pointer in and a voice drifts off pitch; press and the
- * chord sounds, and moves to the next.
+ * figure. The sword goes through all of it at once, on a slant, the way
+ * bamboo is cut to test an edge: a hundred and eighteen rods let go of their
+ * lower halves, which drop, stand on end in the sand, and are drawn up again
+ * and joined with gold. Every stroke of yours does it again, and moves the chord.
  */
 import * as THREE from "three";
 import { loadPlace } from "../../stage/place";
 import { look } from "../../stage/post";
+import { kata } from "../../blade/kata";
+import { at } from "../../stage/screens";
 import { damp, path } from "../../stage/shot";
 import type { Ctx, LoadPlace } from "../../stage/types";
 import { STOPS } from "../script";
-import { motor, Spring, STAND, sun } from "./parts";
+import { leafGold } from "../gold";
+import { impact, jolt, openers, raised, ready, strike, yours } from "../moves";
+import type { Act } from "../rig";
+import { motor, passed, Spring, STAND, sun } from "./parts";
 import { IN, page } from "../wall";
 import { sing } from "./voices";
 
@@ -39,15 +46,20 @@ export const load: LoadPlace = async (gl) => {
     brass: place.live({ color: [0.5, 0.29, 0.095], rough: 0.24, metal: 1 }),
     ceramic: place.live({ color: [0.8, 0.77, 0.7], rough: 0.2 }),
   };
+  const leaf = leafGold(place);
   const wire = place.live({ color: [0.3, 0.3, 0.3], rough: 0.4, metal: 0.8 });
-  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0), T = new THREE.Vector3(), D = new THREE.Vector3();
+  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0), T = new THREE.Vector3(), T2 = new THREE.Vector3(), D = new THREE.Vector3(), Q2 = new THREE.Quaternion(), NIL = new THREE.Matrix4().makeScale(0, 0, 0);
+  /** How long the cut halves stand in the sand. */
+  const BACK = 2.7;
   const rows = VOICES.map((v) => {
     const cap = v.w * 0.9, prof = [[0, -v.len / 2], [v.w * 0.7, -v.len / 2], [v.w, -v.len / 2 + cap], [v.w, v.len / 2 - cap], [v.w * 0.7, v.len / 2], [0, v.len / 2]].map(([x, y]) => new THREE.Vector2(x, y));
-    const rod = new THREE.InstancedMesh(new THREE.LatheGeometry(prof, 18), mats[v.col], v.n), line = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.0022, 0.0022, 1, 4, 1, true).translate(0, 0.5, 0), wire, v.n);
+    const rod = new THREE.InstancedMesh(new THREE.LatheGeometry(prof, 18), mats[v.col], v.n * 2), gold = new THREE.InstancedMesh(new THREE.CylinderGeometry(v.w * 1.05, v.w * 1.05, 0.02, 20), leaf, v.n * 2), line = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.0022, 0.0022, 1, 4, 1, true).translate(0, 0.5, 0), wire, v.n);
     rod.castShadow = rod.receiveShadow = true;
-    rod.frustumCulled = line.frustumCulled = false;
-    scene.add(rod, line);
-    return { v, rod, line, ph: 0, amp: 0, det: new Spring(), push: Array.from({ length: v.n }, () => new Spring()), n: new Spring() };
+    gold.castShadow = true;
+    rod.frustumCulled = line.frustumCulled = gold.frustumCulled = false;
+    scene.add(rod, line, gold);
+    const cuts = Array.from({ length: v.n }, () => ({ f: 0, t: -1, x: new THREE.Vector3(), low: 0 }));
+    return { v, rod, line, gold, cuts, ph: 0, amp: 0, det: new Spring(), push: Array.from({ length: v.n }, () => new Spring()), n: new Spring() };
   });
   rows.forEach((r, i) => (r.n.x = CHORDS[0][i]));
 
@@ -86,7 +98,38 @@ void main(){ vec2 p = v.xz; float H = heap(p); vec2 c = floor(p * 210.); float g
     { t: 8.4, pos: [0, 5.7, 1.5], at: [0, 9, 1.5], mm: 24, ap: 0 },
     { t: end, pos: [0, 8.5 - STAND, 1.5], at: [0, 13, 1.5], mm: 24, ap: 0 },
   ]);
-  let chord = 0, seen = -1, held = 0, tune = 1;
+  /** Everything the plane meets is cut there, nearest first. */
+  const sever = (pl: THREE.Plane, eye: THREE.Vector3) => {
+    let n = 0;
+    rows.forEach((r) => r.cuts.forEach((k, i) => {
+      if (k.t >= 0 && k.t < BACK + 1.1) return;
+      D.copy(T.set(Math.cos((i / r.v.n) * Math.PI * 2) * rings[r.v.r], top, Math.sin((i / r.v.n) * Math.PI * 2) * rings[r.v.r])).sub(k.x).normalize();
+      const s = -pl.distanceToPoint(k.x) / pl.normal.dot(D), f = s / r.v.len + 0.5;
+      if (!(f * r.v.len > 0.13 && (1 - f) * r.v.len > 0.13)) return;
+      k.f = f;
+      k.t = -Math.min(0.12, 0.016 * k.x.distanceTo(eye));
+      n++;
+    }));
+    return n;
+  };
+  const HIT = 4.7, a = at([2.5, -0.8, 2.72]), b = at([-2.5, -0.8, 3.3]), slant = new THREE.Plane().setFromCoplanarPoints(a, b, at([0, 3, 3.1]));
+  const move_ = kata([...openers(enter, shot, IN), raised(shot, [HIT - 0.85, HIT - 0.45]), strike(shot, HIT, a, b, { s: 2.6, near: 0.75 }), ready(shot, [end - 0.45, end + 1])]);
+  let was = 0;
+  const act: Act = {
+    pose: (u, o) => void move_.at(u, o),
+    loose: yours([[-1, 1.0], [HIT - 0.8, HIT + 0.4], [end - 0.4, end + 1]]),
+    home: [0.66, -0.2],
+    aura: () => 0.6,
+    ink(u, s) {
+      impact(s, u - HIT, { len: 0.1, first: 0.035 });
+      jolt(s, u - HIT, 0.01);
+    },
+    cut({ plane, c }) {
+      sever(plane, c.cam.position);
+      move(true);
+    },
+  };
+  let chord = 0, held = 0, tune = 1;
   const plate = new THREE.Plane(new THREE.Vector3(0, 1, 0), -pz), hit = new THREE.Vector3();
   const move = (loud: boolean) => {
     chord = (chord + 1) % CHORDS.length;
@@ -96,13 +139,12 @@ void main(){ vec2 p = v.xz; float H = heap(p); vec2 c = floor(p * 210.); float g
     rows.forEach((r) => (r.det.v += 1.6));
   };
   return {
-    scene, place, look: L, sway: 0.18, shot,
+    scene, place, look: L, sway: 0.18, shot, act,
     update(c: Ctx) {
       const u = c.u, still = !c.moving && Math.abs(u - rest) < 0.5;
       enter.at(u - IN);
-      if (seen < 0) seen = c.clicks;
-      if (c.clicks !== seen && still) move(true);
-      seen = c.clicks;
+      if (passed(was, u, HIT)) sever(slant, c.cam.position);
+      was = u;
       held += c.dt;
       if (held > 15 && still) move(false);
       tune = damp(tune, 1, 0.7, c.dt);
@@ -129,11 +171,37 @@ void main(){ vec2 p = v.xz; float H = heap(p); vec2 c = floor(p * 210.); float g
           P.x += D.x;
           P.z += D.z;
           Q.setFromUnitVectors(up, D.copy(T).sub(P).normalize());
-          r.rod.setMatrixAt(k, M.compose(P, Q, S.set(1, 1, 1)));
+          const cut = r.cuts[k], len = r.v.len;
+          cut.x.copy(P);
+          if (cut.t > -0.5) cut.t += c.dt;
+          if (cut.t <= -0.5) {
+            r.rod.setMatrixAt(k, M.compose(P, Q, S.set(1, 1, 1)));
+            r.rod.setMatrixAt(k + r.v.n, NIL);
+            r.gold.setMatrixAt(k, NIL);
+            r.gold.setMatrixAt(k + r.v.n, NIL);
+          } else {
+            const f = cut.f, lo = f * len, t = Math.max(0, cut.t - 0.05), late = BACK + ((k * 0.618) % 1) * 0.5, up = motor((cut.t - late) / 1.1);
+            // the part that's still hung
+            D.set(0, lo / 2, 0).applyQuaternion(Q).add(P);
+            r.rod.setMatrixAt(k, M.compose(D, Q, S.set(1, 1 - f, 1)));
+            D.set(0, lo - len / 2 + 0.01, 0).applyQuaternion(Q).add(P);
+            r.gold.setMatrixAt(k, M.compose(D, Q, S.set(1, 1, 1)));
+            // and the part that isn't: down, a knock, on its end in the sand, and up again
+            D.set(0, (lo - len) / 2, 0).applyQuaternion(Q).add(P);
+            const floor = (R < pr ? pz : 0.0) + lo / 2, h = Math.max(0, D.y - floor), g = 7, tl = Math.sqrt((2 * h) / g), after = t - tl;
+            const fall = t < tl ? (g * t * t) / 2 : h - 0.05 * Math.abs(Math.sin(after * 9)) * Math.exp(-after * 5);
+            const lean = t < tl ? 0.05 * Math.sin((t / tl) * Math.PI) : 0.035 * Math.sin(after * 11) * Math.exp(-after * 3);
+            D.y -= fall * (1 - up);
+            Q2.setFromAxisAngle(T2.set(Math.cos(k * 2.4), 0, Math.sin(k * 2.4)), lean * (1 - up));
+            if (up > 0 || t <= 0) Q2.slerp(Q, up || 1);
+            r.rod.setMatrixAt(k + r.v.n, M.compose(D, Q2, S.set(1, f, 1)));
+            D.add(T2.set(0, lo / 2 - 0.01, 0).applyQuaternion(Q2));
+            r.gold.setMatrixAt(k + r.v.n, M.compose(D, Q2, S.set(1, 1, 1)));
+          }
           D.set(0, r.v.len / 2, 0).applyQuaternion(Q).add(P);
           r.line.setMatrixAt(k, M.compose(D, Q, S.set(1, D.distanceTo(T), 1)));
         }
-        r.rod.instanceMatrix.needsUpdate = r.line.instanceMatrix.needsUpdate = true;
+        r.gold.instanceMatrix.needsUpdate = r.rod.instanceMatrix.needsUpdate = r.line.instanceMatrix.needsUpdate = true;
         su.m.value.setComponent(i, n);
       });
       su.k.value = damp(su.k.value, tune * (1 - off * 0.6), 2.4, c.dt);

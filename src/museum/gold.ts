@@ -9,7 +9,7 @@ import type { Place } from "../stage/place";
 
 type Patched = THREE.MeshStandardMaterial;
 /** Add to a material that is already patched. */
-function also(m: Patched, key: string, f: (s: Parameters<NonNullable<THREE.Material["onBeforeCompile"]>>[0]) => void) {
+export function also(m: Patched, key: string, f: (s: Parameters<NonNullable<THREE.Material["onBeforeCompile"]>>[0]) => void) {
   const was = m.onBeforeCompile, k0 = m.customProgramCacheKey();
   m.onBeforeCompile = (s, r) => {
     was.call(m, s, r);

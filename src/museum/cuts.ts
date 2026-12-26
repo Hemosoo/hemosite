@@ -15,6 +15,8 @@ import { leafGold, seamGeometry, seamGold, type SeamU } from "./gold";
 import { motor } from "./rooms/parts";
 
 export interface Cut {
+  /** Where it went, in the room. */
+  plane: THREE.Plane;
   /** What the upper side does when it's fully open, metres; the other side does `under` times the opposite. */
   D: THREE.Vector3;
   under: number;
@@ -48,8 +50,11 @@ export interface CutOpts {
   slip?: number;
   /** Radius of the mended line, metres. */
   line?: number;
+  /** Seconds a visitor's cut stays open, and how long it takes to close. */
+  hold?: number;
+  shut?: number;
 }
-const LIFE = { hold: 3.3, shut: 1.0, line: 14, end: 16 };
+const LIFE = { line: 14, end: 16 };
 const v = new THREE.Vector3(), M = new THREE.Matrix4(), M3 = new THREE.Matrix3(), L = new THREE.Plane(), S = new THREE.Vector3(), NONE = new THREE.BufferGeometry();
 NONE.setAttribute("position", new THREE.BufferAttribute(new Float32Array(0), 3));
 NONE.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 0);
@@ -65,7 +70,7 @@ export class Cuts {
   private o: Required<CutOpts>;
   constructor(place: Place, meshes: THREE.Mesh[], o: CutOpts = {}) {
     this.place = place;
-    this.o = { gap: 0.05, slip: 0.05, line: 0.006, ...o };
+    this.o = { gap: 0.05, slip: 0.05, line: 0.006, hold: 3.3, shut: 1, ...o };
     this.gold = leafGold(place);
     for (const mesh of meshes) this.add(mesh);
   }
@@ -94,11 +99,13 @@ export class Cuts {
     return this.spare.pop() ?? seamGold(this.place);
   }
   /** Divide everything by a plane in the world. `along` is the way the edge went. */
-  cut(plane: THREE.Plane, along: THREE.Vector3, o: { fixed?: boolean; D?: THREE.Vector3; under?: number; only?: (m: THREE.Mesh) => boolean } = {}): Cut | null {
+  cut(plane: THREE.Plane, along: THREE.Vector3, o: { fixed?: boolean; D?: THREE.Vector3; under?: number; level?: boolean; only?: (m: THREE.Mesh) => boolean } = {}): Cut | null {
     const n = plane.normal, up = Math.abs(n.y) > 0.42, sg = up && n.y < 0 ? -1 : 1;
     if (sg < 0) plane = plane.clone().negate();
     const { gap, slip } = this.o, { m, u } = this.line();
-    const c: Cut = { D: o.D ?? new THREE.Vector3().copy(plane.normal).multiplyScalar(up ? gap * 1.7 : gap).addScaledVector(along, up ? slip * 1.5 : slip), under: o.under ?? (up ? 0 : 1), open: 0, seam: 0, t: 0, fixed: !!o.fixed, line: m, u };
+    // on a table things can only slide apart
+    if (o.level) (o.D = new THREE.Vector3(plane.normal.x, 0, plane.normal.z).normalize().multiplyScalar(gap).addScaledVector(along, slip)).y = 0;
+    const c: Cut = { plane: plane.clone(), D: o.D ?? new THREE.Vector3().copy(plane.normal).multiplyScalar(up ? gap * 1.7 : gap).addScaledVector(along, up ? slip * 1.5 : slip), under: o.under ?? (up && !o.level ? 0 : 1), open: 0, seam: 0, t: 0, fixed: !!o.fixed, line: m, u };
     let any = false;
     for (const p of [...this.pieces]) {
       if (p.gone) continue;
@@ -127,7 +134,8 @@ export class Cuts {
       any = true;
       const mk = (g: THREE.BufferGeometry, s: number) => {
         const q = new THREE.Mesh(g, p.src.mats);
-        q.castShadow = q.receiveShadow = true;
+        q.castShadow = p.src.mesh.castShadow;
+        q.receiveShadow = true;
         q.renderOrder = p.src.mesh.renderOrder;
         p.src.host.add(q);
         const r: Piece = { src: p.src, g, mesh: q, side: new Map(p.side), base: c.fixed, gone: 0 };
@@ -164,20 +172,27 @@ export class Cuts {
     this.cuts.push(c);
     // never more than a handful at once: the oldest shuts
     const free = this.cuts.filter((x) => !x.fixed);
-    if (free.length > 4) free[0].t = Math.max(free[0].t, LIFE.hold);
+    if (free.length > 4) free[0].t = Math.max(free[0].t, this.o.hold);
     this.set();
     return c;
   }
+  /** How far the cuts have carried something that stands at p. */
+  shift(p: THREE.Vector3, out: THREE.Vector3) {
+    out.set(0, 0, 0);
+    for (const c of this.cuts) if (c.open) out.addScaledVector(c.D, c.open * (c.plane.distanceToPoint(p) > 0 ? 1 : -c.under));
+    return out;
+  }
   update(dt: number) {
     let moving = false;
+    const { hold, shut } = this.o;
     for (const c of this.cuts) {
       if (!c.fixed) {
         c.t += dt;
         const t = c.t;
         // the blade is through at once; the halves notice a moment later
-        const go = 0.16 * (1 - Math.exp(-t / 0.018)) + 0.84 * motor((t - 0.34) / 0.8), back = motor((t - LIFE.hold) / LIFE.shut);
+        const go = 0.16 * (1 - Math.exp(-t / 0.018)) + 0.84 * motor((t - 0.34) / 0.8), back = motor((t - hold) / shut);
         c.open = go * (1 - back) + 0.012 * Math.sin(t * 2.1) * go * (1 - back);
-        c.seam = ease((t - LIFE.hold - LIFE.shut * 0.86) / 0.35) * (1 - ease((t - LIFE.line) / (LIFE.end - LIFE.line)));
+        c.seam = ease((t - hold - shut * 0.86) / 0.35) * (1 - ease((t - LIFE.line) / (LIFE.end - LIFE.line)));
       }
       moving ||= c.open !== 0;
       c.u.uR.value = c.seam;
@@ -189,7 +204,7 @@ export class Cuts {
   }
   /** Is any cut of the visitor's still open? */
   get busy() {
-    return this.cuts.some((c) => !c.fixed && c.t < LIFE.hold + LIFE.shut);
+    return this.cuts.some((c) => !c.fixed && c.t < this.o.hold + this.o.shut);
   }
   private set() {
     let host: THREE.Mesh | null = null;
@@ -203,6 +218,7 @@ export class Cuts {
         v.applyMatrix3(M3);
       }
       p.mesh.position.copy(v);
+      p.mesh.renderOrder = p.src.host.renderOrder;
       for (const x of p.mesh.children) if (x.userData.of) x.visible = (x.userData.of as Cut).seam > 0.01;
     }
   }
