@@ -140,6 +140,7 @@ export function createNav(h: { onArrive(c: Checkpoint, i: number): void; onLeave
   let lw = 0, acc = 0, used = false;
   const wheel = (e: WheelEvent) => {
     if (film.locked || film.paused) return;
+    film.touchedAt = performance.now();
     // by when it happened, not when a busy page got round to it
     const now = e.timeStamp;
     if (now - lw > 240) {
@@ -191,6 +192,7 @@ export function createNav(h: { onArrive(c: Checkpoint, i: number): void; onLeave
       return goTo(e.key === "Home" ? 0 : CPS.length - 1);
     }
     if (!d) return;
+    film.touchedAt = performance.now();
     e.preventDefault();
     intent(d);
   };
@@ -199,6 +201,7 @@ export function createNav(h: { onArrive(c: Checkpoint, i: number): void; onLeave
     film.mouse.x = (e.clientX / innerWidth) * 2 - 1;
     film.mouse.y = 1 - (e.clientY / innerHeight) * 2;
     film.mouse.has = true;
+    film.touchedAt = performance.now();
     film.mouse.touch = e.pointerType === "touch";
   };
   // a drag cuts along itself as soon as its direction is clear, and goes on cutting; a press cuts when it's let go

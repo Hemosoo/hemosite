@@ -99,6 +99,12 @@ export const film = {
   /** Frames drawn; and, for pictures of it, a fixed step in place of the real one. */
   frames: 0,
   step: 0,
+  /** The visitor's own strokes: how many have landed, and when the last did; and when they last did anything at all. */
+  slashes: 0,
+  slashedAt: -1e9,
+  touchedAt: 0,
+  /** The strip of paper that asks for one. */
+  invite: null as HTMLElement | null,
   /** The dot on the floor plan: room, and where in it (metres). */
   dot: (() => {}) as (k: number, x: number, y: number, heading: number) => void,
   /** The painted address in the last room is also a link; the room keeps it over the paint. */

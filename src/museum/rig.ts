@@ -14,6 +14,7 @@ import { Aura, SOOT, SUMI, Trail } from "../blade/trail";
 import type { InkState } from "../blade/ink";
 import { damp } from "../stage/shot";
 import type { Ctx, PlaceScene } from "../stage/types";
+import type { Invite } from "./invite";
 import { film, type Hold } from "./script";
 import { Spring } from "./rooms/parts";
 
@@ -46,6 +47,8 @@ export interface Act {
   ink?(u: number, s: InkState): void;
   /** Where the clock all but stops for a blow. */
   holds?: Hold[];
+  /** Where the strip that asks for a stroke hangs, at each resting point. */
+  invites?: Invite[];
   update?(u: number, c: Ctx, rig: Rig): void;
   hide?(u: number): boolean;
   solid?: THREE.Object3D[];
@@ -242,6 +245,8 @@ export class Rig {
     if (this.due && c.time >= this.lands) {
       this.due();
       this.due = null;
+      film.slashes++;
+      film.slashedAt = performance.now();
     }
     this.marks.update(c.dt);
     // ── the sword, whole or in parts ──

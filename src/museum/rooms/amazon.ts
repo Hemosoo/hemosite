@@ -375,6 +375,7 @@ float gilt(vec2 c){ vec2 q = vec2((c.x / ${cols}. - .5) * ${w.toFixed(2)}, (c.y 
     wake: () => 0.8,
     aura: () => 0.6,
     holds: H.map((h) => holdAt(h, 0.075)),
+    invites: [{ at: at([-8.1, 1.1, 1.5]), tilt: -6 }, { at: at([0.4, 1.9, 2.55]), tilt: -7 }, { at: at([8, 1, 2.1]), tilt: 5 }],
     ink(u, s) {
       for (const h of H) {
         impact(s, u - h, { len: 0.075, first: 0.03 });

@@ -15,6 +15,7 @@ import { damp, mmToFov, newShot } from "../stage/shot";
 import { firstTier, governor, pinned, remember, small, TIERS, type Tier } from "../stage/tier";
 import type { Ctx, PlaceScene } from "../stage/types";
 import { newInk, type InkState } from "../blade/ink";
+import { invite } from "./invite";
 import { Rig } from "./rig";
 import { PLACES } from "./rooms";
 import { asideAt, CHECKPOINTS, film, N, slideAt, STARTS, where } from "./script";
@@ -25,8 +26,8 @@ const PASS = new URLSearchParams(location.search).get("pass");
 if (PASS) only.pass = Number(PASS);
 const PLAIN = look({ exposure: 1.1, contrast: 1, saturation: 1, bloom: 0, vignette: 0 });
 
-/** How long the drawing of the visitor's own stroke is, on the slowed clock. */
-const YOURS = 0.05;
+/** The drawing of the visitor's own stroke: how long it is on the slowed clock, and how long it's held on the screen, seconds. */
+const YOURS = 0.05, HELD = 0.4;
 
 const resetInk = (i: InkState) => {
   i.page = i.invert = i.lines = i.straight = i.smear = i.bars = i.gutter = 0;
@@ -135,7 +136,7 @@ function Director({ tier, onTier, onFirst }: { tier: Tier; onTier: (t: Tier) => 
     if (film.paused) return;
     const s = S.current, mine = s.clock - (s.rig?.lands ?? -9);
     // a blow is held: the sword, its trail and what it cut all wait with the take
-    const dt = (film.step || Math.min(0.06, dtRaw)) * (film.moving ? film.rate : mine > -0.02 && mine < YOURS ? (YOURS + 0.02) / 0.16 : 1), time = PASS ? 3 : (s.clock += dt);
+    const dt = (film.step || Math.min(0.06, dtRaw)) * (film.moving ? film.rate : mine > -0.02 && mine < YOURS ? (YOURS + 0.02) / HELD : 1), time = PASS ? 3 : (s.clock += dt);
     film.frames++;
     const { k, u } = where(film.t);
     const p = s.got[k];
@@ -243,6 +244,8 @@ function Director({ tier, onTier, onFirst }: { tier: Tier; onTier: (t: Tier) => 
     post.finish(gl, cam, PASS && PASS !== "5" ? { ...PLAIN, ao: PASS === "4" ? 1.9 : 0, aoR: 0.34 } : film.eye ? { ...p.look, vignette: 0, bloom: 0 } : p.look, { focus: s.focus, ap: strip ? 0 : sh.ap, keep: s.rig?.keep ?? 0, fade: 1 - film.dip * film.dip * (3 - 2 * film.dip), time, ink });
 
     // ── words ──
+    const stop = CHECKPOINTS.findIndex((x) => x.k === k && Math.abs(x.t - film.t) < 0.01);
+    invite(p.act?.invites?.[CHECKPOINTS[stop]?.page], film.words[stop] ?? null, cam, size.width, size.height);
     for (let i = 0; i < CHECKPOINTS.length; i++) {
       const el = film.words[i];
       if (!el) continue;

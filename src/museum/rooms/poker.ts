@@ -142,6 +142,7 @@ export const load: LoadPlace = async (gl) => {
     home: [0.57, -0.1],
     aura: () => 0.65,
     holds: [holdAt(HIT, 0.035), { a: HIT + 0.035, b: HIT + 0.55, s: 0.72 }],
+    invites: [{ at: at([0, 0.1, H]), tilt: -4 }],
     ink(u, s) {
       impact(s, u - HIT, { len: 0.045, first: 0.03 });
       jolt(s, u - HIT, 0.012);

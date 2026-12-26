@@ -144,7 +144,8 @@ export const load: LoadPlace = async (gl) => {
     wake: (u) => (u > 4.6 ? 0 : 0.8),
     glint: (u) => (u > CLICK - 0.5 && u < CLICK + 0.4 ? (u - CLICK + 0.12) * 3 : -9),
     // two quick ones, the last with its three drawings, and the guard coming home
-    holds: [holdAt(T[0], 0.07, 0.15), holdAt(T[1], 0.07, 0.15), holdAt(T[2], 0.04), { a: T[2] + 0.04, b: T[2] + 0.55, s: 0.7 }, holdAt(CLICK, 0.07, 0.15)],
+    holds: [holdAt(T[0], 0.07, 0.2), holdAt(T[1], 0.07, 0.2), holdAt(T[2], 0.04), { a: T[2] + 0.04, b: T[2] + 0.55, s: 0.7 }, holdAt(CLICK, 0.07, 0.2)],
+    invites: [{ at: at([2.4, 1.5, 4.3]), tilt: -4 }],
     ink(u, s) {
       T.forEach((t, i) => {
         impact(s, u - t, { len: i === 2 ? 0.05 : 0.07, first: 0.03 });

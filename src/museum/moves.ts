@@ -70,7 +70,7 @@ export function impact(s: InkState, d: number, o: { len?: number; first?: number
   s.seed = Math.floor(d / 0.04) + 20;
 }
 /** The same blow, held long enough to be read: `s` seconds for the drawings of `impact` with this `len`. */
-export const holdAt = (at: number, len: number, s = 0.22): Hold => ({ a: at - 0.02, b: at + len, s });
+export const holdAt = (at: number, len: number, s = 0.3): Hold => ({ a: at - 0.02, b: at + len, s });
 /** Shaken by a blow: a new place each drawing, not a wobble. */
 export function jolt(s: InkState, d: number, size = 0.01) {
   if (d < 0 || d > 0.5) return;

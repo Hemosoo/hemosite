@@ -121,6 +121,7 @@ void main(){ vec2 p = v.xz; float H = heap(p); vec2 c = floor(p * 210.); float g
     home: [0.66, -0.2],
     aura: () => 0.6,
     holds: [holdAt(HIT, 0.1)],
+    invites: [{ at: at([0, -0.8, 2.6]), tilt: 6 }],
     ink(u, s) {
       impact(s, u - HIT, { len: 0.1, first: 0.035 });
       jolt(s, u - HIT, 0.01);

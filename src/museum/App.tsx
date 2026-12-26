@@ -8,6 +8,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
 import { PERSON } from "../content/profile";
 import { CHECKPOINTS, film, STARTS, STOPS } from "./script";
 import { createNav, type Nav } from "./nav";
+import { Asks } from "./bits";
 import { Plan } from "./Plan";
 import { words } from "./words";
 
@@ -167,6 +168,7 @@ export default function App() {
             <Stage onFirst={first} />
           </Suspense>
         </div>
+        <Asks drag={STOPS[Math.max(0, k)].slug === "contact"} />
         <main>
           {list.map((w, i) => (
             <section key={w.key} className={`f-words ${w.cls}`} aria-label={w.label} ref={(el) => void (film.words[i] = el)}>
@@ -197,8 +199,8 @@ export default function App() {
         </header>
         <Plan at={Math.max(0, k)} go={(i) => nav.current?.goTo(nav.current.stopIndex(i))} />
         <p className={`f-hint${at === 0 && here && up ? " is-on" : ""}`} aria-hidden>
-          <span>Scroll. Drag to cut.</span>
-          <span>Swipe up. Swipe across to cut.</span>
+          <span>Scroll to walk in</span>
+          <span>Swipe up to walk in</span>
         </p>
         <p className="f-wait" ref={(el) => void (film.wait = el)} role="status">
           Opening the next room

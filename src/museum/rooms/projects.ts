@@ -89,6 +89,7 @@ void main(){ bool back = dot(v, w) < 0.; vec2 p = back ? vec2(1. - q.x, q.y) : q
     home: [0.7, -0.3],
     aura: () => 0.6,
     holds: [holdAt(HIT, 0.09)],
+    invites: [{ at: at([0, -1.3, 1.1]), tilt: -8 }],
     ink(u, s) {
       impact(s, u - HIT, { len: 0.09, first: 0.035 });
       jolt(s, u - HIT, 0.01);
