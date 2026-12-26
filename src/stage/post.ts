@@ -108,6 +108,7 @@ export class Film {
   private layT: THREE.WebGLRenderTarget;
   private ao = sh(AO, { tD: { value: null }, px: { value: new THREE.Vector2() }, proj: { value: new THREE.Vector4() }, near: { value: 0.1 }, far: { value: 100 }, rad: { value: 0.4 } });
   private lay = sh(LAY, { tC: { value: null }, tA: { value: null }, tD: { value: null }, px: { value: new THREE.Vector2() }, k: { value: 1 }, near: { value: 0.1 }, far: { value: 100 } });
+  private page: THREE.WebGLRenderTarget | null = null;
   w = 1;
   h = 1;
   taps: number;
@@ -131,6 +132,7 @@ export class Film {
     this.scene.setSize(w, h);
     this.dofT.setSize(w, h);
     this.layT.setSize(w, h);
+    this.page?.setSize(w, h);
     this.aoT.setSize(Math.ceil(w / 2), Math.ceil(h / 2));
     this.mips.forEach((m, i) => {
       const k = 2 ** (i + 1);
@@ -138,8 +140,8 @@ export class Film {
       this.ups[i].setSize(m.width, m.height);
     });
   }
-  /** Prints the scene target to the screen. ap: aperture (0 is all in focus). */
-  finish(gl: THREE.WebGLRenderer, cam: THREE.PerspectiveCamera, L: Look, o: { focus: number; ap: number; fade: number; fadeTo?: THREE.Vector3Tuple; time: number }) {
+  /** Prints the scene target to the screen. ap: aperture (0 is all in focus). `last` gets the printed picture instead, to draw it its own way. */
+  finish(gl: THREE.WebGLRenderer, cam: THREE.PerspectiveCamera, L: Look, o: { focus: number; ap: number; fade: number; fadeTo?: THREE.Vector3Tuple; time: number; last?: (src: THREE.Texture, depth: THREE.Texture | null) => void }) {
     let src = this.scene.texture;
     const { w, h } = this;
     if (L.ao) {
@@ -208,11 +210,16 @@ export class Film {
     p.fadeTo.value.set(...(o.fadeTo ?? [0, 0, 0]));
     p.time.value = (o.time * 24) % 1000 | 0;
     p.aspect.value = w / h;
-    gl.setRenderTarget(null);
+    if (o.last) this.page ??= new THREE.WebGLRenderTarget(w, h, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false });
+    gl.setRenderTarget(o.last ? this.page : null);
     this.print.render(gl);
+    if (o.last) {
+      gl.setRenderTarget(null);
+      o.last(this.page!.texture, this.scene.depthTexture);
+    }
   }
   dispose() {
-    [this.scene, this.dofT, this.layT, this.aoT, ...this.mips, ...this.ups].forEach((t) => t.dispose());
+    [this.scene, this.dofT, this.layT, this.aoT, this.page, ...this.mips, ...this.ups].forEach((t) => t?.dispose());
     [this.ao, this.lay, this.dof, this.down, this.up, this.print].forEach((q) => (q.dispose(), (q.material as THREE.Material).dispose()));
   }
 }

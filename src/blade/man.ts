@@ -402,6 +402,12 @@ export class Body {
     this.man.pose(S);
     atHip(this.man, this.saya);
   }
+  /** Turn his head a little further. */
+  glance(look: number, nod: number) {
+    this.S.look = THREE.MathUtils.clamp(this.S.look + look, -1.1, 1.1);
+    this.S.nod += nod;
+    this.man.pose(this.S);
+  }
   /** Then put his hands on the sword. */
   hold(sword: Pose) {
     const { S, hands } = this;

@@ -39,9 +39,31 @@ export const sky = {
   uTime: { value: 0 },
   uMirror: { value: null as THREE.Texture | null },
   uRes: { value: new THREE.Vector2(1, 1) },
+  /** Somebody standing here: six balls that stand in for him, and the light he's in the way of (w: how sharp). */
+  uBody: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) },
+  uBodyK: { value: 0 },
+  uBodyL: { value: new THREE.Vector4(0, 9, 0, 0.5) },
+  /** A cut through everything: the plane, and which side of it is being drawn (0: no cut). */
+  uCutP: { value: new THREE.Vector4(0, 1, 0, 0) },
+  uCutS: { value: 0 },
+  uCutK: { value: 0 },
 };
 export type Sky = typeof sky;
 
+/** Goes first in a fragment shader that knows vWP: throws away the half that isn't being drawn, and lights the edge that is. */
+export const CUT = /* glsl */ `
+uniform vec4 uCutP; uniform float uCutS, uCutK;
+float cutD(vec3 p){ return dot(vec4(p, 1.), uCutP); }`;
+/** Where he keeps the light off things. */
+const BODY = /* glsl */ `
+uniform vec4 uBody[6]; uniform float uBodyK; uniform vec4 uBodyL;
+float bodyShade(vec3 p, vec3 n){
+  if (uBodyK <= 0. || distance(p, uBody[0].xyz) > 5.) return 1.;
+  float a = 1., k = 1.; vec3 L = uBodyL.xyz - p; float dl = length(L); L /= dl;
+  for (int i = 0; i < 6; i++) { vec3 d = uBody[i].xyz - p; float r = uBody[i].w, l = length(d); a *= 1. - .9 * clamp(dot(n, d) / l * .75 + .25, 0., 1.) * min(1., r * r / (l * l));
+    float s = dot(d, L); if (s > 0. && s < dl) { float h = length(d - L * s), w = r + s * .05 / uBodyL.w; k = min(k, smoothstep(r * .5 - s * .02, w * 1.25, h)); } }
+  return mix(1., a * mix(1., k, uBodyL.w * smoothstep(5., 2.4, distance(p, uBody[0].xyz))), uBodyK);
+}`;
 const NOISE = /* glsl */ `
 float hash3(vec3 p){ p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
 float vnoise(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
@@ -84,7 +106,8 @@ function patch(m: THREE.MeshStandardMaterial, o: Opts) {
     let f = s.fragmentShader.replace("#include <common>", `#include <common>
 varying vec3 vWP, vWN; ${o.baked ? "varying vec2 vLm;" : ""}
 uniform vec3 uDay, uProbe; uniform float uLive, uLamp, uDayK, uEnv, uDayR, uLampR, uSat, uMacro, uMirrorK, uTime; uniform sampler2D uDayMap, uLampMap, uMirror; uniform vec2 uRes;
-${NOISE}${AIR}`);
+${NOISE}${AIR}${CUT}${o.baked ? BODY : ""}`)
+      .replace("void main() {", "void main() {\n if (uCutS != 0. && cutD(vWP) * uCutS < 0.) discard;");
     f = f.replace("#include <map_fragment>", `
 #ifdef USE_MAP
  { vec4 tx = texture2D(map, vMapUv); tx.rgb = mix(vec3(dot(tx.rgb, vec3(.2126, .7152, .0722))), tx.rgb, uSat); diffuseColor *= tx; }
@@ -114,7 +137,7 @@ ${NOISE}${AIR}`);
  { vec3 n0 = normalize(vWN) * (gl_FrontFacing ? 1. : -1.), n1 = inverseTransformDirection(normal, viewMatrix); vec3 l1 = normalize(vec3(.35, 1., .3)), l2 = normalize(uProbe - vWP);
    relief = clamp((.22 + .6 * max(dot(n1, l1), 0.) + .7 * max(dot(n1, l2), 0.)) / (.22 + .6 * max(dot(n0, l1), 0.) + .7 * max(dot(n0, l2), 0.)), .4, 1.8); }
  #endif
- vec3 lmL = lmD + lmN; irradiance += lmL * relief * PI;
+ vec3 lmL = (lmD + lmN) * bodyShade(vWP, normalize(vWN) * (gl_FrontFacing ? 1. : -1.)); irradiance += lmL * relief * PI;
  { ${refl}
    float occ = clamp(dot(lmL, vec3(.3333)) * 2.6, 0., 1.2) * uEnv; env *= occ;
    ${o.mirror ? `if (uMirrorK > 0.) { vec2 sp = gl_FragCoord.xy / uRes; sp.x = 1. - sp.x; vec3 nw = inverseTransformDirection(geometryNormal, viewMatrix); sp += nw.xz * .035; float lod = clamp(material.roughness * 7., 0., 5.); vec2 e = exp2(lod) * 1.1 / uRes; vec3 mr = textureLod(uMirror, sp + e * vec2(.6, .2), lod).rgb + textureLod(uMirror, sp + e * vec2(-.2, .7), lod).rgb + textureLod(uMirror, sp + e * vec2(-.6, -.3), lod).rgb + textureLod(uMirror, sp + e * vec2(.25, -.65), lod).rgb; env = mix(env, mr * .25, uMirrorK); }` : ""}
@@ -139,6 +162,8 @@ export interface Model {
   onto(set: SetName, d: Partial<MatDef>): THREE.MeshStandardMaterial;
   /** A material for something that moves, lit by a set's probe, lamps and the sun. */
   live(set: SetName, d: Partial<MatDef>, o?: { window?: boolean }): THREE.MeshStandardMaterial;
+  /** A material for somebody who walks from set to set: give it their own uniforms, and change its envMap as they go. */
+  actor(u: SetUniforms): THREE.MeshStandardMaterial;
   tex(name: string): Promise<THREE.Texture>;
   dispose(): void;
 }
@@ -232,6 +257,11 @@ export async function loadModel(gl: THREE.WebGLRenderer, o: { lamp: number; day:
     group, sets, parts, info,
     live: (s, d, q) => make({ color: [1, 1, 1], ...d } as MatDef, "live", SETS.indexOf(s), false, !!q?.window),
     onto: (s, d) => make({ color: [1, 1, 1], ...d } as MatDef, "onto", SETS.indexOf(s), true),
+    actor: (u) => {
+      const m = new THREE.MeshStandardMaterial({ envMap: sets.ground.env });
+      made.push(m);
+      return patch(m, { set: u, baked: false, day: null, dayR: 1, lamp: null, lampR: 1, sat: 1, macro: 0, packed: false, glow: false, window: false, water: false, mirror: false });
+    },
     tex: (n) => loadTexture(`tex/${n}_c.webp`, true, { max: 2048 }),
     dispose() {
       group.traverse((x) => (x as THREE.Mesh).geometry?.dispose());

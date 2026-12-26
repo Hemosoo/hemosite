@@ -12,6 +12,8 @@ import { quality } from "../stage/place";
 import { Film, look } from "../stage/post";
 import { damp, ease, span } from "../stage/shot";
 import { firstTier, governor, pinned, remember, small, TIERS, type Tier } from "../stage/tier";
+import { hero, type Hero } from "./hero";
+import { PrintPass, printOn } from "./hero/print";
 import { lives, type Beat, type Life } from "./life";
 import { loadModel, SETS, sky, type Model, type SetName } from "./model";
 import { eyeAt, hourAt, into, K, newEye, newHour, outOf, SWITCH } from "./route";
@@ -49,10 +51,12 @@ function Director({ tier, onTier, onFirst, onLoad }: { tier: Tier; onTier: (t: T
   const gl = useThree((s) => s.gl), size = useThree((s) => s.size), T = TIERS[tier];
   const post = useMemo(() => new Film(T.msaa, T.taps), [T]);
   useEffect(() => () => post.dispose(), [post]);
+  const press = useMemo(() => new PrintPass(), []);
+  useEffect(() => () => press.dispose(), [press]);
   const mirror = useMemo(() => new Mirror(1.125, T.mirror), [T]);
   useEffect(() => () => mirror.dispose(), [mirror]);
   const S = useRef<null | {
-    model: Model; scene: THREE.Scene; life: Life[]; sun: THREE.DirectionalLight; shadows: THREE.DirectionalLight["shadow"][]; spot: THREE.SpotLight; dome: THREE.Mesh;
+    model: Model; scene: THREE.Scene; life: Life[]; him: Hero; sun: THREE.DirectionalLight; shadows: THREE.DirectionalLight["shadow"][]; spot: THREE.SpotLight; dome: THREE.Mesh;
   }>(null);
   const R = useRef({
     eye: newEye(), hour: newHour(), cams: [0, 1, 2].map(() => new THREE.PerspectiveCamera()), ray: new THREE.Raycaster(), rayIn: new THREE.Raycaster(), mx: 0, my: 0, seated: 0, lastT: -9, dirty: 9, beat: 0, gov: governor(), first: false, focus: 5,
@@ -93,9 +97,11 @@ function Director({ tier, onTier, onFirst, onLoad }: { tier: Tier; onTier: (t: T
       dome.renderOrder = -10;
       dome.frustumCulled = false;
       scene.add(dome);
-      const life = await lives({ model, scene, spot, gl, small: sm });
+      const kit = { model, scene, spot, gl, small: sm }, [life, him] = await Promise.all([lives(kit), hero(kit)]);
+      life.push(him);
       if (dead) return model.dispose();
-      S.current = { model, scene, life, sun, shadows, spot, dome };
+      S.current = { model, scene, life, him, sun, shadows, spot, dome };
+      if (import.meta.env.DEV) Object.assign(window, { __world: { model, scene, life, him, THREE, gl } });
       life.forEach((l) => scene.add(l.root));
       // every program compiled before the first frame shows
       gl.setRenderTarget(post.scene);
@@ -137,6 +143,7 @@ function Director({ tier, onTier, onFirst, onLoad }: { tier: Tier; onTier: (t: T
     cam.translateX(r.mx * sway + Math.sin(time * 0.31) * 0.0016 * far);
     cam.translateY(r.my * sway * 0.45 + Math.sin(time * 0.41 + 2) * 0.0011 * far);
     cam.lookAt(e.at);
+    if (e.roll) cam.rotateZ(e.roll);
     if (narrow > 0) cam.setViewOffset(size.width, size.height, 0, size.height * 0.15 * narrow, size.width, size.height);
     else cam.clearViewOffset();
     const lens = (c: THREE.PerspectiveCamera, k: number) => {
@@ -222,9 +229,10 @@ function Director({ tier, onTier, onFirst, onLoad }: { tier: Tier; onTier: (t: T
       // drawn once even at night: a shadow sampler with no map behind it stops every draw
       if (!s.map || (r.dirty > 0 && h.sunK > 0)) s.needsUpdate = true;
     };
-    const pass = (c: THREE.PerspectiveCamera, scale: number, live: number, gain: number, sets: SetName[], lifeOn: boolean, dome: boolean, detail = 1) => {
+    const pass = (c: THREE.PerspectiveCamera, scale: number, live: number, gain: number, sets: SetName[], who: "out" | "here" | "in", dome: boolean, detail = 1) => {
       for (const s of SETS) model.sets[s].root.visible = sets.includes(s);
-      for (const l of w.life) l.root.visible = t >= l.on[0] && t <= l.on[1] && (lifeOn || !!l.everywhere);
+      for (const l of w.life) l.root.visible = t >= l.on[0] && t <= l.on[1] && (who === "here" || !!l.everywhere);
+      w.him.pass(who);
       for (const l of w.life) l.detail?.(detail * [1, 1, 0.8, 0.55][tier]);
       w.dome.visible = dome;
       sky.uScale.value = scale;
@@ -242,6 +250,7 @@ function Director({ tier, onTier, onFirst, onLoad }: { tier: Tier; onTier: (t: T
       for (const s of SETS) model.sets[s].root.visible = show.includes(s);
       model.sets.gym.u.uMirrorK.value = model.sets.theatre.u.uMirrorK.value = 0;
       sky.uScale.value = sky.uGain.value = sky.uLive.value = 1;
+      w.him.pass("here");
       mirror.render(gl, scene, cam, W, H, [w.dome]);
       sky.uMirror.value = mirror.target.texture;
       model.sets.gym.u.uMirrorK.value = model.sets.theatre.u.uMirrorK.value = 0.9;
@@ -250,20 +259,20 @@ function Director({ tier, onTier, onFirst, onLoad }: { tier: Tier; onTier: (t: T
     gl.clear();
     // the workshop
     if (!sealed) {
-      pass(cOut, K, 0, 1 + 0.5 * (1 - Math.log(1 / Math.max(air, 1 / K)) / Math.log(K)), t > SWITCH && t < 41.6 ? AROUND_NEAR : AROUND, false, true, 0.5);
+      pass(cOut, K, 0, 1 + 0.5 * (1 - Math.log(1 / Math.max(air, 1 / K)) / Math.log(K)), t > SWITCH && t < 41.6 ? AROUND_NEAR : AROUND, "out", true, 0.5);
     }
     // here
-    pass(cam, 1, 1, 1, show, true, false);
+    pass(cam, 1, 1, 1, show, "here", false);
     // and on the bench
     if (onBench) {
       shadow(1, -3, 0, 0, 74);
-      pass(cIn, 1 / K, 1, 1, ["ground", "campus", "city", "tower", "works", "studio", "theatre", "gym"], false, false, 0.45);
+      pass(cIn, 1 / K, 1, 1, ["ground", "campus", "city", "tower", "works", "studio", "theatre", "gym"], "in", false, 0.45);
     }
     r.dirty--;
     gl.autoClear = true;
     r.focus = Math.exp(damp(Math.log(r.focus), Math.log(e.focus), film.moving ? 14 : 8, dt));
     if (Math.abs(Math.log(r.focus / e.focus)) > 1.2) r.focus = e.focus;
-    post.finish(gl, cam, r.look, { focus: r.focus, ap: e.ap, fade: 1 - film.dip * film.dip * (3 - 2 * film.dip), time });
+    post.finish(gl, cam, r.look, { focus: r.focus, ap: e.ap, fade: 1 - film.dip * film.dip * (3 - 2 * film.dip), time, last: printOn(w.him.print) ? (src, depth) => press.render(gl, src, depth, cam, W, H, w.him.print) : undefined });
     film.place(t);
 
     // ── words ──
