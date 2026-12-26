@@ -16,6 +16,8 @@ import { impact, pulse, shake, within } from "./kit";
 export const PLANT = new THREE.Vector3(2.25, 0.6, -0.95);
 export function contactAct(p: PlaceScene, man: Man): Act {
   const REST = STOPS[6].rests[0], HIT = 2.72, OPEN = 3.35, X = -0.42, Z = -1.35, IN = 5.02;
+  // where he ends up: clear of the address, and still in the picture on a phone
+  const LAST: [number, number, number] = [innerWidth < innerHeight ? 2.55 : 3.35, 0, -2.6];
   const slit = p.bits!.slit as { n: { value: THREE.Vector3[] }; c: { value: THREE.Vector3[] }; w: { value: THREE.Vector2[] } }, dawn = p.bits!.dawn as { value: number };
   const body = new Body(man, [
     { t: 0, p: [X, 0, Z], yaw: Math.PI, hands: "right", look: 0.1 },
@@ -29,8 +31,8 @@ export function contactAct(p: PlaceScene, man: Man): Act {
     { t: 4.85, p: [PLANT.x - 0.42, 0, PLANT.z - 0.25], yaw: 0.9, hands: "right", low: 0.05 },
     { t: IN, p: [PLANT.x - 0.42, 0, PLANT.z - 0.25], yaw: 0.9, hands: "right", low: 0.4, bend: 0.3, step: 0.3 },
     { t: 5.25, p: [PLANT.x - 0.42, 0, PLANT.z - 0.25], yaw: 1.0, hands: "none", low: 0, walk: true },
-    { t: 7.2, p: [2.0, 0, -2.5], yaw: Math.PI, hands: "none", look: 0.15 },
-    { t: 7.5, p: [2.0, 0, -2.5], yaw: Math.PI, hands: "none", look: 0.15 },
+    { t: 7.2, p: LAST, yaw: Math.PI, hands: "none", look: 0.15 },
+    { t: 7.5, p: LAST, yaw: Math.PI, hands: "none", look: 0.15 },
   ]);
   const down = { p: [PLANT.x, PLANT.y, PLANT.z] as [number, number, number], d: [0.06, -1, 0.05] as [number, number, number], e: [0.9, 0.05, 0.42] as [number, number, number] };
   const k = kata([

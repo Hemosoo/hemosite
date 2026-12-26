@@ -1,17 +1,16 @@
-# Cinematic Realism
+# Cinematic Swordsman
 
-Seven real places, one film. You are walked through a campus gate at dusk, an
-operations floor, a workshop, a stage before the house opens, a school gym late
-in the day, a back room with one low lamp, and a roof across the river from a
-city at night. Nothing floats, nothing glows unless it is a lamp, and the only
-words are set on the picture itself.
+The seven real places of `revamp/cinematic-realism`, and somebody walking through
+them with a sword. You never see him. He throws a shadow, he shows in wet paving
+and polished wood, and what he cuts comes apart: a leaf, a wall of phone calls,
+the lid off a workshop, a beam of light, and at the end the night itself.
 
-![Penn](docs/stills/1-penn.webp)
+![The quad, cut in half](docs/stills/1-penn-cut.webp)
 
 ## Run it
 
 ```sh
-git switch revamp/cinematic-realism
+git switch revamp/cinematic-swordsman
 npm install
 npm run dev        # http://localhost:5173
 npm run build && npm run preview
@@ -19,39 +18,46 @@ npm run build && npm run preview
 
 `?tier=0` to `?tier=3` pins the drawing quality. Every stop has its own address:
 `#penn`, `#amazon-2026`, `#amazon-2025`, `#amazon-2024`, `#projects`,
-`#pennsori`, `#dunking`, `#poker`, `#contact`.
+`#pennsori`, `#dunking`, `#poker`, `#contact`. The opening plays at the top of the
+page and can be skipped with any key, scroll or press.
 
-## The places
+## The sequence
 
-| | What it is | What you can do |
-| --- | --- | --- |
-| Penn | A brick and limestone quadrangle gate after rain, lamps lit | Point at a dark window and somebody comes home |
-| Amazon 2026 | A field of patch cords; each one is a route | Point at the field to send a call along it |
-| Amazon 2025 | The operations room; each line on the wall is one call | Calls that break up are picked out as they happen |
-| Amazon 2024 | A compute node, and titles being drafted, scored and one kept | Shown as bars: the real titles aren't in the content |
-| Projects | This site as an exhibit: the Penn scene's own geometry at 1:22 under a scanner | Move the scanner; press for the next stage; press a lightbox to go there |
-| PennSori | The walk from the fly rail to the microphone | The follow spot tracks your pointer; press for house lights |
-| Dunking | A gym after the one in the photo | Press to shoot |
-| Poker | A panelled room, one lamp | Your cards lift as you come near; press to toss a chip; sit down and play |
-| Contact | Two chairs on a roof | Press and the paper aeroplane goes |
+| | What the sword does |
+| --- | --- |
+| Opening | Black. A guard, the mouth of a scabbard, a thumb taking up the slack. What gets cut is the black, with the name on it |
+| Penn | One leaf in front of the lens, then the whole quad, sky included |
+| Amazon 2026 | A run along the field of cords |
+| Amazon 2025 | A cut thrown the length of the room into the wall of calls |
+| Amazon 2024 | The lid taken off the building at the height of the bench |
+| Projects | This site's own first scene, on the table, opened down the middle like a section drawing |
+| PennSori | He cuts the spotlight. The beam stops in mid-air and goes back; in the dark, two strokes cross |
+| Dunking | The ball goes up, and on the wall a shadow goes up after it |
+| Poker | Seven cards in the air, and one line that goes through every one of them |
+| Contact | The only time he is seen: a shape against the city. He cuts the night, there is a morning behind it, and he leaves the sword standing in the deck |
+
+Between strikes the sword is yours. It hangs by the pointer, small, with a trail
+from the end of the grip. Press and something is thrown up into the stroke, and
+divides along the plane you cut it on.
 
 ## What is technically interesting
 
-- **Light is path traced.** Each place is modelled by a Python script in Blender
-  and its bounced light baked in Cycles, stored as HDR lightmaps.
-- **A surface shader that puts back what lightmaps lose.** Fine relief is
-  relit from the light's direction, reflections come from a probe rendered
-  inside the same room and corrected for its walls, and dark corners don't shine.
-- **Live mirrors.** Wet paving and polished hardwood reflect the actual scene,
-  blurred by their own roughness.
-- **Rooms behind the windows.** Every pane at Penn is a small shader that draws
-  the far wall, ceiling and shelves at their true depth.
-- **A simulated ball, ring and net.** 240 steps a second; twelve loops of cord
-  in a diamond mesh. No two shots are the same.
-- **The game is dealt on the modelled table.** When you sit down the bake's own
-  shadows of the previous hand are removed in the shader, so the cloth is bare.
-- **A lens rather than effects.** Linear HDR, gathered depth of field, slight
-  halation, AgX tone curve, a grade per place, fine grain. No chromatic aberration.
+- **A whole place can be cut.** Every material gets a twin that keeps one side of a
+  plane, each half is drawn through its own camera, and where the cut opens
+  something solid the section is worked out per pixel: white hot, then hatched stone.
+- **Real slicing.** Thrown things are divided triangle by triangle, the holes are
+  capped, and the halves are given mass, spin and somewhere to land.
+- **The choreography is a function of time.** Nothing is keyframed or recorded:
+  a strike can be slowed, held, or run backwards when you scroll up.
+- **The katana is modelled from its parts:** blade with a hamon, collar, spacers,
+  guard, ray skin, wrap, ornaments, peg, pommel, scabbard and cord.
+- **Frames of ink.** On impact the picture is redrawn in black and white from its
+  own depth and colour for two or three frames, with speed lines from the strike.
+- **Light is path traced, and stays on what's cut.** Each place is modelled by a
+  Python script in Blender and baked in Cycles.
+- **Live mirrors.** He exists only in the reflections and the shadow map.
+
+The sword, figure, places and sequences are original to this site.
 
 ## Performance
 
@@ -59,8 +65,8 @@ Measured on the production build:
 
 | | |
 | --- | --- |
-| Download to the first picture | 9.5 MB |
-| Download for the whole visit | 31.4 MB |
+| Download to the first picture | 10.4 MB |
+| Download for the whole visit | 32.3 MB |
 | Heaviest place | PennSori, 167k triangles in 24 draws, before moving parts |
 
 The place you arrive at loads first; the rest follow in order of travel while you
@@ -74,43 +80,30 @@ smaller textures.
 - It was tested in Chromium with a software renderer at desktop and phone sizes.
   Real frame rates on a graphics card, and Safari and Firefox, still need a look.
 - This is the heaviest of the three to download.
+- A stroke was tested with a mouse and with emulated touch, not on a real phone.
 - Penn is an original gate in the manner of the campus quadrangles, not a survey
   of one building.
 - With reduced motion, or without WebGL, the site is Quick view's plain page.
 
 ## Stills
 
+![0-opening](docs/stills/0-opening.webp)
 ![0-title](docs/stills/0-title.webp)
+![1-penn-cut](docs/stills/1-penn-cut.webp)
 ![1-penn](docs/stills/1-penn.webp)
-![2-amazon-2024](docs/stills/2-amazon-2024.webp)
-![2-amazon-2025](docs/stills/2-amazon-2025.webp)
 ![2-amazon-2026](docs/stills/2-amazon-2026.webp)
+![2-amazon-2025](docs/stills/2-amazon-2025.webp)
+![2-amazon-2024](docs/stills/2-amazon-2024.webp)
 ![3-projects](docs/stills/3-projects.webp)
 ![4-pennsori](docs/stills/4-pennsori.webp)
 ![5-dunking](docs/stills/5-dunking.webp)
 ![6-poker](docs/stills/6-poker.webp)
+![7-contact-cut](docs/stills/7-contact-cut.webp)
 ![7-contact](docs/stills/7-contact.webp)
 
-### Phone
+On a phone:
 
-<img src="docs/stills/phone-0-title.webp" width="220" alt="phone-0-title"> <img src="docs/stills/phone-1-penn.webp" width="220" alt="phone-1-penn"> <img src="docs/stills/phone-2-amazon.webp" width="220" alt="phone-2-amazon"> <img src="docs/stills/phone-3-projects.webp" width="220" alt="phone-3-projects"> <img src="docs/stills/phone-4-pennsori.webp" width="220" alt="phone-4-pennsori"> <img src="docs/stills/phone-5-dunking.webp" width="220" alt="phone-5-dunking"> <img src="docs/stills/phone-6-poker.webp" width="220" alt="phone-6-poker"> <img src="docs/stills/phone-7-contact.webp" width="220" alt="phone-7-contact">
-
-## Assets and licences
-
-All of these allow public use on a portfolio.
-
-- **Geometry**: modelled for this site by the scripts in `art/`, except one sofa, `sofa_02`, from Poly Haven (CC0).
-- **Textures** from [Poly Haven](https://polyhaven.com), CC0: `bark_brown_02`, `black_walnut_veneer_02`, `box_profile_metal_sheet`, `brown_leather`, `concrete_pavement`, `concrete_pavers_02`, `concrete_slab_wall_02`, `concrete_wall_008`, `dark_rock`, `dark_wooden_planks`, `dirty_carpet`, `forest_ground_04`, `granite_tile_03`, `gravel_concrete_02`, `grey_roof_tiles_02`, `herringbone_brick`, `herringbone_parquet`, `hessian_380`, `laminate_floor_02`, `metal_plate_02`, `oak_veneer_01`, `oak_wood_planks`, `painted_brick`, `painted_plaster_wall`, `plastered_wall_02`, `poly_wool_herringbone`, `red_brick_03`, `rosewood_veneer1`, `rough_linen`, `smooth_concrete_floor`, `terry_cloth`, `velour_velvet`, `wood_planks`.
-- **Skies** from Poly Haven, CC0: `qwantani_dusk_2_puresky`, `qwantani_night_puresky`, `kloofendal_48d_partly_cloudy_puresky`.
-- **Drawn for this site**: `ballm`, `block`, `blockn`, `cardm`, `chipm`, `micgrille`, `rack1`, `rack2`, `rack3`.
-- **Type**: Libre Caslon Display, Libre Caslon Text, Libre Franklin, SIL Open Font License.
-- **Photographs**: your own, already on the site.
-
-## Rebuilding a scene
-
-```sh
-pip install bpy==4.5.18 numpy pillow     # Python 3.11
-art/build.sh penn .1          # a quick draft; leave off .1 for the real thing (minutes to an hour)
-```
-
-The scripts fetch their textures from Poly Haven the first time.
+<img src="docs/stills/phone-0-title.webp" width="240" alt="phone-0-title">
+<img src="docs/stills/phone-1-penn.webp" width="240" alt="phone-1-penn">
+<img src="docs/stills/phone-4-pennsori.webp" width="240" alt="phone-4-pennsori">
+<img src="docs/stills/phone-7-contact.webp" width="240" alt="phone-7-contact">

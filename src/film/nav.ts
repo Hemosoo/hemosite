@@ -103,6 +103,7 @@ export function createNav(h: { onArrive(c: Checkpoint, i: number): void; onLeave
     goTo((tw ? tw.target : at) + d);
   }
   const play = (from: number) => {
+    film.t = from;
     tw = { from, to: 0, t0: performance.now(), dur: -from, target: 0, hist: true, dip: 0, jumped: false };
     film.moving = true;
     last = 0;
