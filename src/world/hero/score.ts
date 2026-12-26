@@ -5,7 +5,7 @@
  * whole performance runs backwards when you walk back.
  */
 import * as THREE from "three";
-import { free, swing, type Pose, type SwingDef, type V3 } from "../../blade/kata";
+import { aim, free, swing, type Pose, type SwingDef, type V3 } from "../../blade/kata";
 import { drawnFrom, type Body, type BodyKey } from "../../blade/man";
 import type { SetName } from "../model";
 
@@ -22,8 +22,9 @@ export interface Hit {
   w: [number, number];
   print: number;
 }
-export const HIT = { gate: 1.5, shutter: 11.42, shutter2: 11.62, card: 15.05, line: 19.75, web: 23.95, dive: 40.36, curtain: 48.2, deck: 61.0, rope: 68.32 };
+export const HIT = { block: -3.84, gate: 1.5, shutter: 11.42, shutter2: 11.62, card: 15.05, line: 19.75, web: 23.95, dive: 40.36, curtain: 48.2, deck: 61.0, rope: 68.32 };
 export const HITS: Hit[] = [
+  { t: HIT.block, slow: 0.22, w: [0.12, 0.5], print: 1 },
   { t: HIT.gate, slow: 0.2, w: [0.16, 0.42], print: 1 },
   { t: HIT.shutter, slow: 0.3, w: [0.12, 0.1], print: 0.8 },
   { t: HIT.shutter2, slow: 0.16, w: [0.1, 0.3], print: 1 },
@@ -44,16 +45,27 @@ export const slowAt = (t: number) => HITS.reduce((v, h) => {
 
 // ── where he is ──────────────────────────────────────────────────────────
 const E = face(1, 0), N = Math.PI, W = face(-1, 0), S0 = 0;
+/** Where the block stood, and the way it faced. */
+const B0: V3 = [-53.2, -26.35, 0.04], FRONT = face(-0.91, -0.42);
 /** On the bench he leaves the ground at one size and lands at another; see `stature`. */
 export const LEAP: [number, number] = [39.25, 41.35];
 export const KEYS: BodyKey[] = [
+  // out of the block
+  k(-99, [...B0], FRONT, { hands: "none", low: 1, step: 0.35, bend: 0.75, nod: 0.5 }),
+  k(-3.5, [...B0], FRONT, { hands: "none", low: 1, step: 0.35, bend: 0.75, nod: 0.5 }),
+  k(-2.85, [...B0], FRONT, { hands: "none", low: 0.12, step: 0.3, bend: -0.16, nod: -0.2 }),
+  k(-2.36, [...B0], FRONT, { hands: "right", low: 0.1, step: 0.4, bend: -0.12, nod: -0.3, turn: -0.15 }),
+  k(-1.95, [...B0], FRONT, { hands: "right", low: 0.45, step: 0.8, bend: 0.1, turn: 0.25, nod: 0 }),
+  k(-1.5, [...B0], FRONT, { hands: "right", low: 0.3, step: 0.6, bend: 0.04, turn: 0.1, nod: 0.02 }),
+  k(-1.0, [...B0], FRONT, { hands: "draw", low: 0.12, step: 0.4, bend: 0.08, turn: 0.05, nod: 0.3 }),
+  k(-0.62, [...B0], FRONT, { hands: "draw", low: 0.06, step: 0.2, bend: 0.06, nod: 0.34 }),
   // the gate
-  k(-9, [-53.35, -25.6, 0.04], face(1, 0.35), { hands: "left", step: 0.16, turn: -0.12, look: 0.2, nod: -0.08 }),
-  k(0.35, [-53.35, -25.6, 0.04], face(1, 0.35), { hands: "left", step: 0.16, turn: -0.12, look: 0.2, nod: -0.08 }),
-  k(0.95, [-53.2, -25.4, 0.04], face(1, 0.12), { hands: "draw", low: 0.62, step: -0.7, turn: 0.42, bend: 0.26, nod: -0.12, look: -0.2 }),
-  k(1.34, [-53.2, -25.4, 0.04], face(1, 0.1), { hands: "draw", low: 0.74, step: -0.75, turn: 0.55, bend: 0.32, nod: -0.16, look: -0.3 }),
-  k(1.56, [-52.9, -25.35, 0.04], face(1, 0.05), { hands: "right", low: 0.5, step: -0.95, turn: -0.35, bend: 0.02, nod: -0.08 }),
-  k(2.05, [-52.85, -25.35, 0.04], face(1, 0.05), { hands: "right", low: 0.42, step: -0.95, turn: -0.62, bend: -0.04, nod: -0.05, walk: true }),
+  k(0, [...B0], face(1, 0.55), { hands: "left", step: 0.16, turn: -0.1, look: 0.35, nod: -0.1 }),
+  k(0.3, [...B0], face(1, 0.55), { hands: "left", step: 0.16, turn: -0.1, look: 0.35, nod: -0.1 }),
+  k(0.95, [-53.1, -26.15, 0.04], face(1, 0.2), { hands: "draw", low: 0.62, step: -0.7, turn: 0.42, bend: 0.26, nod: -0.12, look: -0.2 }),
+  k(1.34, [-53.1, -26.15, 0.04], face(1, 0.18), { hands: "draw", low: 0.74, step: -0.75, turn: 0.55, bend: 0.32, nod: -0.16, look: -0.3 }),
+  k(1.56, [-52.8, -26.1, 0.04], face(1, 0.12), { hands: "right", low: 0.5, step: -0.95, turn: -0.35, bend: 0.02, nod: -0.08 }),
+  k(2.15, [-52.75, -26.1, 0.04], face(1, 0.12), { hands: "right", low: 0.42, step: -0.95, turn: -0.62, bend: -0.04, nod: -0.05, walk: true }),
   k(4.1, [-44.1, -22.75, 0.04], face(0.7, 0.75), { hands: "none", step: 0.1 }),
   k(4.75, [-43.9, -22.6, 0.04], face(-0.35, -1), { hands: "left", step: 0.14, turn: -0.1, look: -0.35, nod: -0.04 }),
   k(5.35, [-43.9, -22.6, 0.04], face(-0.35, -1), { hands: "left", step: 0.14, turn: -0.1, look: -0.35, nod: -0.04, walk: true }),
@@ -190,7 +202,7 @@ export interface Move {
   items: Item[];
 }
 export const CUT = {
-  gate: from([-53.0, -25.36, 0.04], face(1, 0.05), { t: [1.4, 1.95], c: [-0.08, 1.12, 0.08], from: [0.72, -0.62, 0.2], through: [0.02, 0.16, 1], r: 0.52, hit: 0.18, past: 0.62, lag: 0.5 }),
+  gate: from([-52.85, -26.12, 0.04], face(1, 0.12), { t: [1.4, 1.95], c: [-0.08, 1.12, 0.08], from: [0.72, -0.62, 0.2], through: [0.02, 0.16, 1], r: 0.52, hit: 0.18, past: 0.62, lag: 0.5 }),
   shutter: from([-24, 0.05, -5.4], N, { t: [11.3, 11.52], c: [0, 1.15, 0.05], from: [-0.45, 0.85, -0.3], through: [0.12, -0.02, 1], r: 0.46, hit: 0.55, past: 0.5, lag: 0.7 }),
   shutter2: from([-24, 0.22, -5.4], N, { t: [11.53, 11.86], c: [0, 1.15, 0.05], from: [0.45, 0.88, -0.25], through: [-0.12, -0.02, 1], r: 0.46, hit: 0.28, past: 0.55, lag: 0.6 }),
   card: from([-25.05, 12.7, 0.6], W, { t: [14.86, 15.4], c: [0, 1.16, 0.06], from: [-0.05, 0.92, -0.5], through: [0, -0.05, 1], r: 0.48, hit: 0.36, past: 0.42, lag: 0.95 }),
@@ -202,8 +214,31 @@ export const CUT = {
   deck: from([28.93, -21.72, -5.58], face(1, 0.45), { t: [60.9, 61.32], c: [-0.05, 1.22, 0.05], from: [0.9, 0.1, -0.35], through: [0.02, 0.06, 1], r: 0.5, hit: 0.24, past: 0.7, lag: 0.7 }),
   rope: from([10.45, -13.95, -5.55], face(-0.4, -1), { t: [68.22, 68.5], c: [-0.05, 1.42, 0.02], from: [0.5, 0.2, 0.8], through: [-0.1, 1, 0.3], r: 0.42, hit: 0.35, past: 0.5, lag: 0.4 }),
 };
+/** The opening: nobody holds the sword until there's somebody to hold it. */
+const ghost: V3 = [B0[0] - 0.91 * 1.12, B0[1] - 0.42 * 1.12, 0.04], TO = face(0.91, 0.42);
+const o1 = from(ghost, TO, { t: [-4.86, -4.52], c: [0, 1.25, 0], from: [-0.45, 0.85, -0.35], through: [0.16, 0.05, 1], r: 0.5, hit: 0.5, past: 0.6, lag: 0.7 });
+const o2 = from(ghost, TO, { t: [-4.5, -4.22], c: [0, 1.15, 0], from: [-0.62, -0.6, 0.3], through: [0.04, 0.02, 1], r: 0.5, hit: 0.46, past: 0.7, lag: 0.6 });
+const o3 = from(ghost, TO, { t: [-4.2, -3.98], c: [0, 0.78, 0], from: [0.92, 0.12, -0.2], through: [0, 0.03, 1], r: 0.5, hit: 0.46, past: 0.7, lag: 0.6 });
+const o4 = from(ghost, TO, { t: [-3.96, -3.5], c: [0.06, 1.2, 0], from: [0.02, 0.9, -0.5], through: [-0.05, -0.05, 1], r: 0.5, hit: 0.26, past: 0.7, lag: 0.8 });
+export const OPEN = { from: -7, spot: B0, yaw: FRONT, cuts: [o1, o2, o3, o4], burst: HIT.block + 0.02 };
+const spin = (from: V3, to: V3, t: [number, number], arc: number, turns: number, end: { d: V3; e: V3 }) => {
+  const a = new THREE.Vector3(...P3(...from)), b = new THREE.Vector3(...P3(...to)), q = aim(new THREE.Vector3(...P3(...end.d)), new THREE.Vector3(...P3(...end.e)), new THREE.Quaternion()), z = new THREE.Vector3(0, 0, 1), r = new THREE.Quaternion();
+  return free(t, (u, out) => {
+    out.p.lerpVectors(a, b, u);
+    out.p.y += arc * 4 * u * (1 - u);
+    out.q.copy(q).multiply(r.setFromAxisAngle(z, (1 - u) * turns * Math.PI * 2));
+    out.draw = 1;
+  });
+};
+const HAND: V3 = [B0[0] - 0.38, B0[1] - 0.34, 1.86];
 export const moves = (b: Body): Move[] => [
-  { on: [0.95, 3.5], items: [
+  { on: [-5.7, -0.4], items: [
+    spin([-61, -26.5, 4.6], [ghost[0], ghost[1] - 0.1, 1.95], [-5.7, -4.98], 0.4, -3, { d: [-0.6, 0.3, 0.7], e: [0.6, 0.2, 0.6] }), o1, o2, o3, o4,
+    spin([ghost[0] + 0.1, ghost[1], 0.9], HAND, [-3.3, -2.36], 0.62, 2, { d: [-0.35, 0.25, 0.9], e: [-0.9, -0.4, 0] }),
+    from([...B0], FRONT, { t: [-2.24, -1.72], c: [-0.12, 1.2, 0.05], from: [-0.3, 0.9, 0.1], through: [0.1, -0.05, 1], r: 0.52, hit: 0.42, past: 0.5, lag: 0.6 }),
+    sheath(b, [-1.12, -0.72], 1.02, 0.09), sheath(b, [-0.5, -0.4], 0.09, 0, quick),
+  ] },
+  { on: [0.95, 3.5], items: [ // the gate
     sheath(b, [0.95, 1.1], 0, 0.05, settle), sheath(b, [1.26, 1.4], 0.05, 1.02, quick), CUT.gate,
     sheath(b, [2.75, 3.25], 1.02, 0.12), sheath(b, [3.38, 3.5], 0.12, 0, quick),
   ] },

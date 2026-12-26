@@ -5,12 +5,15 @@
  * links and the section drawing walk to a neighbouring stop, and anything
  * further is a dip to dark and the last few seconds of the way in.
  */
-import { CHECKPOINTS as CPS, film, LENGTH, STOPS, type Checkpoint } from "./script";
+import { HIT, slowAt } from "./hero/score";
+import { CHECKPOINTS as CPS, film, LENGTH, OPENING, STOPS, type Checkpoint } from "./script";
 
 export interface Nav {
   goTo(i: number, o?: { fromHistory?: boolean }): void;
   step(d: number): void;
   stopIndex(k: number): number;
+  /** Play the opening, if there's one to play. */
+  open(): void;
   dispose(): void;
 }
 /** Route seconds per 100 px of wheel, and per real second when left alone. */
@@ -27,9 +30,11 @@ export function createNav(h: { onArrive(c: Checkpoint, i: number): void; onLeave
   let at = fromHash(), target = at, raf = 0, last = 0;
   /** Where the pushes ask to be. */
   let goal = CPS[at].t, dir = 1, lastPush = -1e9, held = 0;
-  let trip: null | { from: number; to: number; t0: number; dur: number; hist: boolean } = null;
+  let trip: null | { from: number; to: number; s: number; t0: number; dur: number; hist: boolean } = null;
   let jump: null | { to: number; from: number; hist: boolean; done: boolean } = null;
-  film.t = goal;
+  // ?shot holds still for pictures; ?shot=open keeps the opening
+  const shot = new URLSearchParams(location.search).get("shot");
+  film.t = at || (shot !== null && shot !== "open") ? goal : OPENING;
   h.onArrive(CPS[at], at);
 
   const arrive = (i: number, hist = false) => {
@@ -50,6 +55,8 @@ export function createNav(h: { onArrive(c: Checkpoint, i: number): void; onLeave
     last = 0;
     raf = requestAnimationFrame(tick);
   };
+  /** Going forwards, a strike holds the clock back; going back it all just rewinds. */
+  const brake = (d: number) => (d > 0 ? slowAt(film.t) : 1);
   function tick(now: number) {
     raf = 0;
     const dt = Math.min(0.12, (now - (last || now - 16)) / 1000);
@@ -59,15 +66,18 @@ export function createNav(h: { onArrive(c: Checkpoint, i: number): void; onLeave
       if (film.dip >= 1) {
         jump.done = true;
         film.t = goal = jump.from;
-        trip = { from: jump.from, to: CPS[jump.to].t, t0: now, dur: Math.max(0.05, Math.abs(CPS[jump.to].t - jump.from) / PACE), hist: jump.hist };
+        trip = { from: jump.from, to: CPS[jump.to].t, s: 0, t0: now, dur: Math.max(0.05, Math.abs(CPS[jump.to].t - jump.from) / PACE), hist: jump.hist };
       }
       raf = requestAnimationFrame(tick);
       return;
     }
     film.dip = Math.max(0, film.dip - dt / 0.45);
     if (trip) {
-      const f = Math.min(1, (now - trip.t0) / (trip.dur * 1000)), e = f + (f * f * (3 - 2 * f) - f) * 0.7;
-      film.t = goal = trip.from + (trip.to - trip.from) * e;
+      const way = trip.to - trip.from, was = film.t;
+      trip.s += (dt / trip.dur) * brake(way);
+      const f = Math.min(1, trip.s), e = trip.from < 0 ? f : f + (f * f * (3 - 2 * f) - f) * 0.7;
+      film.t = goal = trip.from + way * e;
+      film.v = (film.t - was) / Math.max(dt, 1e-3);
       if (f >= 1) {
         const hist = trip.hist;
         trip = jump = null;
@@ -83,15 +93,28 @@ export function createNav(h: { onArrive(c: Checkpoint, i: number): void; onLeave
         const to = CPS[target].t, d = to - goal, near = Math.min(1, 0.22 + Math.abs(d) / 1.4);
         goal += Math.sign(d) * Math.min(Math.abs(d), PACE * near * dt);
       }
-      const gap = goal - film.t, v = Math.max(-5.5, Math.min(5.5, gap * 5.2));
+      const gap = goal - film.t, k = brake(gap), top = k < 1 ? 1.3 : 5.5, v = Math.max(-5.5, Math.min(top, gap * 5.2)) * k;
       film.t += v * dt;
       film.v = v;
       if (Math.abs(CPS[target].t - film.t) < 0.012 && Math.abs(goal - CPS[target].t) < 1e-3) arrive(target);
     }
     if (film.moving || film.dip > 0) raf = requestAnimationFrame(tick);
   }
+  const play = (from: number) => {
+    film.t = from;
+    trip = { from, to: 0, s: 0, t0: performance.now(), dur: -from, hist: true };
+    film.moving = true;
+    wake();
+  };
+  // anything pressed during the opening brings the last cut forward
+  const skip = () => {
+    if (film.t >= 0) return false;
+    if (film.t < HIT.block - 0.2) play(HIT.block - 0.2);
+    return true;
+  };
   /** A push along the route, in route seconds. */
   const push = (d: number) => {
+    if (!film.locked && !film.paused && d && film.t < 0) return void skip();
     if (film.locked || film.paused || trip || jump || !d) return;
     const now = performance.now();
     if (!film.moving) {
@@ -117,6 +140,7 @@ export function createNav(h: { onArrive(c: Checkpoint, i: number): void; onLeave
   };
   function goTo(i: number, o: { fromHistory?: boolean } = {}) {
     i = Math.max(0, Math.min(CPS.length - 1, i));
+    if (i === 0 && skip()) return;
     if (!film.moving && i === at && !jump) return;
     const from = film.t, to = CPS[i].t, far = Math.abs(i - (film.moving ? target : at)) > 1;
     aim(i);
@@ -127,16 +151,16 @@ export function createNav(h: { onArrive(c: Checkpoint, i: number): void; onLeave
       // walk in from a little way back, but never from inside another stop
       const lo = i ? CPS[i - 1].t + 0.9 : 0;
       jump = { to: i, from: i ? Math.max(lo, to - LEAD) : 0, hist: !!o.fromHistory, done: false };
-    } else trip = { from, to, t0: performance.now(), dur: Math.max(0.5, Math.abs(to - from) / (to < from ? 1.9 : 1.15)), hist: !!o.fromHistory };
+    } else trip = { from, to, s: 0, t0: performance.now(), dur: Math.max(0.5, Math.abs(to - from) / (to < from ? 1.9 : 1.15)), hist: !!o.fromHistory };
     wake();
   }
   const step = (d: number) => {
-    if (film.locked || film.paused) return;
+    if (film.locked || film.paused || skip()) return;
     if (trip || jump) {
       if (trip && Math.sign(trip.to - trip.from) === d && target + d >= 0 && target + d < CPS.length && performance.now() - trip.t0 > 500) {
         // hurry: finish this leg fast
         const now = performance.now();
-        trip = { ...trip, from: film.t, t0: now, dur: Math.min(1.1, Math.abs(trip.to - film.t) / 4) };
+        trip = { ...trip, from: film.t, s: 0, t0: now, dur: Math.min(1.1, Math.abs(trip.to - film.t) / 4) };
       }
       return;
     }
@@ -182,7 +206,7 @@ export function createNav(h: { onArrive(c: Checkpoint, i: number): void; onLeave
   };
   // a press is a press, a drag is a walk
   const up = (e: PointerEvent) => {
-    if (Math.hypot(e.clientX - dx, e.clientY - dy) < 9 && !(e.target as Element | null)?.closest?.("a, button, input, .c-poker, .qv") && !film.locked) film.mouse.down++;
+    if (Math.hypot(e.clientX - dx, e.clientY - dy) < 9 && !(e.target as Element | null)?.closest?.("a, button, input, .c-poker, .qv") && !film.locked && !skip()) film.mouse.down++;
   };
   addEventListener("wheel", wheel, { passive: true });
   addEventListener("touchstart", ts, { passive: true });
@@ -195,6 +219,7 @@ export function createNav(h: { onArrive(c: Checkpoint, i: number): void; onLeave
   addEventListener("pointerup", up, { passive: true });
   return {
     goTo, step,
+    open: () => void (film.t < 0 && !trip && shot === null && play(film.t)),
     stopIndex: (k) => CPS.findIndex((c) => c.k === k),
     dispose() {
       cancelAnimationFrame(raf);

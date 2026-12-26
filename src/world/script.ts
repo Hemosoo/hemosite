@@ -3,6 +3,8 @@
  * directions; the resting points are where it likes to settle. Unlike a set
  * of scenes there are no cuts: every second between two stops is a place too.
  */
+import type { Vector3 } from "three";
+
 export interface Stop {
   id: string;
   slug: string;
@@ -21,6 +23,8 @@ export const STOPS: Stop[] = [
 ];
 export const N = STOPS.length;
 export const LENGTH = 79;
+/** The opening comes before the title, once. */
+export const OPENING = -7;
 export interface Checkpoint {
   t: number;
   hash: string;
@@ -57,6 +61,8 @@ export const film = {
   tip: null as HTMLElement | null,
   over: -1,
   ready: (() => false) as (k: number) => boolean,
+  /** Air thrown about by a strike: where, how hard, how far. Whatever blows about takes it from here. */
+  gusts: [] as { p: Vector3; k: number; r: number }[],
   /** Until the first frame has been drawn. */
   first: true,
 };

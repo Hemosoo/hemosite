@@ -36,6 +36,8 @@ export default function App() {
   const [scene] = useState(webglOK);
   const [here, setHere] = useState(false);
   const [gone, setGone] = useState(false);
+  /** The opening is over: the title and everything round it may show. */
+  const [up, setUp] = useState(false);
   const [poker, setPoker] = useState(false);
   const [dealt, setDealt] = useState(false);
   const [quick, setQuick] = useState(quickInUrl);
@@ -95,6 +97,7 @@ export default function App() {
     const n = createNav({
       onArrive(c, i) {
         setAt(i);
+        if (film.t >= 0) setUp(true);
         if (c.k >= 0 && !film.locked) film.words[i]?.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true });
       },
       onLeave: (_f, to) => setAt(to),
@@ -130,6 +133,7 @@ export default function App() {
 
   const first = useCallback(() => {
     setHere(true);
+    nav.current?.open();
     setTimeout(() => setGone(true), 1600);
   }, []);
   const table = poker && (
@@ -156,7 +160,7 @@ export default function App() {
   return (
     <div className="c-site">
       <h1 className="c-sr">{PERSON.name}</h1>
-      <div className={`c-all${here ? " is-here" : ""}`} inert={quick || poker ? true : undefined}>
+      <div className={`c-all${here ? " is-here" : ""}${up ? "" : " is-opening"}`} inert={quick || poker ? true : undefined}>
         <div className="c-canvas" aria-hidden>
           <Suspense fallback={null}>
             <Stage onFirst={first} onLoad={setLoad} />
@@ -184,7 +188,7 @@ export default function App() {
           </nav>
         </header>
         <Section at={k} go={(i) => nav.current?.goTo(nav.current.stopIndex(i))} />
-        <p className={`c-hint${at === 0 && here ? " is-on" : ""}`} aria-hidden>
+        <p className={`c-hint${at === 0 && up ? " is-on" : ""}`} aria-hidden>
           Scroll to walk
         </p>
         <p className="c-tip" aria-hidden ref={(el) => void (film.tip = el)} />

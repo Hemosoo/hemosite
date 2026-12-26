@@ -8,9 +8,10 @@ import type { Beat, Kit, Life } from "../life";
 import { sky } from "../model";
 import { K, outOf, SWITCH } from "../route";
 import { film } from "../script";
+import { block, gate, type Barrier } from "./barriers";
 import { cast } from "./cast";
 import { newPrint, type PrintState } from "./print";
-import { ground, HITS, KEYS, LAMPS, LEAP, moves, RIDE, slowAt, stature } from "./score";
+import { ground, HIT, HITS, KEYS, LAMPS, LEAP, moves, RIDE, slowAt, stature } from "./score";
 
 export interface Hero extends Life {
   /** Which picture is about to be drawn: the workshop round us, here, or the bench. */
@@ -19,8 +20,10 @@ export interface Hero extends Life {
 }
 const clamp = THREE.MathUtils.clamp;
 export async function hero(k: Kit): Promise<Hero> {
+  const barriers: Barrier[] = [await block(k), gate(k)];
   const C = await cast(k.model), { man, sword, dress, lit: L } = C, root = new THREE.Group(), fx = new THREE.Group();
   root.add(C.root, fx);
+  barriers.forEach((b) => fx.add(b.root));
   const body = new Body(man, KEYS, ground), seq = moves(body).map((m) => ({ on: m.on, k: kata(m.items) as Kata }));
   const arc = new Trail(), wake = new Trail({ wake: true }), aura = new Aura();
   // these live in his own metres too
@@ -152,6 +155,15 @@ export async function hero(k: Kit): Promise<Hero> {
       if (t > 68.4 && t < 73.6) wind.set(0.4, -7, 0.4);
       if (air) wind.set(-2, 9 * (t < 39.8 ? -1 : 1), 2);
       dress.update(man, dt * (0.25 + 0.75 * slow), time, wind, air ? -99 : Math.min(man.bones.ol.matrix.elements[13], man.bones.or.matrix.elements[13]) - 0.11);
+
+      for (const x of barriers) {
+        x.root.visible = t >= x.on[0] && t <= x.on[1];
+        if (x.root.visible) x.update(t, dt * slow, time);
+      }
+      // nobody in the block until it's open; and a scabbard is no use without anyone to wear it
+      man.group.visible = sword.saya.visible = t > HIT.block;
+      dress.meshes.forEach((m) => (m.visible = t > HIT.block));
+      sword.group.visible = t > -5.7;
 
       // ── the air round the sword ──
       const now = past[(head = (head + 1) % past.length)], rate = Math.max(0, film.v);

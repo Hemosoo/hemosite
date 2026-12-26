@@ -6,6 +6,7 @@ import * as THREE from "three";
 import { ease } from "../../stage/shot";
 import { sky } from "../model";
 import { eyeAt, newEye } from "../route";
+import { film } from "../script";
 import { add, at, box, dice, Line, many, plain, stuff, tweak } from "./parts";
 import type { Beat, Kit, Life } from "./index";
 
@@ -84,7 +85,7 @@ export function crumbs(k: Kit): Life {
     beds.push({ o, n: N });
   }
   return {
-    root, on: [0, 79], everywhere: true, update() {},
+    root, on: [-9, 99], everywhere: true, update() {},
     detail(f) {
       for (const b of beds) b.o.count = Math.ceil(b.n * f);
     },
@@ -113,7 +114,7 @@ export function fallen(k: Kit): Life {
   const M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), s = new THREE.Vector3(), hit = new THREE.Vector3(), was = new THREE.Vector3(), flow = new THREE.Vector3(), ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), -G);
   let first = true, clicks = -1;
   return {
-    root, on: [0, 9.2],
+    root, on: [-9, 9.2],
     update(b: Beat) {
       const on = b.has && b.ray.ray.intersectPlane(ground, hit) && hit.distanceTo(b.cam.position) < 24;
       if (on && !first) flow.copy(hit).sub(was).divideScalar(Math.max(b.dt, 1e-3)).clampLength(0, 14);
@@ -122,6 +123,14 @@ export function fallen(k: Kit): Life {
       first = !on;
       const puff = clicks >= 0 && b.clicks !== clicks;
       clicks = b.clicks;
+      // a strike clears the ground round it
+      for (const g of film.gusts.splice(0))
+        for (let i = 0; i < N; i++) {
+          const j = i * 3, dx = P[j] - g.p.x, dz = P[j + 2] - g.p.z, d = Math.hypot(dx, dz) + 0.1, f = Math.exp(-((d / g.r) ** 2)) * g.k;
+          V[j] += (dx / d) * f * (0.6 + r() * 0.8);
+          V[j + 2] += (dz / d) * f * (0.6 + r() * 0.8);
+          V[j + 1] += f * (0.35 + r() * 0.7);
+        }
       // the wind comes down the walk every so often
       const front = ((b.time * 5.5) % 62) - 56, still = 1 - Math.exp(-2.4 * b.dt);
       for (let i = 0; i < N; i++) {
@@ -195,7 +204,7 @@ export function clock(k: Kit): Life {
   const cap = add(root, new THREE.CylinderGeometry(0.08, 0.08, 0.14, 16).rotateX(Math.PI / 2), stuff(k, "campus", "brass"));
   cap.position.copy(hub);
   return {
-    root, on: [0, 8.8],
+    root, on: [-9, 8.8],
     update() {
       const n = new Date(), sec = n.getSeconds() + ease(Math.max(0, n.getMilliseconds() - 820) / 180), min = n.getMinutes() + n.getSeconds() / 60;
       s.rotation.z = (-sec / 60) * 2 * Math.PI;
@@ -220,7 +229,7 @@ export function tram(k: Kit): Life {
   const halts = [near(18.2, -14), near(18.2, 27), near(-13.5, 22), near(-13.5, -16)];
   let s = halts[0] - 26, v = 0, wait = 0, last = -1;
   return {
-    root: new THREE.Group(), on: [0, 79], everywhere: true,
+    root: new THREE.Group(), on: [-9, 99], everywhere: true,
     update({ dt }) {
       let ahead = 1e9, which = -1;
       halts.forEach((h, i) => {

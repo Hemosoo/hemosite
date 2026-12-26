@@ -62,7 +62,7 @@ export function thread(k: Kit): Life {
   let over = -1, clicks = -1;
   const label = (i: number) => (STOPS[i].id === "projects" ? "You're standing in it" : STOPS[i].label);
   return {
-    root, on: [0, 79], everywhere: true,
+    root, on: [-9, 99], everywhere: true,
     update(b: Beat) {
       const open = !!b.rayIn && b.has && !film.locked && Math.abs(b.t - 34.5) < 1.6;
       let now = -1, near = 1e9;

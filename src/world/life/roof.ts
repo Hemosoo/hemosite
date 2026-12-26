@@ -13,7 +13,7 @@ export function lantern(k: Kit): Life {
   const root = new THREE.Group(), glass = plain(k, "tower", [0.6, 0.5, 0.36], 0.3, { emit: [4.6, 2.9, 1.35] });
   const g = add(root, new THREE.CylinderGeometry(0.106, 0.106, 0.13, 20, 1, true), glass, [-0.3, -15.6, 46.68], false);
   return {
-    root, on: [70, 79],
+    root, on: [70, 99],
     update({ time }) {
       g.scale.y = 1 + 0.02 * Math.sin(time * 5.3) * Math.sin(time * 1.7);
     },
@@ -56,7 +56,7 @@ export function planes(k: Kit): Life {
   };
   const a = new THREE.Vector3(), d = new THREE.Vector3(), d2 = new THREE.Vector3();
   return {
-    root, on: [75.6, 79],
+    root, on: [75.6, 99],
     update(b: Beat) {
       if (clicks < 0) clicks = b.clicks;
       const here = b.t > 77.6;
