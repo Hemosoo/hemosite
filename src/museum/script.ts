@@ -26,7 +26,7 @@ export const STOPS: Stop[] = [
   { id: "work", slug: "amazon", label: "Amazon", rests: [4.4, 8.6, 13], pages: ["2026", "2025", "2024"], aside: [0.2, 0, -0.3], slide: [0.03, 0, 0], end: 15.6 },
   { id: "projects", slug: "projects", label: "Projects", rests: [5.6], end: 9.6 },
   { id: "pennsori", slug: "pennsori", label: "PennSori", rests: [6], end: 9.4 },
-  { id: "dunking", slug: "dunking", label: "Dunking", rests: [5.6], end: 9 },
+  { id: "dunking", slug: "dunking", label: "Dunking", rests: [5.6], aside: [0.16], end: 9 },
   { id: "poker", slug: "poker", label: "Poker", rests: [6.6], slide: [0.07], end: 9.6 },
   { id: "contact", slug: "contact", label: "Contact", rests: [6], end: 6 },
 ];

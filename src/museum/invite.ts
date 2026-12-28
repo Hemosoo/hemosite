@@ -10,6 +10,8 @@ import { film } from "./script";
 export interface Invite {
   /** Where it's stuck, in the room, and how it's hung, degrees. */
   at: THREE.Vector3;
+  /** Somewhere else on a phone, where there's less room to be seen past it. */
+  phone?: THREE.Vector3;
   tilt: number;
 }
 /** Strokes after which somebody knows; and how long to wait, ms: on arrival, after a stroke, and for one who knows. */
@@ -42,7 +44,7 @@ export function invite(i: Invite | undefined, words: HTMLElement | null, cam: TH
     size = `${w} ${h} ${since}`;
     roof = clear(words, w, h);
   }
-  v.copy(i.at).project(cam);
+  v.copy((w <= 820 && i.phone) || i.at).project(cam);
   const x = Math.max(130, Math.min(w - 130, (v.x * 0.5 + 0.5) * w)), y = Math.max(92, Math.min(roof - 44, (0.5 - v.y * 0.5) * h));
   el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) rotate(${i.tilt}deg)`;
 }

@@ -167,7 +167,7 @@ export const load: LoadPlace = async (gl) => {
     aura: () => 0.7,
     // the first is close enough to see; the last is a long way off
     holds: [holdAt(when[0], 0.045), holdAt(when[N - 1], 0.09, 0.18)],
-    invites: [{ at: rings[4].g.position.clone().setY(1.75), tilt: -5 }],
+    invites: [{ at: at([0.9, 3.4, 1.35]), phone: at([0.5, 3.4, 5.6]), tilt: -5 }],
     ink(u, s) {
       // one drawing for the first rod and one for the last; the rest go by
       impact(s, u - when[0], { len: 0.045, first: 0.0 });
