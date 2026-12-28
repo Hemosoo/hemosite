@@ -1,6 +1,5 @@
 /** Lettering for the walls: drawn once to a mask, painted on in the surface shader. */
 import * as THREE from "three";
-import type { PlaceUniforms } from "./surface";
 
 export interface Line {
   text: string;
@@ -37,15 +36,4 @@ export async function letter(lines: Line[], w: number, h: number, res = 220) {
   t.generateMipmaps = true;
   t.minFilter = THREE.LinearMipmapLinearFilter;
   return t;
-}
-/** Paint a mask on the floor, read walking +y: its near left corner, its size. */
-export function onFloor(u: PlaceUniforms, t: THREE.Texture, x: number, y: number, w: number, d: number) {
-  u.uPaint.value = t;
-  u.uPaintM.value.set(1 / w, 0, 0, -x / w, 0, 0, -1 / d, -y / d, 0, 5, 0, 0.5, 0, 0, 0, 1);
-}
-/** Paint a mask on a wall facing the viewer (−y in the model): its lower left corner, its size. */
-export function onWall(u: PlaceUniforms, t: THREE.Texture, x: number, z: number, y: number, w: number, h: number) {
-  u.uPaint.value = t;
-  // world (x, y up, z = −y) → 0..1 across, 0..1 up, .5 at the wall's face
-  u.uPaintM.value.set(1 / w, 0, 0, -x / w, 0, 1 / h, 0, -z / h, 0, 0, 5, 0.5 + 5 * y, 0, 0, 0, 1);
 }

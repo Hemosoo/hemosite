@@ -115,7 +115,9 @@
 .f-top nav { display: flex; gap: clamp(14px, 1.6vw, 28px); }
 .f-top nav:last-child { justify-content: flex-end; }
 .m-plan { position: absolute; z-index: 5; right: var(--edge); bottom: var(--foot); width: clamp(210px, 19vw, 320px); height: auto; overflow: visible; opacity: 0; transition: opacity 1s 0.4s; color: var(--ink); }
-.is-title .m-plan { opacity: 0 !important; visibility: hidden; pointer-events: none; transition: opacity 0.4s; }
+/* the name has the plan's corner: with the rooms listed along the top it can go, and otherwise it moves up */
+@media (min-width: 1081px) { .is-title .m-plan { opacity: 0 !important; visibility: hidden; transition: opacity 0.4s; } }
+@media (min-width: 821px) and (max-width: 1080px) { .is-title .m-plan { bottom: calc(var(--foot) + clamp(54px, 7vw, 150px) + 12px); } }
 .m-room { fill: color-mix(in srgb, var(--sky, #e9e6df) 90%, transparent); stroke: currentColor; stroke-width: 1.2px; vector-effect: non-scaling-stroke; cursor: pointer; transition: fill 0.25s, stroke 0.5s; }
 .m-room:hover { fill: color-mix(in srgb, var(--ink) 34%, var(--sky, #e9e6df)); }
 .m-room.is-at { fill: color-mix(in srgb, var(--ink) 20%, var(--sky, #e9e6df)); }

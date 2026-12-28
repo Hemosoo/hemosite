@@ -6,7 +6,7 @@
 import * as THREE from "three";
 import { clamp01, ease } from "../stage/shot";
 
-export type Kind = "blank" | "slope" | "blinds" | "moon" | "gash" | "cross" | "burst" | "name";
+export type Kind = "blank" | "slope" | "blinds" | "moon" | "gash" | "cross" | "burst";
 type Line = [number, number, number, number];
 /** The strokes, in metres on the page: from, to; y is height. */
 const LINES: Record<Exclude<Kind, "moon">, Line[]> = {
@@ -16,7 +16,6 @@ const LINES: Record<Exclude<Kind, "moon">, Line[]> = {
   gash: [[0.86, 2.72, -0.72, 0.2], [0.42, 2.9, 0.9, 0.1]],
   cross: [[-1.35, 2.42, 1.35, 0.62], [1.35, 2.5, -1.35, 0.55]],
   burst: [[-1.5, 1.05, 1.5, 1.98], [1.1, 2.75, -0.95, 0.2], [-1.5, 2.12, 1.5, 1.12], [-0.5, 2.85, 0.42, 0.1]],
-  name: [[1.55, 0.86, -1.5, -0.62], [-1.5, 0.52, 1.6, -0.5], [0.52, 1.5, -0.24, -1.5]],
 };
 export interface Page {
   group: THREE.Group;
@@ -36,31 +35,29 @@ interface Bit {
   s: number[];
   box: THREE.Box2;
 }
-export function page(scene: THREE.Scene, p: [number, number, number], exposure: number, kind: Kind, o: { w?: number; h?: number; text?: THREE.Texture; quick?: number[]; wet?: number[] } = {}): Page {
-  const w = o.w ?? 3.8, h = o.h ?? 3.2, y0 = kind === "name" ? -h / 2 : 0, L = kind === "moon" ? [] : LINES[kind], T = L.map((_, i) => o.quick?.[i] ?? i * GAP), g = new THREE.Group();
+export function page(scene: THREE.Scene, p: [number, number, number], exposure: number, kind: Kind): Page {
+  const w = 3.8, h = 3.2, L = kind === "moon" ? [] : LINES[kind], T = L.map((_, i) => i * GAP), g = new THREE.Group();
   g.name = "page";
-  g.position.set(p[0], p[2] + (kind === "name" ? h / 2 : 0), -p[1]);
-  if (kind === "name") g.position.y = p[2];
+  g.position.set(p[0], p[2], -p[1]);
   const u = {
-    k: { value: 0.98 / exposure }, n: { value: L.length }, moon: { value: kind === "moon" ? 1 : 0 }, sz: { value: new THREE.Vector2(w, h) }, name: { value: o.text ?? null }, hasName: { value: o.text ? 1 : 0 },
-    ln: { value: Array.from({ length: 4 }, (_, i) => new THREE.Vector4(...(L[i] ?? [0, 0, 1, 0]))) }, go: { value: [0, 0, 0, 0] }, thin: { value: kind === "name" ? 1 : 0 },
+    k: { value: 0.98 / exposure }, n: { value: L.length }, moon: { value: kind === "moon" ? 1 : 0 },
+    ln: { value: Array.from({ length: 4 }, (_, i) => new THREE.Vector4(...(L[i] ?? [0, 0, 1, 0]))) }, go: { value: [0, 0, 0, 0] },
   };
   const NOISE = `float h(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float s(vec2 p){ vec2 i = floor(p), f = fract(p); f *= f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1., 0.)), f.x), mix(h(i + vec2(0., 1.)), h(i + 1.), f.x), f.y); }`;
   const face = new THREE.ShaderMaterial({
     uniforms: u, side: THREE.DoubleSide,
     vertexShader: "varying vec3 q, nn; void main(){ q = position; nn = mat3(modelMatrix) * normal; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
-    fragmentShader: /* glsl */ `varying vec3 q, nn; uniform float k, n, moon, hasName, thin; uniform float go[4]; uniform vec4 ln[4]; uniform vec2 sz; uniform sampler2D name; ${NOISE}
+    fragmentShader: /* glsl */ `varying vec3 q, nn; uniform float k, n, moon; uniform float go[4]; uniform vec4 ln[4]; ${NOISE}
 // one loaded brush: it lands wet, runs dry, and leaves the hairs' own tracks
 float brush(vec2 p, vec4 l, float g, float id){ if (g <= 0.) return 0.; vec2 a = l.xy, d = l.zw - l.xy; float L = length(d); d /= L; vec2 r = p - a; float x = dot(r, d), y = dot(r, vec2(-d.y, d.x)) + .02 * sin(x * 2.3 + id * 4.) ; float t = x / L; if (t < -.04 || t > g + .02) return spl(p, a, d, L, g, id);
   float w = (.07 + .05 * sin(t * 3. + id * 2.) + .015 * sin(x * 5. + id)) * smoothstep(-.02, .05, t) * (1. - smoothstep(.72, 1.02, t) * .72); float dry = smoothstep(.25, 1., t);
   float hair = s(vec2(y * 230., x * 2.2 + id * 7.)) * .55 + s(vec2(y * 900., x * 5.)) * .45; float e = abs(y) / max(w, 1e-3); float edge = 1. - smoothstep(.86 - .24 * dry * hair, 1.02, e + (s(vec2(x * 3.1, id * 5. + sign(y) * 2.)) - .5) * .34 + (s(vec2(x * 13., id + sign(y))) - .5) * .09 + (s(vec2(x * 90., id + sign(y))) - .5) * .03); float tip = 1. - smoothstep(g - .05 - .05 * hair, g, t);
   float v = edge * tip * smoothstep(dry * 1.02 - .28, dry * 1.02 + .02, hair + .28 * (1. - dry)); return max(v, spl(p, a, d, L, g, id)); }
 void main(){ vec2 p = q.xy; float b = s(p * vec2(9., 2.2)) * .5 + s(p * vec2(38., 5.)) * .3 + s(p * vec2(160., 14.)) * .2;
-  float H = p.y / 2.6; vec3 c = mix(vec3(.80, .785, .755), vec3(.95, .94, .915), .35 + .65 * b) * (.84 + .13 * mix(H, .55, thin));
+  float H = p.y / 2.6; vec3 c = mix(vec3(.80, .785, .755), vec3(.95, .94, .915), .35 + .65 * b) * (.84 + .13 * H);
   float ink = 0.; for (int i = 0; i < 4; i++) if (float(i) < n) ink = max(ink, brush(p, ln[i], go[i], float(i)));
   if (moon > .5) { vec2 r = p - vec2(0., 1.5); float a = fract(atan(r.x, -r.y) / 6.28318 + .5 + .06), R = length(r); float t = a, g = go[0]; float w = .07 * (1. - .5 * t); float hair = s(vec2(R * 230., a * 9.)) * .55 + s(vec2(R * 900., a * 20.)) * .45; float dry = smoothstep(.3, 1., t); float y = abs(R - 1.12) / w; float v = (1. - smoothstep(.8 - .2 * dry * hair, 1.02, y)) * (1. - smoothstep(g - .04, g, t)) * smoothstep(dry - .28, dry + .02, hair + .28 * (1. - dry)); ink = max(ink, v * step(.001, g)); }
-  if (hasName > .5) ink = max(ink, texture2D(name, p / sz + .5).r);
   c = mix(c, vec3(.014, .012, .012) * (1. + .6 * b), clamp(ink, 0., 1.)); gl_FragColor = vec4(c * k, 1.); }`.replace("float brush(", `float spl(vec2 p, vec2 a, vec2 d, float L, float g, float id){ float v = 0.; for (int i = 0; i < 9; i++) { float f = float(i) + id * 13.; float t = h(vec2(f, 1.)); if (t > g) continue; float o = (h(vec2(f, 2.)) - .5); o = sign(o) * (.09 + .30 * o * o * 4. * h(vec2(f, 5.))); vec2 c = a + d * L * t + vec2(-d.y, d.x) * o; vec2 r = p - c; float R = .004 + .017 * pow(h(vec2(f, 3.)), 3.); r = vec2(dot(r, d) * .62, dot(r, vec2(-d.y, d.x))); v = max(v, 1. - smoothstep(R * .8, R, length(r) + (s(p * 90.) - .5) * R * .5)); } return v; }\nfloat brush(`),
   });
   const rim = new THREE.ShaderMaterial({
@@ -70,7 +67,7 @@ void main(){ vec2 p = q.xy; float b = s(p * vec2(9., 2.2)) * .5 + s(p * vec2(38.
     fragmentShader: `varying vec3 q, w, nn; uniform float k; ${NOISE} void main(){ vec3 V = normalize(cameraPosition - w), R = reflect(-V, normalize(nn)); float sky = smoothstep(-.35, .95, R.y + .4 * R.x); float f = s(q.xy * 24. + q.z * 60.) * .5 + s(q.xy * 90.) * .3; vec3 c = mix(vec3(.30, .115, .018), vec3(1.5, .92, .34), sky * .85 + .25 * f); gl_FragColor = vec4(c * k, 1.); }`,
   });
   // ── cut it up ──
-  let polys: { p: THREE.Vector2[]; s: number[] }[] = [{ p: [new THREE.Vector2(-w / 2, y0), new THREE.Vector2(w / 2, y0), new THREE.Vector2(w / 2, y0 + h), new THREE.Vector2(-w / 2, y0 + h)], s: [] }];
+  let polys: { p: THREE.Vector2[]; s: number[] }[] = [{ p: [new THREE.Vector2(-w / 2, 0), new THREE.Vector2(w / 2, 0), new THREE.Vector2(w / 2, h), new THREE.Vector2(-w / 2, h)], s: [] }];
   for (const [ax, ay, bx, by] of L) {
     const d = new THREE.Vector2(bx - ax, by - ay).normalize(), n = new THREE.Vector2(-d.y, d.x), at = new THREE.Vector2(ax, ay);
     if (n.y < 0) n.negate();
@@ -87,11 +84,11 @@ void main(){ vec2 p = q.xy; float b = s(p * vec2(9., 2.2)) * .5 + s(p * vec2(38.
       });
     });
   }
-  const thick = kind === "name" ? 0.004 : 0.06, bits: Bit[] = [], put = (sh: THREE.Shape, s: number[], c: THREE.Vector2, box: THREE.Box2) => {
+  const thick = 0.06, bits: Bit[] = [], put = (sh: THREE.Shape, s: number[], c: THREE.Vector2, box: THREE.Box2) => {
     const e = new THREE.ExtrudeGeometry(sh, { depth: thick, bevelEnabled: false, curveSegments: 60 }).translate(0, 0, -thick / 2), m = new THREE.Mesh(e, [face, rim]);
     m.matrixAutoUpdate = false;
     m.frustumCulled = false;
-    m.castShadow = kind !== "name";
+    m.castShadow = true;
     g.add(m);
     bits.push({ m, c, s, box });
   };
@@ -125,7 +122,7 @@ void main(){ vec2 p = q.xy; float b = s(p * vec2(9., 2.2)) * .5 + s(p * vec2(38.
     dim: (k) => void (u.k.value = (0.98 / exposure) * k),
     at(t) {
       if (kind === "moon") u.go.value[0] = clamp01(t / 0.2) * 1.03;
-      else T.forEach((x, i) => (u.go.value[i] = clamp01((t - x) / (o.wet?.[i] ?? WET)) * 1.03));
+      else T.forEach((x, i) => (u.go.value[i] = clamp01((t - x) / WET) * 1.03));
       const d = t - last - OPEN;
       g.visible = kind === "blank" || d < (kind === "moon" ? 9 : 2.4);
       if (!g.visible) return;
@@ -175,10 +172,9 @@ void main(){ vec2 p = q.xy; float b = s(p * vec2(9., 2.2)) * .5 + s(p * vec2(38.
             break;
           }
           default: {
-            // thrown: each its own way, and paper is lighter than stone
-            const paper = kind === "name", r = (n: number) => ((Math.sin(i * 91.7 + n * 47.3) * 43758.5) % 1 + 1) % 1 - 0.5, e = Math.max(0, d - (paper ? 0.05 * i : 0.02 * i)), ff = e * e, side = Math.sign(c.x || 0.1);
-            const out = paper ? 1 : 1.5;
-            set(m, side * crack + (c.x * out * 1.1 + r(1) * 0.5) * e, crack * (c.y - y0 - h / 2) + (paper ? 0.25 + r(2) * 0.6 : 0.9 + r(2)) * e - (paper ? 2.5 : 4.9) * ff, (paper ? 0.35 + r(5) * 0.5 : -1.7 + r(5)) * e, (paper ? -1.3 : -1.2) * e * (1 + r(3)), r(4) * 2.6 * e, (r(6) * 2.2 - side * 0.5) * e, c.x, c.y);
+            // thrown: each its own way
+            const r = (n: number) => ((Math.sin(i * 91.7 + n * 47.3) * 43758.5) % 1 + 1) % 1 - 0.5, e = Math.max(0, d - 0.02 * i), ff = e * e, side = Math.sign(c.x || 0.1);
+            set(m, side * crack + (c.x * 1.65 + r(1) * 0.5) * e, crack * (c.y - h / 2) + (0.9 + r(2)) * e - 4.9 * ff, (-1.7 + r(5)) * e, -1.2 * e * (1 + r(3)), r(4) * 2.6 * e, (r(6) * 2.2 - side * 0.5) * e, c.x, c.y);
           }
         }
       });
