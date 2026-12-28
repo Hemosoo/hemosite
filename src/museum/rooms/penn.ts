@@ -36,12 +36,12 @@ const T0 = -2.35, WAY = at([0.8, -0.4, -0.4]).normalize(), EDGE = at([-0.3, -0.6
 const NARROW = innerWidth / innerHeight < 0.9, BIG = NARROW ? 2.6 : 3.9;
 
 export const load: LoadPlace = async (gl) => {
-  const place = await loadPlace({ name: "gate", scored: { clay: [0.11, 0.036], slate: [0.13, 0.075] }, macro: { plas: 0.1, floor: 0.2, lime: 0.25, clay: 0.28, slate: 0.3 }, keys: [[0, -1, 8, 1], [0, 4, 8, 0.6], [-5, -6, 8, 0.6]] }, gl);
+  const place = await loadPlace({ name: "gate", envK: 0.45, scored: { clay: [0.11, 0.036], slate: [0.13, 0.075] }, macro: { plas: 0.1, floor: 0.2, lime: 0.25, clay: 0.28, slate: 0.3 }, keys: [[0, -1, 8, 1], [0, 4, 8, 0.6], [-5, -6, 8, 0.6]] }, gl);
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0.74, 0.86, 1.05).multiplyScalar(2.2);
   scene.add(place.group);
   sun(scene, place, 12, "#ffeacd", [0, 0, 2.6], [8.6, 7.6], 3072);
-  const L = look({ exposure: 0.92, contrast: 1.24, saturation: 1.02, shadows: [0.004, 0.003, 0.002], highlights: [0, 0, 0], bloom: 0.025, vignette: 0.1, ao: 0.9, aoR: 0.5 });
+  const L = look({ exposure: 0.66, contrast: 1.33, saturation: 1.42, shadows: [0.004, 0.003, 0.002], highlights: [0, 0, 0], bloom: 0.025, vignette: 0.1, ao: 0.9, aoR: 0.5 });
 
   const EYE: V3 = [0.35, -10.75, 2.2], paper = await print(place);
   scene.add(paper.group);
@@ -154,7 +154,7 @@ export const load: LoadPlace = async (gl) => {
   const act: Act = {
     pose: (u, o) => void move.at(u, o),
     loose: yours([[-9, HIT + 0.5], [end - 0.4, end + 1]], 0.4),
-    home: [0.62, -0.12],
+    home: [0.26, 0.2],
     lead: led,
     glint: (u) => (u > 1.35 && u < 2.4 ? (u - 1.4) * 1.5 : Math.abs(u) < 0.05 ? (clock % 6.5) * 0.55 - 0.4 : -9),
     aura: (u) => (u < T0 + 0.5 ? 0.7 : u < 1.2 ? 0 : u < 3.4 ? 0.35 * ease(span(u, 1.2, 2.2)) : 0.8),

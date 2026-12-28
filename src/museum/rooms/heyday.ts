@@ -67,6 +67,8 @@ export function heyday(scene: THREE.Scene, place: Place, HIT: number) {
     part.traverse((x) => {
       const me = x as THREE.Mesh;
       if (!me.isMesh) return;
+      // the inside of a crown is seen as often as the outside
+      (me.material as THREE.Material).side = THREE.DoubleSide;
       const i = new THREE.InstancedMesh(me.geometry, me.material, n);
       i.castShadow = i.receiveShadow = true;
       i.frustumCulled = false;

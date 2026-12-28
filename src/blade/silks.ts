@@ -174,10 +174,10 @@ export class Silks {
     for (let i = 1; i < N; i++) {
       const j = j0 + i * 3, t = i / (N - 1);
       // a steady draught to one side, each silk a little lower than the last, and waves running down it
-      const wx = 1.25 + 0.3 * Math.sin(T * 0.7 + f) + this.gust * 2.4, wy = -0.10 * (fan + 2) + 0.42 * Math.sin(t * 7 - T * 3.1 + f) * (0.25 + t) + 0.16 * Math.sin(T * 1.1 + f * 2), wz = 0.12 * fan + 0.5 * Math.sin(t * 5.3 - T * 2.3 + f * 1.7) * (0.25 + t);
+      const wx = 1.5 + 0.35 * Math.sin(T * 0.7 + f) + this.gust * 2.4, wy = -0.10 * (fan + 2) + 1.05 * Math.sin(t * 7.5 - T * 2.7 + f * 0.45) * (0.3 + t) + 0.16 * Math.sin(T * 1.1 + f * 2), wz = 0.12 * fan + 0.9 * Math.sin(t * 5.3 - T * 2.1 + f * 0.8) * (0.3 + t);
       for (let q = 0; q < 3; q++) {
         const x = X[j + q], v = (x - O[j + q]) / H, wind = (right.getComponent(q) * wx + up.getComponent(q) * wy + away.getComponent(q) * wz) * s;
-        let acc = (wind - v) * 5.2 - up.getComponent(q) * 2.6 * s;
+        let acc = (wind - v) * 5.2 - up.getComponent(q) * 2.2 * s;
         // where it's tied it has to leave the way the ring faces
         if (i < 4) acc += back.getComponent(q) * 14 * s * (1 - i / 4);
         O[j + q] = x;

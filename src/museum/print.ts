@@ -39,7 +39,7 @@ export interface Print {
   at(t: number, up: number, gust: number, time: number): void;
 }
 export async function print(place: Place): Promise<Print> {
-  const pic = await loadTexture("print.webp", true, { max: 2150, repeat: false }), group = new THREE.Group(), shared = { uT: { value: -9 }, uTime3: { value: 0 }, uGust: { value: 0 }, uPic: { value: pic }, uLit: { value: 0.62 } };
+  const pic = await loadTexture("print.webp", true, { max: 2150, repeat: false }), group = new THREE.Group(), shared = { uT: { value: -9 }, uTime3: { value: 0 }, uGust: { value: 0 }, uPic: { value: pic }, uLit: { value: 0.88 } };
   group.position.copy(at(CORNER as unknown as [number, number, number]));
   const half = (top: number) => {
     const NX = 72, NV = 52, P = new Float32Array((NX + 1) * (NV + 1) * 2), ix: number[] = [];
@@ -62,7 +62,7 @@ export async function print(place: Place): Promise<Print> {
       Object.assign(s.uniforms, own);
       s.vertexShader = s.vertexShader
         .replace("#include <common>", `#include <common>\n${SHEET}`)
-        .replace("#include <beginnormal_vertex>", `vec3 s0 = sheet(aAt), objectNormal = normalize(cross(sheet(aAt + vec2(.004, 0.)) - s0, sheet(aAt + vec2(0., aAt.y > .99 ? -.004 : .004)) - s0) + 1e-9); if (aAt.y > .99) objectNormal = -objectNormal; ${top ? "" : "objectNormal = -objectNormal;"} vPic = vec2(aAt.x, mix(mix(${(Y0 / H).toFixed(5)}, ${(Y1 / H).toFixed(5)}, aAt.x), uTop, pow(aAt.y, 1.7))); vEdge = aAt.y;`)
+        .replace("#include <beginnormal_vertex>", `vec3 s0 = sheet(aAt), objectNormal = normalize(cross(sheet(aAt + vec2(.004, 0.)) - s0, sheet(aAt + vec2(0., aAt.y > .99 ? -.004 : .004)) - s0) + 1e-9); if (aAt.y > .99) objectNormal = -objectNormal; objectNormal *= uTop * 2. - 1.; vPic = vec2(aAt.x, mix(mix(${(Y0 / H).toFixed(5)}, ${(Y1 / H).toFixed(5)}, aAt.x), uTop, pow(aAt.y, 1.7))); vEdge = aAt.y;`)
         .replace("#include <begin_vertex>", "vec3 transformed = s0;");
       s.fragmentShader = s.fragmentShader
         .replace("#include <common>", "#include <common>\nvarying vec2 vPic; varying float vEdge; uniform sampler2D uPic; uniform float uLit, uT;")

@@ -22,10 +22,10 @@ export interface Page {
   group: THREE.Group;
   /** Seconds since the first stroke; far below zero is a plain wall. */
   at(t: number): void;
-  /** Where the k-th stroke runs, in the room, and when it lands. */
-  strokes: { a: THREE.Vector3; b: THREE.Vector3; t: number   /** How brightly it's lit, 0..1. */
+  /** How brightly it's lit, 0..1. */
   dim(k: number): void;
-}[];
+  /** Where the k-th stroke runs, in the room, and when it lands. */
+  strokes: { a: THREE.Vector3; b: THREE.Vector3; t: number }[];
 }
 /** The first stroke lands this long after a room begins. */
 export const IN = 0.16;
@@ -38,6 +38,7 @@ interface Bit {
 }
 export function page(scene: THREE.Scene, p: [number, number, number], exposure: number, kind: Kind, o: { w?: number; h?: number; text?: THREE.Texture; quick?: number[]; wet?: number[] } = {}): Page {
   const w = o.w ?? 3.8, h = o.h ?? 3.2, y0 = kind === "name" ? -h / 2 : 0, L = kind === "moon" ? [] : LINES[kind], T = L.map((_, i) => o.quick?.[i] ?? i * GAP), g = new THREE.Group();
+  g.name = "page";
   g.position.set(p[0], p[2] + (kind === "name" ? h / 2 : 0), -p[1]);
   if (kind === "name") g.position.y = p[2];
   const u = {

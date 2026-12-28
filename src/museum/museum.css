@@ -246,6 +246,8 @@
   .f-words h2 { font-size: clamp(44px, 14vw, 72px) !important; }
   .f-words .f-print { width: min(60vw, 36svh) !important; height: auto; max-height: none; flex: none; order: -1; aspect-ratio: 3 / 2; }
   .w-penn .f-print { aspect-ratio: 4 / 3; }
+  .w-dunking h2 { white-space: normal; }
+  .w-dunking .f-lead { margin-top: 0; }
   .w-dunking .f-print { width: min(52vw, 24svh) !important; aspect-ratio: 5 / 7; }
   .w-title .f-name { display: block; font-size: 23.4vw; line-height: 0.8; white-space: normal; }
   .w-amazon h2 { font-size: clamp(33px, 10vw, 50px) !important; }

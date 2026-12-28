@@ -34,12 +34,12 @@ import { IN, page } from "../wall";
 const N = 7, INNER = 0.185;
 
 export const load: LoadPlace = async (gl) => {
-  const place = await loadPlace({ name: "arc", paint: ["navyw"], macro: { plas: 0.1, oakf: 0.18, navyf: 0.18, navyw: 0.12 }, keys: [[-3.6, -8, 7.5, 1], [-3.6, -2, 7.5, 1], [2, -5, 6, 0.4]] }, gl);
+  const place = await loadPlace({ name: "arc", envK: 0.5, mirrored: { oakf: 0.9, navyf: 0.9 }, paint: ["navyw"], macro: { plas: 0.1, oakf: 0.18, navyf: 0.18, navyw: 0.12 }, keys: [[-3.6, -8, 7.5, 1], [-3.6, -2, 7.5, 1], [2, -5, 6, 0.4]] }, gl);
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0.74, 0.86, 1.05).multiplyScalar(2.2);
   scene.add(place.group);
   sun(scene, place, 13.6, "#ffe0b6", [0, -3.6, 2.4], [7.6, 7]);
-  const L = look({ exposure: 0.8, contrast: 1.08, saturation: 1.02, bloom: 0.03, vignette: 0.14, ao: 0.8, aoR: 0.4 });
+  const L = look({ exposure: 0.72, contrast: 1.28, saturation: 1.36, bloom: 0.03, vignette: 0.14, ao: 0.8, aoR: 0.4 });
 
   // ── chalk: every reach, left to right, on the block beside the court ──
   place.u.uPaint.value = await loadTexture("chalk.webp", false, { max: small() ? 2048 : 4096, repeat: false, flip: true });
@@ -118,7 +118,7 @@ export const load: LoadPlace = async (gl) => {
     { t: 0, pos: [-3.4, -16 - STAND, 1.5], at: [-3.4, -12, 1.5], mm: 24, ap: 0 },
     { t: 1.3, pos: [-3.4, -14.2, 1.45], at: [-2.2, -6, 2.0], mm: 24, ap: 0.03 },
     { t: 3.2, pos: [-0.5, -10.4, 1.3], at: [0, -4, 2.7], mm: 24, ap: 0.05 },
-    { t: rest, pos: [-3.05, -6.35, 1.3], at: [0.72, -0.65, 2.42], mm: 19, ap: 0.035, focus: 5.8, rest: true },
+    { t: rest, pos: [-3.05, -6.35, 1.3], at: [0.92, -0.65, 2.42], mm: 19, ap: 0.035, focus: 5.8, rest: true },
     { t: 7.2, pos: [-1.1, -2.2, 1.7], at: [-0.1, 2.5, 1.9], mm: 24, ap: 0.06 },
     { t: 8.2, pos: [0, 2.7, 1.5], at: [0, 8, 1.5], mm: 24, ap: 0 },
     { t: end, pos: [0, 6 - STAND, 1.5], at: [0, 10, 1.5], mm: 24, ap: 0 },
@@ -163,7 +163,7 @@ export const load: LoadPlace = async (gl) => {
   const act: Act = {
     pose: (u, o) => void move.at(u, o),
     loose: yours([[-1, 0.8], [GO - 0.7, GO + FLY + 0.1], [end - 0.4, end + 1]]),
-    home: [0.62, -0.3],
+    home: [0.36, -0.1],
     aura: () => 0.7,
     // the first is close enough to see; the last is a long way off
     holds: [holdAt(when[0], 0.045), holdAt(when[N - 1], 0.09, 0.18)],
@@ -195,6 +195,7 @@ export const load: LoadPlace = async (gl) => {
   const ARCS = [56, 63, 51, 68, 58];
   return {
     scene, place, look: L, sway: 0.16, shot, act,
+    mirror: { y: 0.0135, hide: [under.mesh] },
     update(c: Ctx) {
       const u = c.u, still = !c.moving && Math.abs(u - rest) < 0.5, up = clamp01((u - GO - FLY - 0.6) / 0.2);
       enter.at(u - IN);

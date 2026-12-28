@@ -265,7 +265,7 @@ export class Rig {
     this.arc.update(was, c.cam);
     this.wake.k = damp(this.wake.k, 0.5 * Math.max(h * 0.9, act.wake?.(u) ?? 0.8) * THREE.MathUtils.smoothstep(cur.draw, 0.2, 0.9), 8, c.dt);
     this.wake.update(was, c.cam, 1);
-    const heat = Math.max(h * (0.3 + 0.5 * Math.min(1, this.vel.length() * 0.35)), act.aura?.(u) ?? 0.2) * THREE.MathUtils.smoothstep(cur.draw, 0.2, 0.9);
+    const heat = Math.max(h * (0.2 + 0.55 * Math.min(1, this.vel.length() * 0.35)), (act.aura?.(u) ?? 0.2) * (1 - 0.5 * h)) * THREE.MathUtils.smoothstep(cur.draw, 0.2, 0.9);
     this.aura.update(cur, this.vel, heat, c.time, c.cam, cur.s);
     K.u.uHeat.value = heat * 0.22;
     K.u.uGlint.value = act.glint?.(u) ?? (Math.floor(c.time / 4.6) % 2 ? ((c.time % 4.6) / 4.6) * 6 - 0.4 : -9);

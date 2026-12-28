@@ -7,7 +7,7 @@
  * ratios of the chord being held, so the shapes only close up when the
  * voices agree. Under them a black plate of sand finds the same chord as a
  * figure. The sword goes through all of it at once, on a slant, the way
- * bamboo is cut to test an edge: a hundred and eighteen rods let go of their
+ * bamboo is cut to test an edge: seventy-seven rods let go of their
  * lower halves, which drop, stand on end in the sand, and are drawn up again
  * and joined with gold. Every stroke of yours does it again, and moves the chord.
  */
@@ -29,10 +29,10 @@ import { sing } from "./voices";
 /** Four-part chords as ratios over one root: root position, first inversion, a fourth above, a dominant. */
 const CHORDS = [[2, 3, 4, 5], [5, 6, 8, 10], [4, 6, 9, 12], [3, 4, 5, 8]];
 const VOICES = [
-  { r: 3, n: 40, len: 2.3, w: 0.021, col: "ink" },
-  { r: 2, n: 34, len: 1.75, w: 0.016, col: "brass" },
-  { r: 1, n: 26, len: 1.25, w: 0.0125, col: "ceramic" },
-  { r: 0, n: 18, len: 0.85, w: 0.0095, col: "brass" },
+  { r: 3, n: 26, len: 2.3, w: 0.021, col: "ink" },
+  { r: 2, n: 22, len: 1.75, w: 0.016, col: "brass" },
+  { r: 1, n: 17, len: 1.25, w: 0.0125, col: "ink" },
+  { r: 0, n: 12, len: 0.85, w: 0.0095, col: "brass" },
 ];
 
 /** Light seen from the side, in a little haze: strongest down the middle, gone by the floor. */
@@ -51,7 +51,7 @@ function beam(from: THREE.Vector3, to: THREE.Vector3, half: number, len: number,
 }
 
 export const load: LoadPlace = async (gl) => {
-  const place = await loadPlace({ name: "chord", macro: { ando: 0.16, floor: 0.2 }, keys: [[0, 0, 8, 1.4]] }, gl);
+  const place = await loadPlace({ name: "chord", mirrored: { floor: 0.75 }, macro: { ando: 0.16, floor: 0.2 }, keys: [[0, 0, 8, 1.4]] }, gl);
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0.05, 0.07, 0.14).multiplyScalar(0.5);
   scene.add(place.group);
@@ -73,11 +73,10 @@ export const load: LoadPlace = async (gl) => {
   const beams = [beam(from, to, wide / 2, 8, [1, 0.88, 0.7], 0.05), beam(at([-3.6, -2.2, 6.6]), at([-3.9, 5.6, 2.0]), 22, 8.5, [0.06, 0.62, 0.2], 0.045), beam(at([4.4, -1.5, 6.4]), at([4.4, 4.6, 2.2]), 22, 7, [1, 0.12, 0.34], 0.045)];
   scene.add(...beams);
   const rings = place.info.rings as number[], top = place.info.top as number;
-  const L = look({ exposure: 0.82, contrast: 1.08, saturation: 1.0, bloom: 0.03, vignette: 0.16, ao: 0.8, aoR: 0.4 });
+  const L = look({ exposure: 1.35, contrast: 1.22, saturation: 1.4, bloom: 0.05, vignette: 0.16, ao: 0.8, aoR: 0.4 });
   const mats: Record<string, THREE.Material> = {
     ink: place.live({ color: [0.012, 0.012, 0.014], rough: 0.3 }),
     brass: place.live({ color: [0.5, 0.29, 0.095], rough: 0.24, metal: 1 }),
-    ceramic: place.live({ color: [0.8, 0.77, 0.7], rough: 0.2 }),
   };
   const leaf = leafGold(place);
   const wire = place.live({ color: [0.3, 0.3, 0.3], rough: 0.4, metal: 0.8 });
@@ -150,16 +149,16 @@ float heap(vec2 p){ vec2 w = (vec2(sn2(p * 7.), sn2(p * 7. + 40.)) - .5) * .05; 
     }));
     return n;
   };
-  const HIT = 4.7, a = at([2.5, -0.8, 2.72]), b = at([-2.5, -0.8, 3.3]), slant = new THREE.Plane().setFromCoplanarPoints(a, b, at([0, 3, 3.1]));
+  const HIT = 4.7, a = at([2.5, -0.8, 3.12]), b = at([-2.5, -0.8, 3.7]), slant = new THREE.Plane().setFromCoplanarPoints(a, b, at([0, 3, 3.5]));
   const move_ = kata([...openers(enter, shot, IN), raised(shot, [HIT - 0.85, HIT - 0.45]), strike(shot, HIT, a, b, { s: 2.6, near: 0.75 }), ready(shot, [end - 0.45, end + 1])]);
   let was = 0;
   const act: Act = {
     pose: (u, o) => void move_.at(u, o),
     loose: yours([[-1, 1.0], [HIT - 0.8, HIT + 0.4], [end - 0.4, end + 1]]),
-    home: [0.66, -0.2],
+    home: [-0.68, 0.12],
     aura: () => 0.6,
     holds: [holdAt(HIT, 0.1)],
-    invites: [{ at: at([0, -0.8, 2.6]), tilt: 6 }],
+    invites: [{ at: at([0, -0.8, 2.95]), tilt: 6 }],
     ink(u, s) {
       impact(s, u - HIT, { len: 0.1, first: 0.035 });
       jolt(s, u - HIT, 0.01);
@@ -180,6 +179,7 @@ float heap(vec2 p){ vec2 w = (vec2(sn2(p * 7.), sn2(p * 7. + 40.)) - .5) * .05; 
   };
   return {
     scene, place, look: L, sway: 0.18, shot, act, steel: 1.5, fill: 0.5,
+    mirror: { y: 0, hide: beams },
     update(c: Ctx) {
       const u = c.u, still = !c.moving && Math.abs(u - rest) < 0.5;
       enter.at(u - IN);
@@ -192,7 +192,7 @@ float heap(vec2 p){ vec2 w = (vec2(sn2(p * 7.), sn2(p * 7. + 40.)) - .5) * .05; 
       const ray = c.ray.ray, grow = motor((u - 0.6) / 2.6);
       let off = 0;
       rows.forEach((r, i) => {
-        const n = r.n.to(CHORDS[chord][i], 9, 4.2, c.dt), R = rings[r.v.r], base = 1.55 + (3 - i) * 0.0 + r.v.len / 2 + i * 0.42;
+        const n = r.n.to(CHORDS[chord][i], 9, 4.2, c.dt), R = rings[r.v.r], base = 1.95 + r.v.len / 2 + i * 0.42;
         r.det.to(0, 6, 1.4, c.dt);
         // slow enough to read: the ratio is kept, the pitch is three hundred times lower
         r.ph += c.dt * n * 0.24 * (1 + r.det.x * 0.05);
