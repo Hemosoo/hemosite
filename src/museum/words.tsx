@@ -1,7 +1,7 @@
 /**
  * The wall labels, one arrangement to a room (museum.css, .w-<slug>), set
- * straight on the plaster the shot leaves empty. Two titles are painted on the
- * building instead: the name behind the gate and the address in the last room. All facts come from src/content.
+ * straight on the wall the shot leaves empty. One title is painted on the
+ * building instead: the address in the last room. All facts come from src/content.
  */
 import { Fragment, type ReactNode } from "react";
 import { AMAZON, CONTACT, PROJECTS } from "../content/copy";
@@ -106,6 +106,7 @@ export function words(o: { onPoker(): void; copy(): void; copied: boolean }): Wo
           <h2 id="h-dunking" tabIndex={-1}>
             {PERSONAL.dunking}
           </h2>
+          <p className="f-lead">{PERSONAL.dunkingMore}</p>
           <Print name="dunking" focus="50% 30%" />
           <p className="f-links">
             <Out href={LINKS.dunks}>{PERSONAL.dunkingLink}</Out>

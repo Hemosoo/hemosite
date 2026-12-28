@@ -1,22 +1,22 @@
 /**
- * The sword: an exhibit, then a tool.
+ * The sword, with five silks at its ring.
  *
- * It hangs in the first room in eleven parts. It puts itself together, and
- * from then on it's in your hand: it follows the pointer while a room rests,
- * and does its own work while you travel. A press cuts along the slant it's
- * held at; a drag cuts the way you drag.
+ * It falls into the first room out of the sky. From then on it's in your
+ * hand: it follows the pointer while a room rests, and does its own work
+ * while you travel. A press cuts along the slant it's held at; a drag cuts
+ * the way you drag.
  */
 import * as THREE from "three";
 import { Marks } from "../blade/bits";
 import { aim, copyPose, newPose, swing, type Pose } from "../blade/kata";
-import { CURVE, loadKatana, type Katana } from "../blade/katana";
+import { LENGTH, loadDragon, type Dragon } from "../blade/dragon";
+import { Silks, type Lead } from "../blade/silks";
 import { Aura, SOOT, SUMI, Trail } from "../blade/trail";
 import type { InkState } from "../blade/ink";
 import { damp } from "../stage/shot";
 import type { Ctx, PlaceScene } from "../stage/types";
 import type { Invite } from "./invite";
 import { film, type Hold } from "./script";
-import { Spring } from "./rooms/parts";
 
 export interface Stroke {
   /** The plane of the cut: through the eye and the line drawn. */
@@ -34,9 +34,8 @@ export interface Act {
   loose(u: number): number;
   /** Where it waits when there's no pointer, −1..1 across the frame. */
   home: [number, number] | ((u: number) => [number, number]);
-  /** How far part i has come from its place, 0..1; and how taut the wires are that hold it there. */
-  apart?(u: number, i: number): number;
-  hang?(u: number): number;
+  /** A path its silks are led along, while there is one. */
+  lead?(u: number): Lead | null;
   /** The visitor's stroke, as it lands. */
   cut?(s: Stroke): void;
   /** The scabbard, when there is one to be seen. */
@@ -57,26 +56,12 @@ export interface Act {
 }
 /** The quick draw: out, across, back to the mouth of the scabbard, in, and home with a click. */
 export const IAI = { out: 0.11, back: 1.12, slide: 1.62, click: 1.84 };
-/** The parts in the order they go on, how far off each waits (along the sword, and out from it), and how it turns on. */
-/** (`big` and `face`: the small ones are hung a little larger and turned to be looked at.) */
-export const PARTS: { names: string[]; x: number; y?: number; z?: number; turn: number; big?: number; face?: number }[] = [
-  { names: ["blade", "tang"], x: 0.2, turn: 0 },
-  { names: ["habaki"], x: -0.055, turn: 0, big: 0.7, face: -0.5 },
-  { names: ["seppa_a"], x: -0.115, turn: 0.6, big: 0.6, face: 0.9 },
-  { names: ["tsuba"], x: -0.2, turn: -1.4, big: 0.9, face: 0.95 },
-  { names: ["seppa_b"], x: -0.285, turn: 0.6, big: 0.6, face: 0.9 },
-  { names: ["fuchi"], x: -0.33, turn: -0.5, big: 0.6, face: 0.6 },
-  { names: ["same"], x: -0.37, turn: 0 },
-  { names: ["menuki", "menuki_b"], x: -0.36, y: 0.1, turn: 0, big: 1 },
-  { names: ["ito"], x: -0.65, turn: -0.9 },
-  { names: ["mekugi"], x: -0.36, y: -0.09, z: 0.03, turn: 0, big: 0.9 },
-  { names: ["kashira"], x: -0.7, turn: 2.4, big: 0.8, face: 0.75 },
-];
 const A = newPose(), B = newPose(), S0 = newPose(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), q1 = new THREE.Quaternion();
 const HOLD = 0.46, HAND = 1.25, STROKE = 0.58, MEET = 0.46, TILT = 0.5;
 
 export class Rig {
-  K!: Katana;
+  K!: Dragon;
+  silks = new Silks();
   arc = new Trail({ ink: SUMI });
   wake = new Trail({ wake: true, ink: SUMI });
   aura = new Aura(SOOT);
@@ -89,7 +74,6 @@ export class Rig {
   keep = 0;
   /** Seconds since the last stroke landed on something. */
   hits = 0;
-  private wires: THREE.InstancedMesh;
   private hist: { t: number; f: number; k: number; p: Pose }[] = [];
   private hold = 0;
   private strike = -9;
@@ -103,18 +87,11 @@ export class Rig {
   private worn = newPose();
   private vel = new THREE.Vector3();
   private at: PlaceScene | null = null;
-  private nudge = PARTS.map(() => new Spring());
-  private constructor() {
-    this.wires = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.0032, 0.0032, 1, 5, 1, true).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: "#3a3a3a", roughness: 0.4, metalness: 0.7 }), PARTS.length);
-    this.wires.frustumCulled = false;
-  }
+  private constructor() {}
   static async load() {
     const r = new Rig();
-    // vermilion wrap over pale ray skin, iron and old gold, a plain black scabbard
-    r.K = await loadKatana({ saya: "#0a0908", cord: "#8e1c08", wrap: "#7c1605", gold: "#c9983f" });
-    r.group.add(r.K.group, r.arc.mesh, r.wake.mesh, r.aura.mesh, r.marks.group, r.wires);
-    r.K.group.traverse((o) => (o.castShadow = o.receiveShadow = true));
-    r.K.u.uHeatC.value.setRGB(1.3, 0.1, 0.015);
+    r.K = await loadDragon();
+    r.group.add(r.K.group, r.silks.mesh, r.arc.mesh, r.wake.mesh, r.aura.mesh, r.marks.group);
     r.wake.span = 0.42;
     r.arc.span = 0.2;
     return r;
@@ -131,10 +108,9 @@ export class Rig {
   enter(p: PlaceScene) {
     if (this.at === p) return;
     p.scene.add(this.group);
-    this.K.setEnv(p.place.env, p.steel ?? 1.1);
-    const w = this.wires.material as THREE.MeshStandardMaterial;
-    if (!w.envMap) w.needsUpdate = true;
-    w.envMap = p.place.env;
+    this.K.setEnv(p.place.env, p.steel ?? 1.1, p.fill ?? 0);
+    this.silks.setEnv(p.place.env, p.steel ?? 1.1, p.fill ?? 0);
+    this.silks.carry();
     this.marks.clear();
     this.due = null;
     this.hist.length = 0;
@@ -156,13 +132,13 @@ export class Rig {
     hand.v.addScaledVector(v2.copy(v1).sub(hand.p), 95 * dt).multiplyScalar(Math.exp(-13 * dt));
     hand.p.addScaledVector(hand.v, dt);
     hand.roll = damp(hand.roll, THREE.MathUtils.clamp(-hand.v.x * 0.5, -0.9, 0.9), 7, dt);
-    const dir = v2.set(-0.56 + hand.v.x * 0.22, 0.82 + hand.v.y * 0.16, -0.1).normalize();
+    const dir = v2.set(-0.3 + hand.v.x * 0.24, 0.95 + hand.v.y * 0.14, -0.1).normalize();
     const lean = Math.atan2(dir.y, dir.x) + hand.roll * 0.6 + Math.sin(c.time * 0.9) * 0.035;
     out.q.setFromEuler(new THREE.Euler(0.25 * Math.sin(c.time * 0.6) + hand.roll * 0.8, -0.22, lean, "ZYX"));
     out.s = HOLD;
     out.draw = 1;
     // tip on the pointer
-    v1.set(1, 0.1, 0).applyQuaternion(out.q).multiplyScalar(0.712 * out.s);
+    v1.set(1, 0.015, 0).applyQuaternion(out.q).multiplyScalar(LENGTH * out.s);
     out.p.set(hand.p.x - v1.x, hand.p.y - v1.y, -D);
     const ts = c.time - this.strike;
     if (act.iai) {
@@ -249,36 +225,12 @@ export class Rig {
       film.slashedAt = performance.now();
     }
     this.marks.update(c.dt);
-    // ── the sword, whole or in parts ──
     const { K, cur } = this;
     K.sword.position.copy(cur.p);
     K.sword.quaternion.copy(cur.q);
     K.sword.scale.setScalar(cur.s);
-    K.sword.updateMatrixWorld();
-    const hang = act.hang?.(u) ?? 0, M = new THREE.Matrix4(), I = new THREE.Quaternion(), S = new THREE.Vector3();
-    PARTS.forEach((d, i) => {
-      const k = act.apart?.(u, i) ?? 0;
-      let near = 0;
-      if (k > 0.6 && c.has) {
-        v1.set((d.names[0] === "blade" ? 0.45 : d.x < -0.3 ? d.x - 0.13 : d.x), d.y ?? 0, d.z ?? 0).applyMatrix4(K.sword.matrixWorld);
-        near = Math.max(0, 1 - Math.sqrt(c.ray.ray.distanceSqToPoint(v1)) / (0.14 * cur.s)) * k;
-      }
-      const e = this.nudge[i].to(near, 40, 7, c.dt), idle = Math.sin(c.time * 0.5 + i * 1.9) * 0.0035 * k;
-      d.names.forEach((n, j) => {
-        const m = K.parts[n], z = (d.z ?? 0) + (d.names.length > 1 && d.y ? (j ? 0.05 : -0.05) : 0);
-        m.position.set(d.x * k + (i ? -0.012 : 0.02) * e, (d.y ?? 0) * k + idle + 0.022 * e, z * k);
-        // the near one of a pair faces away when it's on
-        m.rotation.set((d.turn + (d.names.length > 1 && !j && i ? 1 : 0)) * k * Math.PI + (i ? 1 : 0.25) * e * 1.3 + Math.sin(c.time * 0.31 + i) * 0.1 * k, (d.face ?? 0) * k, 0, "YXZ");
-        const big = 1 + (d.big ?? 0) * k, mid = this.middle(m);
-        m.scale.setScalar(big);
-        // about its own middle, not the guard's
-        if (d.big) m.position.add(mid).sub(v2.copy(mid).multiplyScalar(big).applyEuler(m.rotation));
-      });
-      v1.set((d.names[0] === "blade" ? 0.37 : d.names[0] === "same" || d.names[0] === "ito" ? -0.13 : d.names[0] === "kashira" ? -0.26 : 0) + d.x * k, (d.y ?? 0) * k + 0.02 + idle, 0).applyMatrix4(K.sword.matrixWorld);
-      this.wires.setMatrixAt(i, M.compose(v1, I, S.set(1, Math.max(0.001, (12 - v1.y) * hang), 1)));
-    });
-    this.wires.visible = hang > 0.002;
-    this.wires.instanceMatrix.needsUpdate = true;
+    K.u.uS.value = cur.s;
+    this.silks.update(cur, c.dt, c.time, c.cam, act.lead?.(u) ?? null);
     K.saya.visible = !!act.saya && act.saya(u, A);
     if (K.saya.visible && act.iai && h > 0) {
       A.p.lerp(this.worn.p, h);
@@ -311,39 +263,24 @@ export class Rig {
       return t >= H[H.length - 1].t || H.length === 1;
     };
     this.arc.update(was, c.cam);
-    this.wake.k = damp(this.wake.k, Math.max(h * 0.9, act.wake?.(u) ?? 0.8) * THREE.MathUtils.smoothstep(cur.draw, 0.2, 0.9), 8, c.dt);
+    this.wake.k = damp(this.wake.k, 0.5 * Math.max(h * 0.9, act.wake?.(u) ?? 0.8) * THREE.MathUtils.smoothstep(cur.draw, 0.2, 0.9), 8, c.dt);
     this.wake.update(was, c.cam, 1);
     const heat = Math.max(h * (0.3 + 0.5 * Math.min(1, this.vel.length() * 0.35)), act.aura?.(u) ?? 0.2) * THREE.MathUtils.smoothstep(cur.draw, 0.2, 0.9);
     this.aura.update(cur, this.vel, heat, c.time, c.cam, cur.s);
-    K.u.uHeat.value = heat * 0.4;
+    K.u.uHeat.value = heat * 0.22;
     K.u.uGlint.value = act.glint?.(u) ?? (Math.floor(c.time / 4.6) % 2 ? ((c.time % 4.6) / 4.6) * 6 - 0.4 : -9);
     K.u.uTime.value = c.time;
     const none = !!act.hide?.(u);
-    K.sword.visible = !none;
+    K.sword.visible = this.silks.mesh.visible = !none;
     if (none) for (const o of [this.arc, this.wake, this.aura]) o.mesh.visible = false;
     act.update?.(u, c, this);
-  }
-  private mids = new Map<THREE.Object3D, THREE.Vector3>();
-  private middle(m: THREE.Object3D) {
-    let c = this.mids.get(m);
-    if (!c) {
-      const b = new THREE.Box3();
-      m.traverse((o) => {
-        const g = (o as THREE.Mesh).geometry;
-        if (!g) return;
-        g.computeBoundingBox();
-        o.updateMatrix();
-        b.union(o === m ? g.boundingBox! : g.boundingBox!.clone().applyMatrix4(o.matrix));
-      });
-      this.mids.set(m, (c = b.getCenter(new THREE.Vector3())));
-    }
-    return c;
   }
   leave() {
     this.at = null;
   }
   dispose() {
     this.K.dispose();
+    this.silks.dispose();
     this.arc.dispose();
     this.wake.dispose();
     this.aura.dispose();
@@ -351,9 +288,8 @@ export class Rig {
 }
 /** The sword a share k of the way out of a scabbard at S. */
 export function drawn(S: Pose, k: number, out: Pose) {
-  const a = (k * 0.724) / CURVE;
-  out.p.set(-Math.sin(a) * CURVE, CURVE - Math.cos(a) * CURVE, 0).multiplyScalar(S.s).applyQuaternion(S.q).add(S.p);
-  out.q.copy(S.q).multiply(q1.setFromAxisAngle(v1.set(0, 0, 1), -a));
+  out.p.set(-k * (LENGTH + 0.012) * S.s, 0, 0).applyQuaternion(S.q).add(S.p);
+  out.q.copy(S.q);
   out.s = S.s;
   out.draw = k;
   return out;

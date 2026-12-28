@@ -39,6 +39,8 @@ export interface PlaceScene {
   shy?: THREE.Material;
   /** How bright this place's reflections are on steel. */
   steel?: number;
+  /** Light the sword and its silks carry with them, where the room keeps none. */
+  fill?: number;
   /** The light along the edge of him: colour, then where it comes from. */
   rim?: number[];
   /** Things in the place that its act needs to reach. */

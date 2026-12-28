@@ -1,19 +1,21 @@
 /**
  * The title and Penn, one room.
  *
- * It starts on a sheet of paper with a name on it. A blade comes through the
- * sheet and takes it apart; behind it the sword that did it hangs in the air
- * in eleven pieces over a gate in seventy. Both are put together: the sword
- * first, and then, as the last stones are lowered, it cuts the whole gate
- * across in one stroke. The upper half slides, every stone in its path open
- * and gilded, and settles back on a gold line. From then on the sword is yours.
+ * It opens on a stage print two storeys tall. The sword falls out of the sky,
+ * comes through the paper and cuts it corner to corner, trailing five silks;
+ * the lower half swings down from the one corner that still holds. That is
+ * the title. Then the print is hoisted away, the gate that hung behind it in
+ * seventy pieces is put together, and as the last stones land the sword cuts
+ * all of it across in one stroke. The hats go up. The upper half slides,
+ * every stone in its path open and gilded, and settles back on a gold line.
+ * From then on the sword is yours.
  */
 import * as THREE from "three";
-import { kata, free, pose, type V3 } from "../../blade/kata";
+import { aim, kata, free, newPose, pose, type V3 } from "../../blade/kata";
+import type { Lead } from "../../blade/silks";
 import { loadPlace } from "../../stage/place";
 import { look } from "../../stage/post";
 import { clamp01, damp, ease, mmToFov, newShot, path, span } from "../../stage/shot";
-import { letter, onFloor } from "../../stage/lettering";
 import { at } from "../../stage/screens";
 import type { Ctx, LoadPlace } from "../../stage/types";
 import { STOPS } from "../script";
@@ -21,30 +23,28 @@ import { Cuts } from "../cuts";
 import { holdAt, impact, jolt, lineCut, ready, yours } from "../moves";
 import type { Act } from "../rig";
 import type { Strip } from "../strip";
+import { CROSS, print } from "../print";
 import { page } from "../wall";
+import { heyday } from "./heyday";
 import { motor, Spring, STAND, sun } from "./parts";
 
 const Y = (x: number, y: number, z: number): V3 => [x, z, -y];
 /** When the gate is struck, and along what line. */
 const HIT = 4.25, A = at([-4.7, -0.7, 1.75]), B = at([4.7, -0.7, 4.0]);
-const BIG = innerWidth / innerHeight < 0.9 ? 2.5 : 4.3;
+/** When the blade meets the paper, and how it comes: down to the right and out towards you. */
+const T0 = -2.35, WAY = at([0.8, -0.4, -0.4]).normalize(), EDGE = at([-0.3, -0.62, 0.8]);
+const NARROW = innerWidth / innerHeight < 0.9, BIG = NARROW ? 2.6 : 3.9;
 
 export const load: LoadPlace = async (gl) => {
-  const place = await loadPlace({ name: "gate", paint: ["floor"], scored: { clay: [0.11, 0.036], slate: [0.13, 0.075] }, macro: { plas: 0.1, floor: 0.2, lime: 0.25, clay: 0.28, slate: 0.3 }, keys: [[0, -1, 8, 1], [0, 4, 8, 0.6], [-5, -6, 8, 0.6]] }, gl);
+  const place = await loadPlace({ name: "gate", scored: { clay: [0.11, 0.036], slate: [0.13, 0.075] }, macro: { plas: 0.1, floor: 0.2, lime: 0.25, clay: 0.28, slate: 0.3 }, keys: [[0, -1, 8, 1], [0, 4, 8, 0.6], [-5, -6, 8, 0.6]] }, gl);
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0.74, 0.86, 1.05).multiplyScalar(2.2);
   scene.add(place.group);
   sun(scene, place, 12, "#ffeacd", [0, 0, 2.6], [8.6, 7.6], 3072);
   const L = look({ exposure: 0.92, contrast: 1.24, saturation: 1.02, shadows: [0.004, 0.003, 0.002], highlights: [0, 0, 0], bloom: 0.025, vignette: 0.1, ao: 0.9, aoR: 0.5 });
 
-  // the name on the floor you walk in over, drawn long so it stands up from the door
-  const t = await letter([{ text: "Hemosoo Woo", x: 0.12, y: 0.36, size: 1.5, weight: 660, track: -0.04 }], 9.2, 1.7, 400);
-  onFloor(place.u, t, -3.2, -5.7, 6.9, 3.5);
-  // and on the sheet you see it through
-  const tall = innerWidth / innerHeight < 0.9, k = tall ? 0.34 : 0.56, HS = tall ? 8.4 : 4.6;
-  const sheet = await letter(tall ? [{ text: "Hemosoo", x: 2.5, y: HS / 2 + 0.06, size: k, weight: 620, align: "center", track: -0.05 }, { text: "Woo", x: 2.5, y: HS / 2 - 0.24, size: k, weight: 620, align: "center", track: -0.05 }] : [{ text: "Hemosoo Woo", x: 2.5, y: 2.14, size: k, weight: 620, align: "center", track: -0.05 }], 5, HS, tall ? 460 : 700);
-  const EYE: V3 = [0.4, -10.7, 2.55], SHEET: V3 = [0.385, -8.8, 2.585];
-  const name = page(scene, SHEET, L.exposure, "name", { w: 5, h: HS, text: sheet, quick: [0, 0.78, 0.96], wet: [0.42, 0.08, 0.08] }), T0 = -3.42;
+  const EYE: V3 = [0.35, -10.75, 2.2], paper = await print(place);
+  scene.add(paper.group);
 
   type Row = number[];
   const rows = place.info.pieces as Row[];
@@ -66,11 +66,15 @@ export const load: LoadPlace = async (gl) => {
   const cuts = new Cuts(place, meshes, { gap: 0.15, slip: 0.2, line: 0.012 }), way = B.clone().sub(A).normalize(), n = new THREE.Vector3(-way.y, way.x, 0).normalize();
   const great = cuts.cut(new THREE.Plane().setFromNormalAndCoplanarPoint(n, A), way, { fixed: true, D: way.clone().multiplyScalar(-0.42).addScaledVector(n, 0.17), under: 0 })!;
   cuts.warm(scene);
+  const hats = heyday(scene, place, HIT);
 
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), E = new THREE.Euler(), H = new THREE.Vector3(), W = new THREE.Vector3();
   const rest = STOPS[0].rests[0], end = STOPS[0].end;
   const shot = path([
-    { t: 0, pos: EYE, at: [0.3, 0, 2.75], mm: 20, ap: 0.05, focus: 6.2, rest: true },
+    // on the print, until it's cut; then back far enough to see what did it
+    { t: -4.6, pos: [-1.5, -8.2, 3.7], at: [-1.0, -4.3, 4.0], mm: 28, ap: 0.03, focus: 3.9 },
+    { t: T0, pos: [-0.9, -9.0, 3.1], at: [-0.85, -4.3, 3.55], mm: 25, ap: 0.03, focus: 4.6 },
+    { t: 0, pos: EYE, at: [0.05, 0, 3.05], mm: 21, ap: 0.03, focus: 5.6, rest: true },
     { t: 2.5, pos: [-2.9, -8.2, 1.15], at: [0.1, 0, 2.7], mm: 23, ap: 0.08 },
     { t: 4.3, pos: [-1.2, -8.6, 1.1], at: [-0.2, 0, 2.75], mm: 22, ap: 0.06 },
     { t: rest, pos: [3.3, -7.1, 1.42], at: [-2.1, 0, 2.38], mm: 24, ap: 0.08, rest: true },
@@ -82,51 +86,94 @@ export const load: LoadPlace = async (gl) => {
   page(scene, [0, 7.9, 0], L.exposure, "blank").at(-9);
 
   // ── the sword ──
-  const eye = at(EYE), [s0, s1, s2] = name.strokes, tip = 0.3;
+  const LS = 0.735 * BIG, tipAt = at(NARROW ? [1.25, -7.05, 1.5] : [3.22, -7.05, 1.3]), hung = tipAt.clone().addScaledVector(WAY, -LS), sky = at([-13, 7, 15.5]), g0 = new THREE.Vector3(), g1 = new THREE.Vector3();
+  let clock = 0, gust = 0, seen = -1;
+  const fall: Parameters<typeof free>[1] = (_k, out, u) => {
+    // out of the sky; along the cut with the point through the paper; then through after it, and it hangs there
+    const q = (u - T0) / CROSS;
+    g0.copy(paper.a).addScaledVector(WAY, -0.62 * LS);
+    g1.copy(paper.b).addScaledVector(WAY, -0.44 * LS);
+    if (q < 0) out.p.lerpVectors(g0, sky, clamp01(-q * CROSS / 0.55));
+    else if (q < 1) out.p.lerpVectors(g0, g1, q);
+    else {
+      const k = 1 - Math.exp(-(u - T0 - CROSS) * 5.5), still = ease(span(u, T0 + 0.7, T0 + 1.9));
+      out.p.lerpVectors(g1, hung, k);
+      out.p.x += Math.sin(clock * 0.5) * 0.045 * still;
+      out.p.y += Math.sin(clock * 0.73 + 1) * 0.06 * still;
+      out.p.addScaledVector(WAY, gust * 0.25 * Math.sin(clock * 9) * still);
+    }
+    const w = ease(span(u, T0 + 0.7, T0 + 1.9));
+    aim(W.copy(WAY).add(H.set(0.02 * Math.sin(clock * 0.6) * w, 0.035 * Math.sin(clock * 0.47 + 2) * w, 0)), H.copy(EDGE), out.q);
+    out.s = BIG;
+    out.draw = 1;
+  };
   const move = kata([
-    // behind the paper; its point comes through and is drawn down across the name
-    free([-9, T0 + 0.5], (_u, out, u) => {
-      const q = ease(span(u, T0, T0 + 0.42)), in_ = ease(span(u, T0 - 0.13, T0 - 0.02)) * (1 - ease(span(u, T0 + 0.43, T0 + 0.5)));
-      out.p.lerpVectors(s0.a, s0.b, 0.02 + q * 0.96);
-      const d = W.set(-0.18, 0.1, 1).normalize(), e = H.copy(s0.b).sub(s0.a).normalize(), X = d.clone().addScaledVector(e, -d.dot(e)).normalize(), z = e.clone().negate().cross(X).negate();
-      out.q.setFromRotationMatrix(M.makeBasis(X, e.clone().negate(), z.crossVectors(X, e.clone().negate())));
-      out.s = 1.15;
-      out.p.addScaledVector(X, -0.712 * out.s + tip * in_ - 0.05 * (1 - in_));
-      out.draw = 1;
-    }),
-    lineCut(s1.a, s1.b, eye, [T0 + 0.66, T0 + 0.97], { s: 1, near: 0.72, hit: 0.5 }),
-    lineCut(s2.a, s2.b, eye, [T0 + 0.99, T0 + 1.28], { s: 1, near: 0.72, hit: 0.18, past: 0.8 }),
-    pose(-1.15, { p: Y(0.42, -5.5, 2.12), d: [0.975, 0.2, 0.1], e: [0.2, -1, 0.12], s: BIG }, 1.6),
-    // whole, it stands on end, and comes for the gate
+    free([-9, 0.4], fall),
+    // it stands on end, and comes for the gate
     pose(2.75, { p: Y(-3.4, -3.9, 2.2), d: [-0.42, 0.86, 0.2], e: [-0.8, -0.35, -0.3], s: 3.9 }, 3.3),
     lineCut(A, B, at([-1.2, -8.6, 1.4]), [HIT - 0.42, HIT + 0.4], { s: 5.2, near: 0.78, tilt: 0.42, past: 0.75 }),
     ready(shot, [end - 0.45, end + 1]),
   ]);
-  let snap = -9, mend = 0, seen = -1, shut = 0, since = 0;
-  const sq = (x: number) => 1 + 1.7 * (x - 1) ** 3 + 0.7 * (x - 1) ** 2;
+  // ── the silks behind it: down out of the sky, through the cut, to the ring ──
+  const now = newPose(), knots = Array.from({ length: 5 }, () => Array.from({ length: 9 }, () => new THREE.Vector3())), lines = knots.map((k) => new THREE.CatmullRomCurve3(k, false, "centripetal")), ring = new THREE.Vector3(), slit = new THREE.Vector3(), straight = new THREE.Vector3();
+  const lead: Lead = {
+    k: 1, wide: NARROW ? 0.4 : 0.52,
+    at: (i, t, out) => void lines[i].getPoint(t ** 1.25, out),
+  };
+  const led = (u: number): Lead | null => {
+    if (u > 1.1) return null;
+    move.at(u, now);
+    ring.set(-0.266 * now.s, 0, 0).applyQuaternion(now.q).add(now.p);
+    const through = ease(span(u, T0 + CROSS * 0.5, T0 + CROSS + 0.75));
+    knots.forEach((K, i) => {
+      const j = i - 2, al = 0.6 - 0.085 * i;
+      slit.lerpVectors(paper.a, paper.b, al).add(at([0, -0.02, -0.1 - 0.34 * al]));
+      const set = (n: number, x: number, y: number, z: number) => K[n].copy(at([x, y, z]));
+      K[0].copy(ring);
+      K[1].copy(ring).addScaledVector(WAY, -0.3).y += 0.06 * j;
+      K[2].copy(slit).add(at([0.42, -0.62, -0.02 + 0.17 * j]));
+      K[3].copy(slit).add(at([-0.15, 0.1, 0.05 + 0.05 * j]));
+      set(4, -2.6 - 0.28 * i, -3 + 0.12 * i, 3.55 + 0.12 * i);
+      set(5, -3.7 - 0.52 * i, -2.2 + 0.3 * i, 5 + 0.28 * j);
+      set(6, -4.4 - 0.6 * i, -1.7 + 0.4 * i, 7.4);
+      set(7, -4.7 - 0.5 * i, -0.9 + 0.5 * i, 10.2);
+      set(8, -5.8 - 0.5 * i, 1.2, 14.5);
+      // while it's still falling they are only its wake
+      for (let n = 1; n < 9; n++) {
+        straight.copy(ring).addScaledVector(WAY, -n * 1.9);
+        straight.x += Math.sin(n * 0.9 + i) * 0.09 * n;
+        straight.y += j * 0.075 * n + Math.sin(n * 1.3 + i * 2) * 0.05 * n;
+        K[n].lerp(straight, 1 - through);
+        K[n].addScaledVector(H.set(Math.sin(clock * 0.8 + n + i), Math.cos(clock * 0.65 + n * 1.4 + i), 0), (0.035 + gust * 0.12) * Math.min(1, n / 3));
+      }
+    });
+    lead.k = 1 - ease(span(u, 0.2, 1.0));
+    return lead;
+  };
+  let mend = 0, since = 0;
   const act: Act = {
     pose: (u, o) => void move.at(u, o),
     loose: yours([[-9, HIT + 0.5], [end - 0.4, end + 1]], 0.4),
     home: [0.62, -0.12],
-    apart(u, i) {
-      const off = clamp01(sq(motor((u + 1.0 - i * 0.045) / 0.5))) * +(u > -1.05), on = 1 - motor((u - 0.12 - i * 0.082) / 0.5);
-      return Math.min(off, on) * (1 - shut);
-    },
-    hang: (u) => ease(span(u, -0.9, -0.45)) * (1 - ease(span(u, 0.35, 0.8))),
-    glint: (u) => (u > 1.35 && u < 2.4 ? (u - 1.4) * 1.5 : shut > 0.98 ? (performance.now() / 1000 - snap - 0.5) * 2 : Math.abs(u) < 0.05 ? ((performance.now() / 1000) % 6.5) * 0.55 - 0.4 : -9),
-    aura: (u) => (u < -2 ? 0.35 : u < 1.2 ? 0 : u < 3.4 ? 0.35 * ease(span(u, 1.2, 2.2)) : 0.8),
-    wake: (u) => (u < -1.2 || u > 1.5 ? 0.8 : 0),
+    lead: led,
+    glint: (u) => (u > 1.35 && u < 2.4 ? (u - 1.4) * 1.5 : Math.abs(u) < 0.05 ? (clock % 6.5) * 0.55 - 0.4 : -9),
+    aura: (u) => (u < T0 + 0.5 ? 0.7 : u < 1.2 ? 0 : u < 3.4 ? 0.35 * ease(span(u, 1.2, 2.2)) : 0.8),
+    wake: (u) => (u < T0 + 0.4 || u > 1.5 ? 0.8 : 0),
     invites: [{ at: at([-1.1, -1.2, 1.75]), tilt: -5 }],
-    // the name cut, the gate cut, and the three drawings of that
-    holds: [holdAt(T0 + 0.83, 0.05, 0.2), holdAt(HIT, 0.04), { a: HIT + 0.04, b: HIT + 0.6, s: 0.78 }],
+    // the print cut, the gate cut, and the three drawings of that
+    holds: [holdAt(T0 + 0.1, 0.05, 0.3), holdAt(HIT, 0.04), { a: HIT + 0.04, b: HIT + 0.6, s: 0.78 }],
     ink(u, s) {
-      impact(s, u - (T0 + 0.83), { len: 0.05, first: 0.02 });
-      jolt(s, u - (T0 + 0.83), 0.008);
+      impact(s, u - (T0 + 0.1), { len: 0.05, first: 0.025 });
+      jolt(s, u - (T0 + 0.1), 0.012);
       impact(s, u - HIT, { len: 0.05, first: 0.03 });
       jolt(s, u - HIT, 0.012);
       if (u > HIT - 0.12 && u < HIT + 0.05) s.smear = 0.05 * (1 - Math.abs(u - HIT + 0.03) / 0.12);
     },
-    cut: (s) => void cuts.cut(s.plane, s.along),
+    cut(s) {
+      cuts.cut(s.plane, s.along);
+      hats.cut(s.plane);
+    },
+    update: (u, _c, rig) => void (rig.silks.gust = u < 1 ? gust : 0),
   };
   // ── three drawings of one stroke ──
   const wide = newShot(), close = newShot(), under = newShot();
@@ -148,15 +195,14 @@ export const load: LoadPlace = async (gl) => {
     scene, place, look: L, sway: 0.16, shot, act, strip,
     update(c: Ctx) {
       const u = c.u, ray = c.ray.ray, still = !c.moving && Math.abs(u - rest) < 0.5;
-      name.at(u - T0);
-      // at the title a press puts the sword together for a moment
+      clock = c.time;
+      // at the title a press is a gust through all of it
       if (seen < 0) seen = c.clicks;
-      if (c.clicks !== seen && Math.abs(u) < 0.05 && performance.now() / 1000 - snap > 2.6) snap = performance.now() / 1000;
+      if (c.clicks !== seen && Math.abs(u) < 0.05) gust = 1;
       seen = c.clicks;
-      const sn = performance.now() / 1000 - snap;
-      shut = u > -0.05 && u < 0.4 ? motor(sn / 0.42) * (1 - motor((sn - 1.5) / 0.9)) : 0;
-      // the floor is wiped once the gate stands: the label takes over
-      place.u.uPaintK.value = 0.95 * (1 - clamp01((u - 0.5) / 2));
+      gust *= Math.exp(-c.dt * 1.5);
+      paper.at(u - T0, 9.5 * span(u, 0.12, 1.5) ** 2, gust, c.time);
+      hats.update(u, c.time, c.dt);
       const slot = Math.floor(c.time / 4.2);
       if (slot !== last) {
         last = slot;

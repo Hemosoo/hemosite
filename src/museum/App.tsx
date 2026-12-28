@@ -160,7 +160,7 @@ export default function App() {
   const list = words({ onPoker: sit, copy, copied });
   const k = CHECKPOINTS[at].k;
   return (
-    <div className="f-site" data-room={STOPS[room].slug}>
+    <div className={`f-site${at === 0 ? " is-title" : ""}`} data-room={STOPS[room].slug}>
       <h1 className="f-sr">{PERSON.name}</h1>
       <div className={`f-all${here && up ? " is-here" : ""}`} inert={quick || poker ? true : undefined}>
         <div className="f-canvas" aria-hidden>

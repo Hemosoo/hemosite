@@ -165,7 +165,7 @@ export default function QuickView({
           <div className="qv-row">
             <p className="qv-strong">Dunking</p>
             <p className="qv-what">
-              {PERSONAL.dunking}{" "}
+              {PERSONAL.dunking} {PERSONAL.dunkingMore}{" "}
               <a href={PERSON.links.instagram} target="_blank" rel="noreferrer">
                 {PERSONAL.dunkingLink}
               </a>

@@ -120,7 +120,7 @@ def hoop(g, X, wall=1.2):
         g.add(tube([(s * .45, by + .08, zc - .35), (s * .62, by + wall, zc + .44)], .016, 8), 'blacksteel', X, uv='keep')
         g.box((s * .62, by + wall, zc + .05), (.1, .03, 1.3), 'blacksteel', .004, X=X)
     for z in (zc - .35, zc + .4): g.box((0, by + .06, z), (.95, .05, .05), 'blacksteel', .004, X=X)
-def mic_stand(g, X, h=1.52, straight=True):
+def mic_stand(g, X, h=1.52, straight=True, run=((.35, .3, .005), (.6, .1, .005), (.95, .35, .005), (1.6, .9, .005), (2.8, 1.2, .005))):
     """A round-base stand with a clip and a dynamic vocal microphone in it."""
     mat('micgrille', files=grille_tex(), dim=(.012, .012), metal=1, color=(.62, .63, .66), web=128); mat('micbody', color='#141416', rough=.38, metal=.35)
     for n, k in dict(blacksteel=dict(color='#191b1e', rough=.45, metal=.5), steel=dict(color='#a9adb2', rough=.3, metal=1), rubber=dict(color='#101113', rough=.75)).items(): mat(n, **k)
@@ -133,7 +133,7 @@ def mic_stand(g, X, h=1.52, straight=True):
     g.add(lathe([(.0215, .094), (.0248, .1), (.0258, .112), (.0254, .118)], 40), 'micgrille', Y, uv='keep'); g.add(lathe([(.0254, .118), (.0264, .1195), (.0264, .1235), (.0254, .125)], 40), 'steel', Y, uv='keep')
     g.add(lathe([(.0254, .125), (.0252, .134), (.0215, .146), (.0135, .1535), (0, .1555)], 40), 'micgrille', Y, uv='keep')
     # the lead: down the stand, across the boards
-    pts = [Y @ V((0, 0, -.075)), Y @ V((0, 0, -.12)), X @ V((.02, .03, h * .8)), X @ V((-.022, .012, h * .6)), X @ V((.02, -.01, h * .35)), X @ V((.03, .02, .12)), X @ V((.1, .12, .012)), X @ V((.35, .3, .005)), X @ V((.6, .1, .005)), X @ V((.95, .35, .005)), X @ V((1.6, .9, .005)), X @ V((2.8, 1.2, .005))]
+    pts = [Y @ V((0, 0, -.075)), Y @ V((0, 0, -.12)), X @ V((.02, .03, h * .8)), X @ V((-.022, .012, h * .6)), X @ V((.02, -.01, h * .35)), X @ V((.03, .02, .12)), X @ V((.1, .12, .012)), *[X @ V(p) for p in run]]
     q = pts
     for _ in range(2):
         r = [q[0]]
@@ -166,6 +166,40 @@ def theatre_seat(g, X, up=True, cloth='velvet'):
 def seat_standard(g, X):
     g.add(prism([(-.05, 0), (.12, 0), (.1, .03), (.075, .42), (.12, .6), (-.27, .63), (-.27, .585), (-.03, .56), (.0, .42), (-.03, .03)], .035, .004), 'iron', X @ T(.0175, .1, 0, rz=math.pi / 2) @ UP)
     g.box((0, -.02, .645), (.055, .36, .025), 'walnut', .01, X=X, grain=1)
+def straw():
+    """Plaited straw, 72 mm square of it."""
+    d = f'{CACHE}/proj'; os.makedirs(d, exist_ok=True); F = {k: f'{d}/straw_{k}.png' for k in ('diff', 'nor', 'rough')}
+    if not os.path.exists(F['rough']):
+        from PIL import Image
+        n = 512; v, u = np.mgrid[0:n, 0:n] / n; rng = np.random.default_rng(6); row = np.floor(v * 16); uu = u * 8 + .5 * (row % 2); cu = uu - np.floor(uu); cv = v * 16 - row; k = rng.random((16, 8))[row.astype(int), np.floor(uu).astype(int) % 8]
+        h = np.sin(np.pi * cv) ** .5 * (.55 + .45 * np.sin(np.pi * cu)) ; h += .12 * np.sin(cv * 25); gy, gx = np.gradient(h); K = 9.; z = 1 / np.sqrt(1 + (gx * K) ** 2 + (gy * K) ** 2); a, b, c = (np.array(x) for x in ((.93, .80, .55), (.80, .62, .36), (.40, .26, .12))); m = np.clip(h * 1.5, 0, 1)[..., None]
+        sr = lambda x: (np.clip(x, 0, 1) * 255).astype(np.uint8); Image.fromarray(sr(c + (a * k[..., None] + b * (1 - k[..., None]) - c) * m)).save(F['diff']); Image.fromarray(sr(np.stack([-gx * K * z, gy * K * z, z], -1) * .5 + .5)).save(F['nor']); Image.fromarray(sr(.52 + .25 * (1 - m[..., 0]))).save(F['rough'])
+    return F
+def boater(g, k=1.0, seg=44):
+    """A straw hat, its brim at z = 0, with the class ribbon."""
+    X = M.Scale(k, 4); g.add(lathe([(.093, .0), (.152, .003), (.1535, .006), (.152, .009), (.096, .007), (.0945, .010), (.0925, .086), (.088, .091), (0, .093)], seg), 'straw', X, uv='keep')
+    for i, m in enumerate(('rb_red', 'rb_white', 'rb_blue', 'rb_white', 'rb_red')): g.add(lathe([(.0955, .012 + i * .0078), (.0965, .0123 + i * .0078), (.0965, .0195 + i * .0078), (.0955, .0198 + i * .0078)], seg), m, X, uv='keep')
+def cane(g, h=.92):
+    r = random.Random(3); P = [(r.uniform(-.003, .003), r.uniform(-.003, .003), h * i / 6) for i in range(7)] + [(.055 * (1 - math.cos(a)), 0, h + .055 * math.sin(a)) for a in [math.pi * i / 10 for i in range(1, 11)]] + [(.11, 0, h - .05)]; g.add(tube(P, .0105, 9), 'hickory', uv='keep')
+def high_top(g, X):
+    """A basketball shoe, toe along +X, sole at z = 0."""
+    xs = np.linspace(0, 1, 26); L = .305; N = 22; bm = bmesh.new()
+    wid = lambda t: (.034 + .020 * math.sin(min(1, t / .75) * math.pi * .5) + .004 * math.sin(t * 6)) * (1 if t < .82 else max(.02, 1 - ((t - .82) / .18) ** 2.6) ** .5) * (.55 + .45 * min(1, t / .06) ** .5)
+    hgt = lambda t: float(np.interp(t, [0, .04, .10, .30, .42, .55, .72, .88, .97, 1], [.105, .142, .150, .146, .112, .086, .064, .052, .036, .018])); R = []
+    for t in xs:
+        w, h, z0 = wid(t), hgt(t), .024; nar = float(np.interp(t, [0, .3, .5, 1], [.62, .62, .80, .9])); ring = []
+        for k in range(N): a = 2 * math.pi * k / N; c, s = math.cos(a), math.sin(a); zz = z0 + (h - z0) * (.5 + .5 * math.copysign(abs(s) ** .62, s)); f = (zz - z0) / (h - z0); ring.append(bm.verts.new((t * L, math.copysign(abs(c) ** .7, c) * w * (1 - (1 - nar) * f), zz)))
+        R.append(ring)
+    for a, b in zip(R, R[1:]):
+        for k in range(N): bm.faces.new((a[k], a[(k + 1) % N], b[(k + 1) % N], b[k]))
+    bm.faces.new(R[0][::-1]); bm.faces.new(R[-1]); g.add(bm, 'knit', X)
+    outl = [(t * L * 1.03 - .004, wid(t) * 1.10) for t in np.linspace(0, 1, 22)]; poly = outl + [(x, -y) for x, y in outl[::-1]]
+    g.add(prism(poly, .030, .006), 'foam', X); g.add(prism([(x, y * 1.02) for x, y in poly], .009, .002), 'gum', X @ T(0, 0, -.004))
+    g.add(sphere(1, 20, 10), 'lining', X @ T(.062, 0, .147) @ M.Diagonal((.050, .024, .008, 1))); g.add(sphere(1, 16, 8), 'knit', X @ T(.128, 0, .150, ry=.62) @ M.Diagonal((.034, .025, .007, 1)))
+    for i in range(6): t = .37 + .058 * i; h = hgt(t) + .003; w = .026; g.add(tube([(t * L, -w, h - .012), (t * L + .004, 0, h + .003), (t * L, w, h - .012)], .0028, 6), 'lace', X)
+    for s in (-1, 1):
+        q = np.linspace(0, 1, 20); P = [(x, s * (wid(x / L) * float(np.interp(z / hgt(x / L), [0, 1], [1.02, .76])) + .0012), z) for x, z in [(.02 + .22 * a, .050 + .034 * math.sin(a * 5.2 + .3) * (1 - .5 * a)) for a in q]]; g.add(tube(P, [.0055 * math.sin(math.pi * min(.97, max(.08, a))) + .001 for a in q], 7), 'gum', X)
+    return X @ V((.115, 0, .150))
 def cmu():
     """Painted concrete block, 1.6 m square of it."""
     d = f'{CACHE}/proj'; os.makedirs(d, exist_ok=True); F = {k: f'{d}/cmu_{k}.png' for k in ('diff', 'nor', 'rough')}

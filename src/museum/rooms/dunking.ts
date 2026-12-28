@@ -1,22 +1,27 @@
 /**
- * Dunking: a shot, held still so you can walk round it. Seven steel rings
- * stand on telescoping rods along the path the next ball will take. Point
- * higher or lower and the arc changes: the rods run up and down, each ring
+ * Dunking: the gym. On the painted block a hand has left chalk, higher each
+ * time until it reaches ten feet, and then no higher; the shoes hang from the
+ * rim by their laces. And a shot, held still so you can walk round it: seven
+ * steel rings hang on thin wires along the path the next ball will take. Point
+ * higher or lower and the arc changes: the wires run up and down, each ring
  * leans to face the ball, and when they've settled the plinth throws one
- * clean through all seven; they hold still until it is past. The flight, the ring and the net are simulated.
+ * clean through all seven; they hold still until it is past. The flight, the
+ * ring and the net are simulated.
  *
- * The rods start out twice the height they need. The sword flies the shot
- * before the ball does and takes the tops off along its arc; they stay where
- * they fell. A cut of yours hangs in the air: the next ball to cross it goes
- * on in two gilded halves, through the rings and the net, and closes again.
+ * The wires start out longer than they need to be, with a weight on each. The
+ * sword flies the shot before the ball does and cuts them along its arc; the
+ * ends stay where they fell. A cut of yours hangs in the air: the next ball to
+ * cross it goes on in two gilded halves, through the rings and the net, and
+ * closes again.
  */
 import * as THREE from "three";
 import { aim, contact, flight, Hoop, type Ball } from "../../stage/ball";
-import { letter, onWall } from "../../stage/lettering";
-import { loadPlace } from "../../stage/place";
+import { loadPlace, loadTexture } from "../../stage/place";
 import { look } from "../../stage/post";
 import { aim as point, free, kata } from "../../blade/kata";
+import { at } from "../../stage/screens";
 import { clamp01, damp, ease, path } from "../../stage/shot";
+import { small } from "../../stage/tier";
 import type { Ctx, LoadPlace } from "../../stage/types";
 import { STOPS } from "../script";
 import { Cuts } from "../cuts";
@@ -29,48 +34,60 @@ import { IN, page } from "../wall";
 const N = 7, INNER = 0.185;
 
 export const load: LoadPlace = async (gl) => {
-  const place = await loadPlace({ name: "arc", paint: ["plas"], macro: { plas: 0.1, oakf: 0.18, travertine: 0.2 }, keys: [[-3.6, -8, 7.5, 1], [-3.6, -2, 7.5, 1], [2, -5, 6, 0.4]] }, gl);
+  const place = await loadPlace({ name: "arc", paint: ["navyw"], macro: { plas: 0.1, oakf: 0.18, navyf: 0.18, navyw: 0.12 }, keys: [[-3.6, -8, 7.5, 1], [-3.6, -2, 7.5, 1], [2, -5, 6, 0.4]] }, gl);
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0.74, 0.86, 1.05).multiplyScalar(2.2);
   scene.add(place.group);
-  sun(scene, place, 13.6, "#ffe6c4", [0, -3.6, 2.4], [7.6, 7]);
+  sun(scene, place, 13.6, "#ffe0b6", [0, -3.6, 2.4], [7.6, 7]);
   const L = look({ exposure: 0.8, contrast: 1.08, saturation: 1.02, bloom: 0.03, vignette: 0.14, ao: 0.8, aoR: 0.4 });
 
-  // the height of the ring, measured on the wall
-  onWall(place.u, await letter([{ text: "10 ft", x: 1.25, y: 0.3, size: 0.34 }, { text: "—".repeat(60), x: -0.4, y: 0.021, size: 0.16, track: -0.2 }], 9.2, 0.8, 300), -4.9, 2.995, 3.4, 9.2, 0.8);
+  // ── chalk: every reach, left to right, on the block beside the court ──
+  place.u.uPaint.value = await loadTexture("chalk.webp", false, { max: small() ? 2048 : 4096, repeat: false, flip: true });
+  place.u.uPaintC.value.setRGB(1.2, 1.18, 1.12);
+  place.u.uPaintK.value = 0.9;
+  // it begins at y 3.25 and runs 9 m towards you, 2.4 m tall from 1.35 m up, on the wall's face at x 4.376
+  place.u.uPaintM.value.set(0, 0, 1 / 9, 3.25 / 9, 0, 1 / 2.4, 0, -1.35 / 2.4, 5, 0, 0, 0.5 - 5 * 4.376, 0, 0, 0, 1);
 
-  const ball = place.parts.ball, foot = place.parts.foot;
+  // ── the shoes, hung up by their laces ──
+  const shoes = [0, 1].map((i) => {
+    const o = place.parts[`shoe${i}`];
+    o.position.copy(at([-0.17, -0.165 - 0.02 * i, 3.045]));
+    return { o, x: new Spring(), z: new Spring(), y: new Spring() };
+  });
+
+  const ball = place.parts.ball;
   ball.removeFromParent();
-  foot.removeFromParent();
   const cord = place.live({ color: [0.82, 0.8, 0.75], rough: 0.85 });
   const hoop = new Hoop(ball, 4, cord, { glass: -0.405, x: [-4.9, 4.3], z: [-3.3, 13.4] });
   scene.add(hoop.group);
   const under = contact(hoop.balls, 9, 16, -0.3, 5, 0.6);
   scene.add(under.mesh);
 
-  const steel = place.live({ color: [0.62, 0.63, 0.64], rough: 0.16, metal: 1 }), brass = place.live({ color: [0.5, 0.29, 0.095], rough: 0.26, metal: 1 });
-  const hoopG = new THREE.TorusGeometry(INNER + 0.008, 0.008, 14, 72), outer = new THREE.CylinderGeometry(0.0165, 0.0165, 1.35, 20).translate(0, 0.675, 0), inner = new THREE.CylinderGeometry(0.0105, 0.0105, 4.4, 16).translate(0, -2.2, 0), knuckle = new THREE.CylinderGeometry(0.018, 0.018, 0.05, 18), collar = new THREE.CylinderGeometry(0.021, 0.021, 0.04, 20);
-  const OVER = 2.7, leaf = leafGold(place);
+  const steel = place.live({ color: [0.62, 0.63, 0.64], rough: 0.16, metal: 1 }), brass = place.live({ color: [0.5, 0.29, 0.095], rough: 0.26, metal: 1 }), dark = place.live({ color: [0.1, 0.1, 0.105], rough: 0.4, metal: 0.8 });
+  /** How high the wires hang from, how thick they are, and how much of each is cut off. */
+  const TOP = 7.7, WIRE = 0.0042, OVER = 1.5, leaf = leafGold(place);
+  const hoopG = new THREE.TorusGeometry(INNER + 0.008, 0.008, 14, 72), line = new THREE.CylinderGeometry(WIRE, WIRE, 1, 8, 1, true).translate(0, 0.5, 0), knuckle = new THREE.CylinderGeometry(0.014, 0.014, 0.05, 18), drum = new THREE.CylinderGeometry(0.05, 0.05, 0.09, 24).rotateZ(Math.PI / 2), bob = new THREE.LatheGeometry([[0, -0.075], [0.004, -0.07], [0.022, -0.012], [0.022, 0.012], [0.006, 0.03], [0, 0.032]].map(([x, y]) => new THREE.Vector2(x, y)), 20);
   const mk = (g: THREE.BufferGeometry, m: THREE.Material) => {
     const x = new THREE.Mesh(g, m);
     x.castShadow = x.receiveShadow = true;
     return x;
   };
   const rings = Array.from({ length: N }, (_, i) => {
-    const g = new THREE.Group(), f = foot.clone(), rod = mk(inner, steel), ring = mk(hoopG, steel), k = mk(knuckle, brass), c = mk(collar, brass);
-    f.position.set(0, 0, 0);
-    c.position.y = 1.35;
+    const g = new THREE.Group(), rod = mk(line, dark), ring = mk(hoopG, steel), k = mk(knuckle, brass), d = mk(drum, dark);
+    d.position.y = TOP;
     k.rotation.x = Math.PI / 2;
-    g.add(f, mk(outer, steel), c, rod, ring, k);
-    g.position.set(0, 0.035, 6.7 - i * 0.93);
+    g.add(rod, ring, k, d);
+    g.position.set(0, 0, 6.7 - i * 0.93);
     scene.add(g);
-    // the length it won't need, and its two gilded ends
-    const off = new THREE.Group(), long = mk(new THREE.CylinderGeometry(0.0105, 0.0105, OVER, 16), steel), end = mk(new THREE.CylinderGeometry(0.0112, 0.0112, 0.014, 18), leaf), stub = mk(new THREE.CylinderGeometry(0.0112, 0.0112, 0.014, 18), leaf);
-    end.position.y = -OVER / 2;
-    off.add(long, end);
+    // the length it won't need with the weight that kept it straight, and its two gilded ends
+    const off = new THREE.Group(), long = mk(line, dark), weight = mk(bob, brass), end = mk(new THREE.CylinderGeometry(0.008, 0.008, 0.016, 14), leaf), stub = mk(new THREE.CylinderGeometry(0.008, 0.008, 0.016, 14), leaf);
+    long.scale.y = OVER;
+    long.position.y = weight.position.y = -OVER / 2;
+    end.position.y = OVER / 2;
+    off.add(long, weight, end);
     scene.add(off);
     g.add(stub);
-    return { g, rod, ring, k, off, stub, h: new Spring(), a: new Spring(), hit: new Spring() };
+    return { g, rod, ring, k, off, stub, h: new Spring(), a: new Spring(), hit: new Spring(), sw: new Spring() };
   });
   const from = new THREE.Vector3(0, 1.17, 7.9), rim = new THREE.Vector3(0, 3.05, 0), v = new THREE.Vector3();
   let loft = 56, traced = -1, T = flight(from, aim(from, rim, loft, v));
@@ -81,7 +98,7 @@ export const load: LoadPlace = async (gl) => {
     T = flight(from, aim(from, rim, loft, v));
     rings.forEach((r, i) => {
       const z = r.g.position.z, j = Math.max(1, T.P.findIndex((p) => p.z <= z)), a = T.P[j - 1], b = T.P[j] ?? a, k = (a.z - z) / Math.max(1e-6, a.z - b.z);
-      targets[i].y = a.y + (b.y - a.y) * k - 0.035;
+      targets[i].y = a.y + (b.y - a.y) * k;
       targets[i].a = Math.atan2(T.V[j].y, -T.V[j].z);
     });
   };
@@ -101,7 +118,7 @@ export const load: LoadPlace = async (gl) => {
     { t: 0, pos: [-3.4, -16 - STAND, 1.5], at: [-3.4, -12, 1.5], mm: 24, ap: 0 },
     { t: 1.3, pos: [-3.4, -14.2, 1.45], at: [-2.2, -6, 2.0], mm: 24, ap: 0.03 },
     { t: 3.2, pos: [-0.5, -10.4, 1.3], at: [0, -4, 2.7], mm: 24, ap: 0.05 },
-    { t: rest, pos: [-4.1, -6.9, 1.15], at: [0.75, -2.35, 2.46], mm: 20, ap: 0.04, focus: 5.6, rest: true },
+    { t: rest, pos: [-3.05, -6.35, 1.3], at: [0.72, -0.65, 2.42], mm: 19, ap: 0.035, focus: 5.8, rest: true },
     { t: 7.2, pos: [-1.1, -2.2, 1.7], at: [-0.1, 2.5, 1.9], mm: 24, ap: 0.06 },
     { t: 8.2, pos: [0, 2.7, 1.5], at: [0, 8, 1.5], mm: 24, ap: 0 },
     { t: end, pos: [0, 6 - STAND, 1.5], at: [0, 10, 1.5], mm: 24, ap: 0 },
@@ -195,16 +212,25 @@ export const load: LoadPlace = async (gl) => {
         // the ring opens out of the cut
         r.ring.scale.setScalar(Math.max(0.001, e * (1 + 0.25 * Math.sin(Math.PI * clamp01((since - 0.3) / 0.6)) * Math.exp(-since))));
         r.k.scale.setScalar(Math.max(0.001, e));
-        const cutY = 0.035 + first[i] - INNER - 0.014, y0 = cutY + OVER / 2, tl = Math.sqrt((2 * (y0 - 0.012)) / 9), s = clamp01(since / tl), lie = Math.PI / 2;
-        r.off.position.set(ease(s) * (0.75 + ((i * 0.618) % 1) * 0.8) * (i % 3 === 1 ? -0.55 : 1), Math.max(0.012, y0 - 4.5 * Math.max(0, since) ** 2) + (s >= 1 ? 0.07 * Math.abs(Math.sin((since - tl) * 8)) * Math.exp(-(since - tl) * 5) : 0), r.g.position.z + ease(s) * Math.sin(i * 7.7) * 0.35);
-        r.off.rotation.set(0, since > 0 ? ease(s) * Math.sin(i * 5.3) * 0.7 : 0, since > 0 ? -lie * s ** 1.6 * (i % 3 === 1 ? -1 : 1) : 0, "YXZ");
+        const cutY = first[i] + INNER + 0.02, y0 = cutY - OVER / 2, tl = Math.sqrt((2 * (y0 - 0.022)) / 9), s = clamp01(since / tl), lie = Math.PI / 2;
+        r.off.position.set(ease(s) * (0.35 + ((i * 0.618) % 1) * 0.6) * (i % 3 === 1 ? -0.55 : 1), Math.max(0.022, y0 - 4.5 * Math.max(0, since) ** 2) + (s >= 1 ? 0.05 * Math.abs(Math.sin((since - tl) * 8)) * Math.exp(-(since - tl) * 5) : 0), r.g.position.z + ease(s) * Math.sin(i * 7.7) * 0.35);
+        r.off.rotation.set(0, since > 0 ? ease(s) * Math.sin(i * 5.3) * 0.7 : 0, since > 0 ? lie * s ** 1.6 * (i % 3 === 1 ? -1 : 1) : 0, "YXZ");
         r.stub.visible = since > 0;
         r.a.to(targets[i].a, k, 9, c.dt);
         r.hit.to(0, 260, 5, c.dt);
         calm = Math.max(calm, Math.abs(r.h.v) + Math.abs(r.h.x - targets[i].y) * 6, Math.abs(r.a.x - targets[i].a));
         r.ring.position.y = r.h.x;
         r.ring.rotation.x = r.a.x + r.hit.x;
-        r.rod.position.y = r.k.position.y = r.stub.position.y = r.h.x - INNER - 0.014;
+        // before the cut the wire carries on down through where the ring will be
+        const y = r.h.x + INNER + 0.02;
+        r.k.position.y = r.stub.position.y = y;
+        r.rod.position.y = y;
+        r.rod.scale.y = TOP - y;
+        // it hangs, so it's never quite still, and a ball going through sets it swinging about its drum
+        r.sw.to(0.0035 * Math.sin(c.time * 0.9 + i * 1.3), 9, 0.7, c.dt);
+        r.g.rotation.x = r.sw.x;
+        r.g.position.y = TOP * (1 - Math.cos(r.sw.x));
+        r.g.position.z = 6.7 - i * 0.93 - Math.sin(r.sw.x) * TOP;
       });
       if (!flying) load = Math.min(1, load + c.dt / 1.1);
       next.position.set(0, 0.9 + 0.27 * motor(load), 7.9);
@@ -233,9 +259,22 @@ export const load: LoadPlace = async (gl) => {
         if (!b.live) continue;
         rings.forEach((r) => {
           const z = r.g.position.z;
-          if (b.p.z <= z && b.p.z - b.v.z * c.dt > z && Math.abs(b.p.y - r.h.x) < 0.15 && b.v.z < -1) r.hit.v += 1.1;
+          if (b.p.z <= z && b.p.z - b.v.z * c.dt > z && Math.abs(b.p.y - r.h.x) < 0.15 && b.v.z < -1) {
+            r.hit.v += 1.1;
+            r.sw.v += 0.02;
+          }
         });
       }
+      // whatever goes through the rim knocks them, and they swing it out
+      for (const b of hoop.balls) {
+        if (!b.live || b.p.y > 3.05 || b.p.y - b.v.y * c.dt < 3.05 || Math.hypot(b.p.x, b.p.z) > 0.3) continue;
+        shoes.forEach((s, i) => {
+          s.x.v += 1.5 - i * 0.6;
+          s.z.v += 0.9 * (i ? -1 : 1);
+          s.y.v += 1.6 * (i ? 1 : -1);
+        });
+      }
+      shoes.forEach((s, i) => s.o.rotation.set(s.x.to(0.022 * Math.sin(c.time * 0.8 + i), 19, 0.5, c.dt), s.y.to(0.1 * Math.sin(c.time * 0.37 + i * 2), 3, 0.5, c.dt), s.z.to(0.026 * Math.sin(c.time * 0.66 + i * 1.3), 19, 0.5, c.dt)));
       under.update();
     },
   };

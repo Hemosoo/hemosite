@@ -23,7 +23,9 @@ export interface Page {
   /** Seconds since the first stroke; far below zero is a plain wall. */
   at(t: number): void;
   /** Where the k-th stroke runs, in the room, and when it lands. */
-  strokes: { a: THREE.Vector3; b: THREE.Vector3; t: number }[];
+  strokes: { a: THREE.Vector3; b: THREE.Vector3; t: number   /** How brightly it's lit, 0..1. */
+  dim(k: number): void;
+}[];
 }
 /** The first stroke lands this long after a room begins. */
 export const IN = 0.16;
@@ -119,6 +121,7 @@ void main(){ vec2 p = q.xy; float b = s(p * vec2(9., 2.2)) * .5 + s(p * vec2(38.
   const strokes = (kind === "moon" ? [[-0.8, 2.6, 0.8, 0.5]] : L).map((l, i) => ({ a: new THREE.Vector3(l[0], l[1], 0.03).add(g.position), b: new THREE.Vector3(l[2], l[3], 0.03).add(g.position), t: T[i] ?? 0 }));
   return {
     group: g, strokes,
+    dim: (k) => void (u.k.value = (0.98 / exposure) * k),
     at(t) {
       if (kind === "moon") u.go.value[0] = clamp01(t / 0.2) * 1.03;
       else T.forEach((x, i) => (u.go.value[i] = clamp01((t - x) / (o.wet?.[i] ?? WET)) * 1.03));

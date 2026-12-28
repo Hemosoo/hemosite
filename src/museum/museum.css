@@ -16,7 +16,7 @@
 .f-site { overflow: hidden; }
 .f-canvas canvas { display: block; touch-action: none; }
 /* the rooms lit less: the labels are white there */
-.f-site[data-room="projects"], .f-site[data-room="poker"] { --ink: #f6f3ec; --soft: rgba(246, 243, 236, 0.88); --dim: rgba(246, 243, 236, 0.7); }
+.f-site:not([data-room="amazon"], [data-room="contact"]) { --ink: #fbf7ee; --soft: rgba(251, 247, 238, 0.94); --dim: rgba(251, 247, 238, 0.82); }
 
 .f-words { position: absolute; inset: 0; isolation: isolate; opacity: 0; visibility: hidden; pointer-events: none; font-size: clamp(14px, 0.36vw + 10.4px, 17.5px); line-height: 1.42; color: var(--soft); text-wrap: pretty; }
 .f-words::before { content: ""; position: absolute; z-index: -1; pointer-events: none; inset: 0; background: var(--wash, none); }
@@ -36,11 +36,12 @@
 .f-print img { display: block; width: 100%; height: 100%; object-fit: cover; }
 
 /* ── the title: the name is on the wall behind the gate ── */
-.w-title .f-name { display: none; }
+.w-title { --wash: none; }
+.w-title .f-name { position: absolute; right: var(--edge); bottom: calc(var(--foot) - 6px); font-size: clamp(54px, 7vw, 150px); white-space: nowrap; }
 .w-title .f-lead { position: absolute; left: var(--edge); bottom: var(--foot); font-size: 1.5em; line-height: 1.22; }
 
 /* ── Penn: a label on the end wall, and the photograph beside it ── */
-.w-penn { --wash: radial-gradient(46% 62% at 8% 92%, rgba(205, 198, 186, 0.9), rgba(205, 198, 186, 0.62) 52%, transparent); }
+.w-penn { --wash: none; }
 .w-penn { --col: clamp(280px, 27vw, 540px); box-sizing: border-box; display: grid; grid-template: auto minmax(0, 1fr) auto / var(--col); gap: clamp(12px, 2.4vh, 30px); padding: clamp(76px, 11.5vh, 130px) 0 var(--foot) var(--edge); }
 .w-penn h2 { font-size: clamp(72px, 11.5vw, 214px); }
 .w-penn .f-body { grid-row: 3; display: grid; gap: 1.05em; }
@@ -74,16 +75,17 @@
 .f-notes { position: absolute; left: var(--edge); right: clamp(290px, 25vw, 400px); bottom: var(--foot); display: grid; grid-template-columns: repeat(4, 1fr); gap: clamp(16px, 1.9vw, 34px); }
 .f-notes dt { font-weight: 650; color: var(--ink); margin-bottom: 0.15em; }
 
-/* ── PennSori: on the bare curve of wall beside the rods ── */
-.w-pennsori { --col: clamp(270px, 28vw, 560px); box-sizing: border-box; display: grid; grid-template: auto auto minmax(0, 1fr) / var(--col); gap: clamp(12px, 2.2vh, 26px); justify-content: end; padding: clamp(76px, 11.5vh, 130px) var(--edge) calc(var(--foot) + clamp(120px, 20vh, 210px)) 0; }
+/* ── PennSori: in the dark beside the light ── */
+.w-pennsori { --wash: none; --col: clamp(270px, 28vw, 560px); box-sizing: border-box; display: grid; grid-template: auto auto minmax(0, 1fr) / var(--col); gap: clamp(12px, 2.2vh, 26px); justify-content: end; padding: clamp(76px, 11.5vh, 130px) var(--edge) calc(var(--foot) + clamp(120px, 20vh, 210px)) 0; }
 .w-pennsori h2 { font-size: calc(var(--col) / 3.66); }
 .w-pennsori .f-print { height: 100%; max-height: calc(var(--col) * 0.668); }
 
-/* ── Dunking: high and to the right, over the bare wall ── */
-.w-dunking { --wash: radial-gradient(48% 52% at 8% 94%, rgba(205, 198, 186, 0.86), rgba(205, 198, 186, 0.56) 54%, transparent); }
-.w-dunking { --col: clamp(200px, 23vw, 460px); box-sizing: border-box; display: grid; grid-template: minmax(0, 1fr) auto auto / auto; gap: clamp(12px, 2.4vh, 28px); justify-content: start; padding: clamp(76px, 11.5vh, 130px) 0 var(--foot) var(--edge); }
-.w-dunking h2 { grid-row: 2; width: 7em; font-size: clamp(44px, 4.7vw, 92px); }
-.w-dunking .f-links { grid-row: 3; font-size: 1.1em; }
+/* ── Dunking: down the left, in the shade of the near wall ── */
+.w-dunking { --wash: radial-gradient(52% 42% at 6% 100%, rgba(18, 10, 6, 0.72), rgba(18, 10, 6, 0.42) 55%, transparent); }
+.w-dunking { --col: clamp(200px, 23vw, 460px); box-sizing: border-box; display: grid; grid-template: minmax(0, 1fr) auto auto auto / auto; gap: clamp(12px, 2.4vh, 28px); justify-content: start; padding: clamp(76px, 11.5vh, 130px) 0 var(--foot) var(--edge); }
+.w-dunking h2 { grid-row: 2; white-space: nowrap; font-size: clamp(44px, 4.7vw, 92px); }
+.w-dunking .f-lead { grid-row: 3; margin-top: -0.5em; }
+.w-dunking .f-links { grid-row: 4; font-size: 1.1em; }
 .w-dunking .f-print { grid-row: 1; height: 100%; max-height: calc(var(--col) * 1.4); aspect-ratio: 5 / 7; }
 
 /* ── Poker ── */
@@ -102,6 +104,9 @@
 /* ── the way round ── */
 .f-top::before { content: ""; position: absolute; z-index: -1; inset: 0 0 -30px; background: linear-gradient(180deg, color-mix(in srgb, var(--sky, #e9e6df) 66%, transparent), transparent); pointer-events: none; }
 .f-site[data-room="projects"], .f-site[data-room="poker"] { --sky: #1b1917; }
+.f-site[data-room="penn"] { --sky: #1d0506; }
+.f-site[data-room="pennsori"] { --sky: #08070a; }
+.f-site[data-room="dunking"] { --sky: #11131c; }
 .f-top { position: absolute; z-index: 5; inset: 0 0 auto; display: grid; grid-template-columns: 1fr auto 1fr; align-items: baseline; gap: 24px; padding: clamp(16px, 2.6vh, 28px) var(--edge); font: 560 15.5px/1.3 var(--face); letter-spacing: -0.005em; opacity: 0; transition: opacity 1s 0.4s; }
 .is-here .f-top, .is-here .m-plan { opacity: 1; }
 .f-top a, .f-top button { all: unset; cursor: pointer; color: var(--ink); padding: 6px 0; transition: color 0.5s; }
@@ -110,6 +115,7 @@
 .f-top nav { display: flex; gap: clamp(14px, 1.6vw, 28px); }
 .f-top nav:last-child { justify-content: flex-end; }
 .m-plan { position: absolute; z-index: 5; right: var(--edge); bottom: var(--foot); width: clamp(210px, 19vw, 320px); height: auto; overflow: visible; opacity: 0; transition: opacity 1s 0.4s; color: var(--ink); }
+.is-title .m-plan { opacity: 0 !important; visibility: hidden; pointer-events: none; transition: opacity 0.4s; }
 .m-room { fill: color-mix(in srgb, var(--sky, #e9e6df) 90%, transparent); stroke: currentColor; stroke-width: 1.2px; vector-effect: non-scaling-stroke; cursor: pointer; transition: fill 0.25s, stroke 0.5s; }
 .m-room:hover { fill: color-mix(in srgb, var(--ink) 34%, var(--sky, #e9e6df)); }
 .m-room.is-at { fill: color-mix(in srgb, var(--ink) 20%, var(--sky, #e9e6df)); }
@@ -235,7 +241,7 @@
 /* ── phones: the work above, its label below ── */
 @media (max-width: 820px) {
   .f-words { --wash: linear-gradient(0deg, rgba(222, 217, 207, 0.97) 24%, rgba(222, 217, 207, 0.82) 42%, transparent 62%) !important; display: flex; flex-direction: column; justify-content: flex-end; gap: 11px; box-sizing: border-box; padding: 66px 20px calc(96px + env(safe-area-inset-bottom)); font-size: 14.5px; line-height: 1.38; }
-  .f-site[data-room="projects"] .f-words, .f-site[data-room="poker"] .f-words { --wash: linear-gradient(0deg, rgba(22, 20, 18, 0.94) 22%, rgba(22, 20, 18, 0.72) 42%, transparent 64%) !important; }
+  .f-site:not([data-room="amazon"], [data-room="contact"]) .f-words { --wash: linear-gradient(0deg, color-mix(in srgb, var(--sky) 94%, transparent) 22%, color-mix(in srgb, var(--sky) 74%, transparent) 42%, transparent 64%) !important; }
   .f-words > *, .f-words .f-head, .f-words .f-body, .f-words .f-side, .f-words .f-print, .f-words h2, .f-words .f-lead, .f-words .f-links, .f-notes { position: static !important; width: auto !important; max-width: none; text-align: left !important; }
   .f-words h2 { font-size: clamp(44px, 14vw, 72px) !important; }
   .f-words .f-print { width: min(60vw, 36svh) !important; height: auto; max-height: none; flex: none; order: -1; aspect-ratio: 3 / 2; }

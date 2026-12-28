@@ -7,7 +7,7 @@
  * sword was, so they follow slow motion and rewind with everything else.
  */
 import * as THREE from "three";
-import { GRIP, LENGTH, type Finish } from "./katana";
+import { GRIP, LENGTH } from "./dragon";
 import { newPose, type Pose } from "./kata";
 
 export interface Ink {
@@ -22,7 +22,6 @@ export const SUMI: Ink = { core: [1.7, 0.2, 0.04], body: [0.3, 0.014, 0.003], ta
 /** The same, burning off the blade: mostly black. */
 export const SOOT: Ink = { core: [1.1, 0.075, 0.012], body: [0.2, 0.007, 0.0015], tail: [0.006, 0.005, 0.005], solid: 1 };
 export const FLAME: Ink = { core: [2.3, 2.9, 3.9], body: [0.05, 0.26, 1.35], tail: [0.004, 0.012, 0.075], solid: 0.8 };
-export type { Finish };
 const FRAG = /* glsl */ `
 varying float vA, vB, vS; uniform vec3 uCore, uBody, uTail; uniform float uSolid, uSeed, uK, uWake;
 float h(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -104,9 +103,9 @@ export class Trail {
           this.spd.setX(1, s);
         }
       } else {
-        const L = LENGTH * scale, rise = (LENGTH * LENGTH * scale) / 7.1;
+        const L = LENGTH * scale;
         this.pos.setXYZ(i * 2, P.p.x + X.x * L * 0.06, P.p.y + X.y * L * 0.06, P.p.z + X.z * L * 0.06);
-        const tx = P.p.x + X.x * L + Y.x * rise, ty = P.p.y + X.y * L + Y.y * rise, tz = P.p.z + X.z * L + Y.z * rise;
+        const tx = P.p.x + X.x * L, ty = P.p.y + X.y * L, tz = P.p.z + X.z * L;
         this.pos.setXYZ(i * 2 + 1, tx, ty, tz);
         T.set(tx, ty, tz);
         const v = i ? prev.distanceTo(T) / dt / scale : 0, s = live * THREE.MathUtils.smoothstep(v, 3.5, 13);
@@ -152,7 +151,7 @@ varying vec2 vP; varying float vT; uniform float uTime, uK, uSolid, uHead; unifo
 float h(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
 void main(){
-  vec2 p = vP / uL.x; float Lb = 1.; float cx = clamp(p.x, .02, Lb); vec2 d = p - vec2(cx, cx * cx * .1); float r = length(d);
+  vec2 p = vP / uL.x; float Lb = 1.; float cx = clamp(p.x, .02, Lb); vec2 d = p - vec2(cx, 0.); float r = length(d);
   float lift = dot(normalize(d + 1e-4), normalize(uUp + 1e-4)) * .5 + .5; vec2 up = normalize(uUp + 1e-4), sd = vec2(-up.y, up.x); vec2 q = vec2(dot(p, sd) * 21., dot(p, up) * 6.5 - uTime * 4.4); q.x += (n(q * .6 + 9.) - .5) * 1.6;
   float t = n(q) * .62 + n(q * 2.1 + 3.) * .3 + n(q * 4.3) * .08; float reach = uK * (.02 + .17 * lift * lift * (.45 + .95 * n(vec2(p.x * 9. - uTime * 1.6, 2.))));
   float f = 1. - r / max(reach, 1e-3) + (t - .5) * 1.5 * smoothstep(0., .5, r / max(reach, 1e-3)); f *= smoothstep(-.02, .1, p.x) ;

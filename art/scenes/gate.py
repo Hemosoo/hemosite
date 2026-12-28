@@ -1,12 +1,18 @@
 from room import *
 def build():
     ex = os.environ.get('EX') == '1'
-    world((.86, .92, 1.0), 4.2); stock('plas', 'floor', 'cast', 'lime', 'clay', 'slate', 'brass', 'steel', 'blacksteel', 'ink', 'alab', 'oak', 'ando')
+    # Hey Day: the walls are the class's own red, and the plinth is College Green
+    world((.86, .92, 1.0), 4.2); mat('plas', 'painted_plaster_wall', color='#ad1a20', sat=.2, rough=.9, nor=.35); mat('floor', 'smooth_concrete_floor', color=(1.75, 1.66, 1.5), sat=.4, rmul=.55, nor=.2, scale=1.3); mat('cast', 'concrete_slab_wall_02', color=(1.7, 1.62, 1.5), sat=.4, rough=.85)
+    mat('clay', 'plastered_wall_02', color=(.70, .30, .19), sat=.55, rough=.72, nor=.3, scale=.5); mat('lime', 'plastered_wall_02', color=(1.08, 1.0, .86), sat=.75, rough=.78, nor=.35, scale=.6); mat('turf', 'forest_ground_04', color=(.42, .62, .16), rough=.95, nor=.6)
+    mat('straw', files=straw(), dim=(.072, .072), web=512); mat('rb_red', color='#b8181f', rough=.5); mat('rb_white', color='#f1ece0', rough=.55); mat('rb_blue', color='#1b2f6b', rough=.5); mat('hickory', color='#a8712f', rough=.42)
+    stock('plas', 'floor', 'cast', 'lime', 'clay', 'slate', 'brass', 'steel', 'blacksteel', 'ink', 'alab', 'oak', 'ando')
     W = Group('walls', imp=.7); F = Group('floor', imp=1.0); R = Group('roof', imp=.45); P = Group('plinth', imp=1.6)
     hall(W, F, -7.6, 7.6, -11, 5.2, 8.4, door_in=(-1.1, 1.1, 2.9), door_out=(-.55, .55, 2.2))
     beams(R, -7.6, 7.6, -11, 5.2, 8.4, 13)
     # the plinth: a low black slab, a brass datum let into it
     P.box((0, .2, .1), (9.4, 3.4, .16), 'ink', .006); P.box((0, .2, .182), (9.0, 3.0, .006), 'ando', 0)
+    for s in (-1, 1): P.box((s * 2.60, .2, .187), (4.12, 3.32, .012), 'turf', 0)
+    for n, f in (('hat', boater), ('cane', cane)): q = Group(n, dyn=True); f(q); q.finish()
     PIECES = []
     def piece(fn, pivot, off, rot=(0, 0, 0), order=0, hang=True):
         i = len(PIECES); g = Group(f'p{i}', dyn=True, pivot=pivot, angle=30); fn(g); o = g.finish()

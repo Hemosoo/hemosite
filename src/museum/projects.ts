@@ -23,7 +23,7 @@ export const F_PROJECTS: readonly Project[] = [
       // src/blade/slice.ts, src/museum/cuts.ts, src/museum/gold.ts
       { key: "Cuts", text: "The sword divides the real meshes, wherever you drag it. Each new face is capped, laid with gold leaf, and closes on a gold seam." },
       // src/blade/kata.ts, src/museum/rooms/*
-      { key: "Motion", text: "Nothing is a recorded animation. The katana, its trail and the machines are moved by the clock, by springs and by your pointer." },
+      { key: "Motion", text: "Nothing is a recorded animation. The sword, its silks and the machines are moved by the clock, by springs and by your pointer." },
       // these plates: src/museum/rooms/projects.ts, `?pass=` in src/stage/surface.ts
       { key: "These plates", text: "Six stages of one real frame, captured from this site: geometry, colour, bounced light, sun, contact, and the finished picture." },
     ],
