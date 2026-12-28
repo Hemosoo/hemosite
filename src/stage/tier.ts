@@ -4,12 +4,14 @@
  * Phones start with smaller textures. `?tier=0..3` pins one.
  */
 export type Tier = 0 | 1 | 2 | 3;
-export const TIERS: { dpr: number; msaa: number; taps: number; mirror: number; shadow: number }[] = [
-  { dpr: 1.75, msaa: 4, taps: 40, mirror: 0.6, shadow: 2048 },
-  { dpr: 1.25, msaa: 4, taps: 26, mirror: 0.5, shadow: 1024 },
-  { dpr: 1, msaa: 2, taps: 16, mirror: 0.4, shadow: 1024 },
-  { dpr: 0.8, msaa: 0, taps: 0, mirror: 0.3, shadow: 512 },
+export const TIERS: { dpr: number; msaa: number; taps: number; mirror: number; shadow: number; grass: number }[] = [
+  { dpr: 1.75, msaa: 4, taps: 40, mirror: 0.6, shadow: 2048, grass: 1 },
+  { dpr: 1.25, msaa: 4, taps: 26, mirror: 0.5, shadow: 1024, grass: 1 },
+  { dpr: 1, msaa: 2, taps: 16, mirror: 0.4, shadow: 1024, grass: 0.6 },
+  { dpr: 0.8, msaa: 0, taps: 0, mirror: 0.3, shadow: 512, grass: 0.36 },
 ];
+/** For what is built once and thins itself as the tier moves: the share of its blades a lawn draws. */
+export const detail = { grass: 1 };
 const KEY = "hw-stage-tier";
 const as = (x: string | null): Tier | null => (x && /^[0-3]$/.test(x) ? (Number(x) as Tier) : null);
 export const pinned = () => as(new URLSearchParams(location.search).get("tier"));

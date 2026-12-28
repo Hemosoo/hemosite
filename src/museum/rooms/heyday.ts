@@ -4,7 +4,7 @@
  */
 import * as THREE from "three";
 import type { Place } from "../../stage/place";
-import { small } from "../../stage/tier";
+import { detail, small } from "../../stage/tier";
 import { clamp01, ease, span } from "../../stage/shot";
 import { also } from "../gold";
 import { Spring } from "./parts";
@@ -38,13 +38,15 @@ function lawn(place: Place) {
   g.setAttribute("aB", new THREE.InstancedBufferAttribute(B, 4));
   g.setIndex([0, 1, 3, 0, 3, 2, 2, 3, 4]);
   g.instanceCount = k;
+  const wide = { value: 1 };
   const m = place.live({ color: [1, 1, 1], rough: 0.55, two: true }) as Patched;
   also(m, "lawn", (s) => {
+    s.uniforms.uWide = wide;
     s.vertexShader = s.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute vec4 aA, aB; varying vec3 vG; uniform float uTime;")
+      .replace("#include <common>", "#include <common>\nattribute vec4 aA, aB; varying vec3 vG; uniform float uTime, uWide;")
       .replace("#include <beginnormal_vertex>", "float gc = cos(aA.z), gs = sin(aA.z); vec3 objectNormal = normalize(vec3(-gs * .55, 1., gc * .55));")
       .replace("#include <begin_vertex>", /* glsl */ `float t = position.y, h = aA.w; vec2 wind = vec2(sin(aA.x * 1.9 + aA.y * .8 - uTime * 1.5) * .5 + sin(aA.x * 5.3 - uTime * 2.7 + aB.w * 3.) * .22 + .28, sin(aA.y * 2.7 - uTime * 1.1) * .3); vec2 lean = (aB.xy * .7 + wind * .75) * h * t * t;
- vec3 transformed = vec3(aA.x + gc * position.x * aB.z + lean.x, .192 + h * t * (1. - .25 * dot(lean, lean) / (h * h)), aA.y + gs * position.x * aB.z + lean.y); vG = mix(vec3(.040, .115, .010), vec3(.185, .32, .036), aB.w * .75 + .25 * t) * mix(.32, 1.15, t);`);
+ vec3 transformed = vec3(aA.x + gc * position.x * aB.z * uWide + lean.x, .192 + h * t * (1. - .25 * dot(lean, lean) / (h * h)), aA.y + gs * position.x * aB.z * uWide + lean.y); vG = mix(vec3(.040, .115, .010), vec3(.185, .32, .036), aB.w * .75 + .25 * t) * mix(.32, 1.15, t);`);
     s.fragmentShader = s.fragmentShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vG;")
       .replace("#include <color_fragment>", "diffuseColor.rgb = vG;")
@@ -55,6 +57,12 @@ function lawn(place: Place) {
   o.frustumCulled = false;
   o.receiveShadow = true;
   o.name = "lawn";
+  // fewer blades where the picture is drawn more coarsely, each a little wider, so the ground stays covered
+  o.onBeforeRender = () => {
+    const share = small() ? 1 : detail.grass;
+    g.instanceCount = Math.round(k * share);
+    wide.value = share ** -0.6;
+  };
   return o;
 }
 

@@ -12,7 +12,7 @@ import { at as model } from "../stage/screens";
 import { quality } from "../stage/place";
 import { Film, look } from "../stage/post";
 import { damp, mmToFov, newShot } from "../stage/shot";
-import { firstTier, governor, pinned, remember, small, TIERS, type Tier } from "../stage/tier";
+import { detail, firstTier, governor, pinned, remember, small, TIERS, type Tier } from "../stage/tier";
 import type { Ctx, PlaceScene } from "../stage/types";
 import { newInk, type InkState } from "../blade/ink";
 import { invite } from "./invite";
@@ -49,6 +49,7 @@ function Director({ tier, onTier, onFirst }: { tier: Tier; onTier: (t: Tier) => 
   useEffect(() => () => post.dispose(), [post]);
   const mirror = useMemo(() => new Mirror(0, T.mirror), [T]);
   useEffect(() => () => mirror.dispose(), [mirror]);
+  useEffect(() => void (detail.grass = T.grass), [T]);
   const strips = useMemo(() => new StripPass(Math.min(T.msaa, 2)), [T]);
   useEffect(() => () => strips.dispose(), [strips]);
   const S = useRef({
